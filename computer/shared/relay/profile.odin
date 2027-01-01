@@ -17,6 +17,20 @@ endpoint :: proc(h: Header) -> Endpoint {
 }
 IMAGE :: 0
 AUDIO :: 1
+// An explicitly requested, combined replay has its own permission. It
+// cannot satisfy a microphone, movie, screen, or camera subscription.
+// Profile words here mean block size, starting block, revision, encoding.
+REPLAY :: 2
+TRACKS :: REPLAY+1
+PAGE :: 32768
+PAGES_IN_FLIGHT :: 8
+RECORDS :: Profile{PAGE,0,1,64}
+
+replay_profile :: proc(p:Profile) -> bool {
+    base:=p
+    base.h=0
+    return base==RECORDS
+}
 SIZE :: size_of(Header)
 HELLO :: 0
 OFFER :: 1
@@ -58,6 +72,7 @@ read :: proc(src:[]byte)->(h:Header) {copy(bytes(&h),src);return}
 
 valid :: proc(kind:u32,p:Profile)->bool {
     if p=={} {return true}
+    if kind==REPLAY {return replay_profile(p)}
     if kind==AUDIO {return p==PCM || p==OPUS_STEREO || p==AUDIO_ANY}
     if p.formats&EXACT_VP8!=0 && p.formats!=EXACT_VP8|VP8 {return false}
     return kind==IMAGE && p.w>0 && p.h>0 && p.hz>0 && p.formats&(PIXELS|VP8)!=0 &&
@@ -69,9 +84,10 @@ valid :: proc(kind:u32,p:Profile)->bool {
 // and a 48000 x 2 pixel image can have identical profile bytes.
 negotiate :: proc(offer, request: Endpoint) -> Profile {
     if offer.direction != OFFER || request.direction != REQUEST ||
-       offer.kind != request.kind || offer.kind > AUDIO {return {}}
+       offer.kind != request.kind || offer.kind > REPLAY {return {}}
     kind := u32(offer.kind)
     src, dst := offer.profile, request.profile
+    if kind==REPLAY {return dst if src==RECORDS && replay_profile(dst) else Profile{}}
     if dst.formats & EXACT_VP8 != 0 {return {}}
     formats:=src.formats & dst.formats
     if !valid(kind,src) || !valid(kind,dst) {return {}}
@@ -101,11 +117,13 @@ negotiate :: proc(offer, request: Endpoint) -> Profile {
 // Allow enough frames to cover a 50 ms path without allocating more than
 // one admission window of decoded pictures. Sound has 160 ms of credit.
 limit :: proc(kind:u32,p:Profile)->int {
+    if kind==REPLAY {return PAGES_IN_FLIGHT if replay_profile(p) else 0}
     if kind==1 {return 8}
     if p.w==0 || p.h==0 {return 0}
     return min(int((u64(p.hz)+19)/20),MAX_BYTES/4/int(p.w)/int(p.h))
 }
 fits :: proc(kind:u32,p:Profile,n:int)->bool {
+    if kind==REPLAY {return replay_profile(p) && n>=1 && n<=PAGE+1}
     if kind==AUDIO {return (p==PCM && n==BLOCK) || (p==OPUS_STEREO && n>0 && n<=MAX_OPUS)}
     if kind!=IMAGE {return false}
     if size:=signal_bytes(p.formats);size!=0 {return n==size}

@@ -1,11 +1,13 @@
 // Private Workshop with one publishing native participant and a Chrome viewer.
 // Feed a paced CJP1 producer on stdin, or use the moving test bars below.
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import {
   cpSync,
   mkdirSync,
+  createReadStream,
   readFileSync,
   writeFileSync,
   symlinkSync,
@@ -16,6 +18,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
 
 const [build, output, mode = "bars"] = process.argv.slice(2);
+const verified = mode === "verified";
+const seats = verified ? 4 : 2;
 const dir = resolve(output);
 const native = resolve(build, "release/native");
 const exe = native + "/player";
@@ -62,16 +66,16 @@ const server = launch("server", [
   "--map",
   "workshop",
   "--players",
-  "2",
+  String(seats),
 ]);
 const tickets = [];
 try {
   for await (const line of createInterface({ input: server.stdout })) {
     const file = line.match(/--join "([^"]+)"/)?.[1];
     if (file) tickets.push(file);
-    if (tickets.length === 2) break;
+    if (tickets.length === seats) break;
   }
-  assert.equal(tickets.length, 2);
+  assert.equal(tickets.length, seats);
   server.stdout.resume();
   writeFileSync(dir + "/observer.invite", readFileSync(tickets[1]), {
     mode: 0o600,
@@ -104,7 +108,13 @@ try {
   });
   const peer = spawn(
     process.execPath,
-    ["peer.mjs", "observer", "provider", "--client"],
+    [
+      "peer.mjs",
+      "observer",
+      "provider",
+      "--client",
+      ...(verified ? ["--long"] : []),
+    ],
     { cwd: dir, stdio: ["ignore", "inherit", "inherit"], timeout: 75000 },
   );
   children.push(peer);
@@ -112,10 +122,103 @@ try {
     pub.stdin.on("error", () => {});
     bars(pub.stdin).catch(() => {});
   }
-  const [code] = await once(peer, "exit");
+  const result = once(peer, "exit");
+  if (verified) {
+    // A fixture can supply a small trusted manifest before transmission.
+    // Never start the native decoder with unverified peer bytes.
+    const pin = resolve(build, "release/analysis/aot/game.pin");
+    const file = process.argv[5];
+    const block = 32768;
+    const hashes = [];
+    const hash = (b) => createHash("sha256").update(b).digest("hex");
+    for await (const bytes of createReadStream(file, { highWaterMark: block }))
+      hashes.push(hash(bytes));
+    const run = (args) => {
+      const child = spawn("target/tools/replay", args, {
+        stdio: ["pipe", "ignore", "inherit", "pipe"],
+        timeout: 65000,
+      });
+      children.push(child);
+      child.result = once(child, "exit").then(([code]) =>
+        assert.equal(code, 0),
+      );
+      return child;
+    };
+    const tx = run(["send", tickets[2], pin, "4", "-"]);
+    const rx = run(["receive", tickets[3], pin, "3", "0", "-"]);
+    const adapter = spawn(process.argv[6], process.argv.slice(7), {
+      cwd: dir,
+      timeout: 70000,
+      stdio: ["pipe", "pipe", "inherit"],
+    });
+    children.push(adapter);
+    pub.stdin.on("error", () => {});
+    adapter.stdout.pipe(pub.stdin);
+    const start = performance.now();
+    let complete = false;
+    let overlapped = false;
+    adapter.stdout.once("data", () => {
+      overlapped = !complete;
+    });
+    async function transmit() {
+      let sent = 0;
+      for await (const bytes of createReadStream(file, {
+        highWaterMark: block,
+      })) {
+        sent += bytes.length;
+        await sleep(
+          Math.max(0, start + (sent * 8000) / 4700000 - performance.now()),
+        );
+        if (!tx.stdin.write(bytes)) await once(tx.stdin, "drain");
+      }
+      tx.stdin.end();
+    }
+    async function receive() {
+      let next = 0;
+      let pending = Buffer.alloc(0);
+      async function deliver(bytes) {
+        assert.equal(hash(bytes), hashes[next++]);
+        if (!adapter.stdin.write(bytes)) await once(adapter.stdin, "drain");
+      }
+      for await (const bytes of rx.stdio[3]) {
+        pending = Buffer.concat([pending, bytes]);
+        while (pending.length >= block) {
+          await deliver(pending.subarray(0, block));
+          pending = pending.subarray(block);
+        }
+      }
+      if (pending.length) await deliver(pending);
+      assert.equal(next, hashes.length);
+      adapter.stdin.end();
+      complete = true;
+      console.log(
+        "PASS verified room replay",
+        next,
+        "blocks in",
+        Math.round(performance.now() - start),
+        "ms",
+        { overlapped },
+      );
+    }
+    await Promise.all([
+      tx.result,
+      rx.result,
+      transmit(),
+      receive(),
+      once(adapter, "exit").then(([code]) => assert.equal(code, 0)),
+    ]);
+  }
+  const [code] = await result;
   assert.equal(code, 0);
 } finally {
   for (const p of children.reverse()) p.kill();
+  await Promise.allSettled(
+    children.map((p) =>
+      p.exitCode === null && p.signalCode === null
+        ? once(p, "exit")
+        : Promise.resolve(),
+    ),
+  );
   rmSync(dir + "/observer.invite", { force: true });
   rmSync(dir + "/server", { recursive: true, force: true });
 }

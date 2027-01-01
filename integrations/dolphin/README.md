@@ -19,7 +19,45 @@ Pin [Dolphin](https://github.com/dolphin-emu/dolphin/tree/c0e9ed325a686c258f0273
 - Windows uses the Visual Studio 2026 x64 native tools with CMake and Ninja. The script expects the Build Tools installation. The scratch directory also contains Opus 1.5.2 in `opus/` and unpacked pinned FetchContent sources for glslang, watcher, zlib-ng, xz (in liblzma), lz4 and libusb-cmake. Include Microsoft's WIL and bzip2 submodules. Run `python src/windows.py` once, then `cmd /c src\\windows.cmd`. The native sender uses the Null backend. It omits decoding the server-side XFB image and reuses already checked prefixes within one synchronous FIFO call.
 - On Apple Silicon use Homebrew dependencies under /opt/homebrew. From an empty directory run `sh /path/to/src/mac.sh /path/to/dolphin`. The overlay relinks the no-GUI target with a streaming FifoPlayer and a 3840×2160 Metal drawable. The window is 1280×720 points. The six-times EFB and the final drawable have different sizes. The Mac needs no disc.
 
-## Run
+## Stitch and ComputerJack
+
+The supported test path uses the [private room transport](../../computer/tools/verify/resources/README.md).
+Dolphin is an external process. ComputerJack knows only ordered replay bytes,
+RGBA8 preview frames and stereo PCM. The optional receiver runs on macOS.
+Its Metal target is 3840×2160. It publishes a reduced 640×360 preview
+every second presentation, plus 48 kHz sound. The subscriber can negotiate
+a smaller viewport. The preview uses the ordinary VP8 and Opus paths.
+
+In a fresh private directory, build the receiver using the Mac instructions.
+Then from `computer/`, use an already captured local recording and a fresh
+test output directory. The fixture must contain enough playback for the
+sustained browser test.
+
+```sh
+adapter="$(cd ../integrations/dolphin && pwd)"
+GX_PROVIDER=1 node tools/verify/resources/provider.mjs target/projection \
+  target/proof-dolphin verified /private/clip sh "$adapter/watch.sh" /private/receive
+```
+
+The proof directory contains private screenshots and may contain local
+Dolphin state. Keep it out of source control. The harness starts four
+participants in one disposable room. Two transfer the recording, one
+publishes the rendered preview, and Chrome connects Room feed to East throw.
+The receiver waits 12 seconds by default. Its compressed queue holds up to
+16 MiB or 2,048 records, with one oversized record allowed in an empty queue.
+Only 16 decoded frames are queued. The first frame carries startup state.
+A new viewer can join the room preview while replay is running. Starting a
+fresh decoder at an arbitrary mid-game block is unsupported.
+
+For a frozen league export, run
+`python3 -B frozen.py league.json characters.json --match ID --home TEAM_ID`.
+The mapping file is a JSON object keyed by season player ID with console
+roster names as values. Use the resulting JSON with `station.py --fixture`
+or `MATCH_FIXTURE` for server.sh. This validates frozen orders for a live
+match. Home team is explicit and starred settings are rejected. The
+exhibition still uses the fixture stadium and rules.
+
+## Historical direct transport benchmark
 
 Use a new private working directory on the Mac. For Linux pipe sender output to `sh /path/to/src/watch.sh /absolute/path/to/receive macos` there. For Windows use these endpoints on a private tailnet, substituting the two device IPs and an unused high port. Only the selected sender address can connect. The second connection carries diagnostics after the game.
 
@@ -36,7 +74,7 @@ Run `python3 -B /path/to/src/report.py /path/to/trial`. The SSH variant needs th
 
 The initial register image is followed by indexed frames. Each carries ordered commands, referenced RAM, reset flags and a checksum of the uncompressed GPU input. Repeated draws, matrix uploads and dynamic vertex ranges use separate dictionaries and predictors. The audio path taps emulated DMA, converts to 48 kHz and codes stereo Opus in 20 ms packets. A final partial packet can be shorter than 20 ms and is discarded.
 
-The payload pacer targets 4.7 Mbps. The receiver waits five seconds, then targets 60000/1001 presentations per second. The report divides all transmitted application bytes by the nominal game duration. Raw five-second demand can exceed the link budget. The ideal-link simulation charges each frame to a serialized queue as it becomes available at nominal speed. Its worst backlog is the minimum lead for that trace before adding encode costs or jitter. The separate real playback counters include the effects of a slow source. An empty audio queue on submission is a starvation warning, not a measurement of speaker output. MAC/IP, VPN and retransmission overhead require separate network measurement.
+The payload pacer targets 4.7 Mbps. The original benchmark waited five seconds, then targets 60000/1001 presentations per second. The report divides all transmitted application bytes by the nominal game duration. Raw five-second demand can exceed the link budget. The ideal-link simulation charges each frame to a serialized queue as it becomes available at nominal speed. Its worst backlog is the minimum lead for that trace before adding encode costs or jitter. The separate real playback counters include the effects of a slow source. An empty audio queue on submission is a starvation warning, not a measurement of speaker output. MAC/IP, VPN and retransmission overhead require separate network measurement.
 
 ## Reproducing the baseline
 

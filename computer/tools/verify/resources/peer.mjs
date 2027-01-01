@@ -113,6 +113,14 @@ try {
 }
 
 async function projection(page) {
+  async function wireFeed(fit = false) {
+    await page.mouse.move(...(fit ? [342, 746] : [1129, 797]));
+    await page.mouse.down();
+    await page.waitForTimeout(140);
+    await page.mouse.move(...(fit ? [1178, 450] : [1267, 496]), { steps: 16 });
+    await page.waitForTimeout(180);
+    await page.mouse.up();
+  }
   await page.addInitScript((peerMode) => {
     window.studyMode = peerMode;
     const proof = (window.proof = {
@@ -274,9 +282,22 @@ async function projection(page) {
     console.log("selecting feeds");
     if (mode === "provider") {
       await page.evaluate(() => window.__fbStitchDebug.select(1, 1));
+      await wireFeed(true);
+      await page.waitForFunction(
+        () => {
+          const d = window.__fbStitchDebug;
+          return d.wires.some(
+            (w) =>
+              d.slots[w.srcPort]?.terminal === "Room feed" &&
+              d.slots[w.dstPort]?.appId === "projector",
+          );
+        },
+        null,
+        { timeout: 10000 },
+      );
       await page.waitForFunction(
         () =>
-          window.proof.received[0].length >= 12 &&
+          window.proof.received[0].length >= 100 &&
           window.proof.received[1].length >= 25,
         null,
         { timeout: 30000 },
@@ -285,6 +306,17 @@ async function projection(page) {
       assert.deepEqual(report.media.sources, [1, 1]);
       assert.ok(report.peaks.some((peak) => peak > 0.001));
       await snap("provider");
+      await page.keyboard.press("Escape", { delay: 110 });
+      await page.waitForTimeout(1200);
+      await snap("projection");
+      if (process.argv.includes("--long")) {
+        await page.waitForTimeout(11500);
+        await snap("projected-replay");
+        const later = await summary();
+        assert.ok(later.received[0] > report.received[0] + 100);
+        assert.ok(later.received[1] > report.received[1] + 400);
+        console.log("Sustained provider", later.received);
+      }
       writeFileSync(name + ".json", JSON.stringify(report));
       console.log(
         "PASS provider",
@@ -358,12 +390,7 @@ async function projection(page) {
           { timeout: 45000 },
         );
         if (epoch === 1 && name === "newport") {
-          await page.mouse.move(1129, 797);
-          await page.mouse.down();
-          await page.waitForTimeout(140);
-          await page.mouse.move(1267, 496, { steps: 16 });
-          await page.waitForTimeout(180);
-          await page.mouse.up();
+          await wireFeed();
         }
         const reading = await page.evaluate(() => {
           const m = window.__fbStitchDebug.media;
@@ -477,12 +504,7 @@ async function projection(page) {
         { timeout: 42000 },
       );
       if (name === "newport") {
-        await page.mouse.move(1129, 797);
-        await page.mouse.down();
-        await page.waitForTimeout(140);
-        await page.mouse.move(1267, 496, { steps: 16 });
-        await page.waitForTimeout(180);
-        await page.mouse.up();
+        await wireFeed();
       }
       await page.waitForFunction(
         () => {

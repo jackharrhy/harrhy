@@ -121,3 +121,54 @@ track_admission :: proc(t:^testing.T) {
     testing.expect(t,!vp8_allowed(p,[]byte{1,0,0},false))
     testing.expect(t,vp8_allowed(p,[]byte{1,0,0},true))
 }
+
+@(test)
+replay_grants :: proc(t:^testing.T) {
+    offer:=m.Endpoint{m.OFFER,m.REPLAY,m.RECORDS}
+    want:=m.Endpoint{m.REQUEST,m.REPLAY,m.RECORDS}
+    want.profile.h=7
+    testing.expect(t,m.negotiate(offer,want)==want.profile)
+    testing.expect(t,m.limit(m.REPLAY,want.profile)==m.PAGES_IN_FLIGHT)
+    testing.expect(t,m.fits(m.REPLAY,want.profile,m.PAGE+1))
+    testing.expect(t,!m.fits(m.REPLAY,want.profile,m.PAGE+2))
+    testing.expect(t,!m.fits(m.IMAGE,want.profile,m.PAGE))
+    testing.expect(t,!m.valid(m.AUDIO,want.profile))
+    want.kind=m.IMAGE
+    testing.expect(t,m.negotiate(offer,want)=={})
+    want.kind=m.REPLAY
+    want.profile.hz+=1
+    testing.expect(t,m.negotiate(offer,want)=={})
+}
+
+@(test)
+replay_revoke_and_resume :: proc(t:^testing.T) {
+    a:Authority
+    ep:q.Endpoint
+    room:=Room{authority=&a,endpoint=&ep}
+    defer delete(room.clients)
+    defer delete(a.world.members)
+    src:=Connection{peer={player=1,generation=1},subscribed=true,media={ready=true,stream=4}}
+    dst:=Connection{peer={player=2,generation=1},subscribed=true,media={ready=true,stream=4}}
+    defer delete(src.media.bytes)
+    defer delete(dst.media.bytes)
+    room.clients[11],room.clients[12]=&src,&dst
+    a.world.members[1]={generation=1}
+    a.world.members[2]={generation=1}
+    offer:=m.Header{op=m.OFFER,kind=m.REPLAY,profile=m.RECORDS}
+    want:=m.Header{op=m.REQUEST,kind=m.REPLAY,peer=1,profile=m.RECORDS}
+    track:=&dst.media.tracks[m.REPLAY]
+    testing.expect(t,receive_media(&room,&src,{peer=11,stream=4,data=m.bytes(&offer)}))
+    testing.expect(t,track.grant==0)
+    testing.expect(t,receive_media(&room,&dst,{peer=12,stream=4,data=m.bytes(&want)}))
+    old:=track.grant
+    testing.expect(t,old!=0 && track.owner==11)
+    testing.expect(t,dst.media.tracks[m.IMAGE].grant==0 && dst.media.tracks[m.AUDIO].grant==0)
+    want.profile.h=7
+    testing.expect(t,receive_media(&room,&dst,{peer=12,stream=4,data=m.bytes(&want)}))
+    testing.expect(t,track.grant!=old && track.profile.h==7)
+    stale:=m.Header{op=m.ACK,kind=m.REPLAY,grant=u32le(old)}
+    testing.expect(t,receive_media(&room,&dst,{peer=12,stream=4,data=m.bytes(&stale)}))
+    offer.profile={}
+    testing.expect(t,receive_media(&room,&src,{peer=11,stream=4,data=m.bytes(&offer)}))
+    testing.expect(t,track^=={} && dst.media.requests[m.REPLAY]=={})
+}

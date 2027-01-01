@@ -1,5 +1,7 @@
 package player
 
+import "base:intrinsics"
+import "core:thread"
 import "core:fmt"
 import "core:os"
 import "core:time"
@@ -9,6 +11,7 @@ import q "../../../../core/network/quic"
 
 Provider :: struct {
     active:bool,
+    input:^Provider_Pipe,
     header:relay.Provider_Header,
     used:int,
     body:[dynamic]byte,
@@ -16,12 +19,54 @@ Provider :: struct {
     records:[2]int,
 }
 
-// Never wait for a child process on the render thread. Standard input is
-// exclusively owned by this adapter only when the local operator requests it.
-provider_read :: proc(dst:[]byte) -> int {
-    if ready:=provider_available();ready<=0 {return ready}
-    n,err:=os.read(os.stdin,dst)
-    return n if err==nil && n>0 else -1
+// A kernel pipe may hold only a fraction of a frame. Draining it once
+// per present throttles both tracks to pipe capacity times the frame rate.
+// Publish only fully written spans. The desktop owns parsing and grant checks.
+Provider_Pipe :: struct {
+    worker:^thread.Thread,
+    buffer:[]byte,
+    written,read:int,
+    stop,eof:bool,
+}
+
+drain_pipe :: proc(t:^thread.Thread) {
+    pipe:=cast(^Provider_Pipe)t.data
+    ring:=pipe.buffer
+    for !intrinsics.atomic_load(&pipe.stop) {
+        w:=intrinsics.atomic_load(&pipe.written)
+        free:=len(ring)-(w-intrinsics.atomic_load(&pipe.read))
+        if free==0 {time.sleep(time.Millisecond);continue}
+        ready:=provider_available()
+        if ready<0 {break}
+        if ready==0 {continue}
+        at:=w%len(ring)
+        n,err:=os.read(os.stdin,ring[at:][:min(free,len(ring)-at)])
+        if err!=nil || n<=0 {break}
+        intrinsics.atomic_store(&pipe.written,w+n)
+    }
+    intrinsics.atomic_store(&pipe.eof,true)
+}
+
+provider_read :: proc(pipe:^Provider_Pipe,dst:[]byte) -> int {
+    eof:=intrinsics.atomic_load(&pipe.eof)
+    r:=intrinsics.atomic_load(&pipe.read)
+    available:=intrinsics.atomic_load(&pipe.written)-r
+    if available==0 {return -1 if eof else 0}
+    at:=r%len(pipe.buffer)
+    n:=copy(dst,pipe.buffer[at:][:min(available,len(pipe.buffer)-at)])
+    intrinsics.atomic_store(&pipe.read,r+n)
+    return n
+}
+
+close_provider :: proc(p:^Provider) {
+    if pipe:=p.input;pipe!=nil {
+        intrinsics.atomic_store(&pipe.stop,true)
+        thread.destroy(pipe.worker)
+        delete(pipe.buffer)
+        free(pipe)
+    }
+    delete(p.body)
+    p^={}
 }
 
 open_provider :: proc(d:^Desktop) {
@@ -30,6 +75,12 @@ open_provider :: proc(d:^Desktop) {
     if session.mount_provider(&d.graph,true) &&
        local_patch(d,"connect /dev/provider/image /net/to/room/image") &&
        local_patch(d,"connect /dev/provider/audio /net/to/room/audio") {
+        pipe:=new(Provider_Pipe)
+        pipe.buffer=make([]byte,4<<20)
+        pipe.worker=thread.create(drain_pipe,.Normal,"Stitch provider")
+        pipe.worker.data=pipe
+        thread.start(pipe.worker)
+        b.provider.input=pipe
         b.provider.active=true
         fmt.println("Stitch provider attached")
     } else {
@@ -48,7 +99,7 @@ pump_provider :: proc(d:^Desktop,s:^q.Client) {
         header:=(cast(^[size_of(relay.Provider_Header)]byte)&p.header)[:]
         reading:=p.used<len(header)
         dest:=header[p.used:] if reading else p.body[p.used-len(header):]
-        n:=provider_read(dest)
+        n:=provider_read(p.input,dest)
         if n==0 {return}
         if n<0 {detach_provider(d,p.used!=0);return}
         p.used+=n
@@ -87,7 +138,6 @@ detach_provider :: proc(d:^Desktop,invalid:bool) {
     b:=&d.broadcast
     fmt.println("Stitch provider detached",b.provider.records,"sent",b.sent,"invalid",invalid)
     session.mount_provider(&d.graph,false)
-    delete(b.provider.body)
-    b.provider={}
+    close_provider(&b.provider)
     d.topology=true
 }

@@ -8,9 +8,9 @@ Media_Link :: struct {
     stream:u64,
     ready:bool,
     bytes:[dynamic]byte,
-    offers:[2]m.Endpoint,
-    requests:[2]m.Header,
-    tracks:[2]Subscription,
+    offers:[m.TRACKS]m.Endpoint,
+    requests:[m.TRACKS]m.Header,
+    tracks:[m.TRACKS]Subscription,
 }
 
 Subscription :: struct {
@@ -86,6 +86,8 @@ reconcile :: proc(r:^Room,id:u64,k:int,replacement:^m.Header=nil) {
 advertise :: proc(r:^Room,c:^Connection,k:int) {
     for id,dst in r.clients {
         if !dst.media.ready {continue}
+        // No unsolicited replay messages to existing two-track clients.
+        if k==m.REPLAY && dst.media.requests[k].peer!=u32le(c.peer.player) {continue}
         if dst==c && c.media.offers[k]!={} && !m.movie_source(k,c.media.offers[k].profile) {
             signal_media(r,id,{op=m.OFFER,kind=u32le(k),peer=u32le(c.peer.player)})
             reconcile(r,id,k)
@@ -102,7 +104,7 @@ advertise :: proc(r:^Room,c:^Connection,k:int) {
 release_media :: proc(r:^Room,id:u64,c:^Connection) {
     if c.media.stream==0 {return}
     c.media.ready=false
-    for k in 0..<2 {
+    for k in 0..<m.TRACKS {
         if r.clients[id]==c {reconcile(r,id,k)}
         if c.media.offers[k]!={} {c.media.offers[k]={};advertise(r,c,k)}
     }
@@ -131,18 +133,18 @@ receive_media :: proc(r:^Room,c:^Connection,e:q.Event)->bool {
         for _,src in r.clients {
             if src==c || !src.media.ready || !media_member(r,src) {continue}
             for p in src.media.offers {
-                if p!={} {signal_media(r,e.peer,{m.OFFER,p.kind,u32le(src.peer.player),0,p.profile})}
+                if p!={} && p.kind!=m.REPLAY {signal_media(r,e.peer,{m.OFFER,p.kind,u32le(src.peer.player),0,p.profile})}
             }
         }
     }
     for len(data)>=m.SIZE {
         h:=m.read(data)
         k:=int(h.kind)
-        if k>=2 {return false}
+        if k>=m.TRACKS {return false}
         n:=0
         switch h.op {
         case m.OFFER:
-            if h.peer!=0 || h.grant!=0 {return false}
+            if h.peer!=0 || h.grant!=0 || (k==m.REPLAY && h.profile.h!=0) {return false}
             if m.valid(u32(k),h.profile) && link.offers[k].profile!=h.profile {
                 link.offers[k]=m.endpoint(h) if h.profile!={} else m.Endpoint{}
                 advertise(r,c,k)
