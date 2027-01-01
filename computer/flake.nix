@@ -154,7 +154,7 @@
       };
       darwin = import nixpkgs { system = "aarch64-darwin"; };
       playerSource = sourceFor (fs.difference ./. (fs.unions [
-        ./flake.nix ./flake.lock ./README.md ./tools/build/native.nix ./tools/verify/reproduce.sh
+        ./flake.nix ./flake.lock ./README.md ./tools/build/native.nix ./tools/verify/reproduce.sh ./tools/verify/dawn/world.ts
       ]));
       macPlayer = import ./tools/build/native.nix {
         pkgs = darwin;

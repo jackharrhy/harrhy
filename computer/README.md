@@ -79,6 +79,14 @@ including the DLLs. The player reads the sibling `play/` directory.
 Use `node tools/verify/release.ts result/play SHA256` to check delivery.
 The ordinary `node build.ts native` development command rebakes locally.
 
+Run `node tools/verify/dawn/world.ts PLAYER_DIR PLAY_SHA256 [FRAME.bgra]`
+on each target using the digest from the portable build. This runs the
+delivered player from an empty working directory. It checks the hardware
+backend, linked Stitch carts and processors, wall faults and readback of a
+960×540 Workshop frame. Pass a new file path to retain the capture. The
+digest identifies the portable files only. Verify the native package through
+your trusted build or distribution channel before running the player.
+
 Windows requires a private `win-dev.tgz` from the x64 Visual Studio developer
 shell with `OPENSSL_ROOT` pointing to the x64 Windows vcpkg prefix. The
 current input uses MSVC 14.51.36231, SDK 10.0.26100.0, OpenSSL 3.6.3 and
