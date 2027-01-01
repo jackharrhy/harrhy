@@ -1,0 +1,2 @@
+set -eu
+exec "$1" -p "${2:-macos}" -v Metal -u "$PWD/profile" -C 'Dolphin.DSP.Backend=No Audio Output' -C Dolphin.Core.CPUThread=False -C Dolphin.Core.EmulationSpeed=0.0 -C Graphics.Hacks.ImmediateXFBEnable=True -C Graphics.Hacks.CapImmediateXFB=False -C Dolphin.Interface.UsePanicHandlers=False -C Dolphin.Core.WiiSDCard=False -C Dolphin.DSP.Volume=0 -C Dolphin.Display.RenderWindowWidth=1280 -C Dolphin.Display.RenderWindowHeight=720 -C Graphics.Settings.InternalResolution=6 -C Graphics.Settings.AspectRatio=1 -C Dolphin.FifoPlayer.LoopReplay=False -e "$PWD/start.dff"

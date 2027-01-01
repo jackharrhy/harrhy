@@ -1,0 +1,194 @@
+// Local experiment. Input only from the authenticated, pinned sender.
+#include <iostream>
+#include <atomic>
+#include <AudioToolbox/AudioToolbox.h>
+#include "wire.h"
+#include "VideoCommon/FramebufferManager.h"
+#include "VideoCommon/Present.h"
+#include "VideoCommon/VideoEvents.h"
+#include "VideoCommon/FrameDumper.h"
+int frontend_main(int, char **);
+static Ring<Packet> ready(400);
+static atomic<bool> booted = false;
+static Clock::time_point epoch;
+static u64 wirebytes = 0;
+static string chunk() {
+  u32 n = load<u32>(cin);
+  check(n < (64u << 20));
+  wirebytes += 4 + n;
+  return fetch(cin, n);
+}
+static void pump() {
+  auto d = make_unique<Receive>();
+  Stream lanes[CNT];
+  setup(lanes);
+  d->mat.policy = 4;
+  d->h.mode = 8;
+  int err;
+  auto opus = opus_decoder_create(48000, 2, &err);
+  check(!err);
+  auto compressed = chunk();
+  epoch = Clock::now();
+  string init(128 + 1067360, 0);
+  check(ZSTD_decompress(init.data(), init.size(), compressed.data(),
+                        compressed.size()) == init.size());
+  check(at<u32>(init, 68) == 1 && sub(init, 96, 6) == "RMBE01");
+  unsigned i = 0;
+  while (true) {
+    auto buffer = chunk();
+    if (buffer.empty())
+      break;
+    S src = buffer;
+    check(get(src) == i);
+    auto flags = get(src);
+    auto expected = get(src);
+    if (flags & 1)
+      d->h.bank.clear();
+    if (flags & 2)
+      d->mat.bank.clear();
+    d->mat.begin();
+    Reader parts;
+    for (int k = 0; k < CNT; k++) {
+      if (k == TEX && src.empty()) {
+        buffer = chunk();
+        src = buffer;
+      }
+      u32 n = get(src);
+      check(n < 64u << 20);
+      parts[k] = lanes[k].decode(blob(src), n);
+    }
+    auto f = d->decode(parts);
+    check(digest(f) == expected);
+    if (i == 0) {
+      Rebuild first("start.dff", init);
+      first.append(0, f);
+    }
+    Packet p;
+    auto &o = p.frame;
+    o.fifoStart = f.lo;
+    o.fifoEnd = f.hi;
+    o.fifoData.assign(f.fifo.begin(), f.fifo.end());
+    for (auto &w : f.w)
+      o.memoryUpdates.push_back({w.pos,
+                                 w.addr,
+                                 {w.data.begin(), w.data.end()},
+                                 MemoryUpdate::Type(w.type)});
+    while (!src.empty()) {
+      auto v = blob(src);
+      auto n = p.pcm.size();
+      p.pcm.resize(n + 1920);
+      check(opus_decode(opus, (const u8 *)v.data(), int(v.size()), &p.pcm[n],
+                        960, 0) == 960);
+    }
+    fprintf(stderr, "RX %u %.3f %llu %zu\n", i, elapsed(epoch),
+            (unsigned long long)wirebytes, p.pcm.size() / 2);
+    if (!ready.put(std::move(p)))
+      break;
+    if (i++ == 0)
+      booted = true;
+  }
+  opus_decoder_destroy(opus);
+  ready.close();
+}
+static AudioQueueRef audio;
+static atomic<int> queued = 0;
+static u64 submitted = 0, underruns = 0, nonzero = 0;
+static int displayed = 0;
+static bool audible = false;
+static void complete(void *, AudioQueueRef q, AudioQueueBufferRef b) {
+  queued--;
+  AudioQueueFreeBuffer(q, b);
+}
+static void open_audio() {
+  AudioStreamBasicDescription spec{48000,
+                                   kAudioFormatLinearPCM,
+                                   kLinearPCMFormatFlagIsSignedInteger |
+                                       kLinearPCMFormatFlagIsPacked,
+                                   4,
+                                   1,
+                                   4,
+                                   2,
+                                   16,
+                                   0};
+  check(!AudioQueueNewOutput(&spec, complete, nullptr, nullptr, nullptr, 0,
+                             &audio));
+  check(!AudioQueueSetParameter(audio, kAudioQueueParam_Volume, 0.25f));
+}
+static Clock::time_point first;
+bool gx_next(FifoFrameInfo &frame) {
+  Packet p;
+  if (!ready.take(p))
+    return false;
+  if (!displayed) {
+    double wait = getenv("LEAD") ? atof(getenv("LEAD")) : 5;
+    this_thread::sleep_until(epoch + chrono::milliseconds(int(wait * 1000)));
+    first = Clock::now();
+  }
+  if (!getenv("FAST"))
+    this_thread::sleep_until(
+        first + chrono::nanoseconds(1001000000LL * displayed / 60));
+  frame = std::move(p.frame);
+  if (!p.pcm.empty()) {
+    for (auto v : p.pcm)
+      nonzero += v != 0;
+    submitted += p.pcm.size() / 2;
+    if (audio) {
+      if (audible && !queued)
+        underruns++;
+      AudioQueueBufferRef b;
+      auto bytes = p.pcm.size() * 2;
+      check(!AudioQueueAllocateBuffer(audio, bytes, &b));
+      memcpy(b->mAudioData, p.pcm.data(), bytes);
+      b->mAudioDataByteSize = bytes;
+      queued++;
+      check(!AudioQueueEnqueueBuffer(audio, b, 0, nullptr));
+      if (!audible && queued >= 8) {
+        check(!AudioQueueStart(audio, nullptr));
+        audible = true;
+      }
+    }
+  }
+  fprintf(stderr, "PLAY %d %.3f %llu %d %llu\n", displayed, elapsed(first),
+          (unsigned long long)submitted, queued.load(),
+          (unsigned long long)underruns);
+  ++displayed;
+  return true;
+}
+int main(int argc, char **argv) {
+  ios::sync_with_stdio(false);
+  cin.tie(nullptr);
+  setenv("GX_RECEIVE", "1", 1);
+  thread producer(pump);
+  while (!booted)
+    this_thread::sleep_for(chrono::milliseconds(5));
+  if (!getenv("FAST"))
+    open_audio();
+  int presents = 0;
+  auto hook = Core::System::GetInstance()
+                  .GetVideoEvents()
+                  .before_present_event.Register([&](PresentInfo &info) {
+                    if (info.reason != PresentInfo::PresentReason::Immediate)
+                      return;
+                    if (!(presents % 300))
+                      fprintf(stderr, "METAL %d EFB %ux%u target %dx%d\n",
+                              presents, g_framebuffer_manager->GetEFBWidth(),
+                              g_framebuffer_manager->GetEFBHeight(),
+                              g_presenter->GetBackbufferWidth(),
+                              g_presenter->GetBackbufferHeight());
+                    if (presents == 1220 && getenv("CHECK_IMAGE"))
+                      g_frame_dumper->SaveScreenshot("check.png");
+                    ++presents;
+                  });
+  int code = frontend_main(argc, argv);
+  ready.close();
+  if (audio) {
+    AudioQueueStop(audio, false);
+    AudioQueueDispose(audio, false);
+  }
+  fprintf(stderr,
+          "END frames=%d presents=%d samples=%llu nonzero=%llu dry=%llu\n",
+          displayed, presents, (unsigned long long)submitted,
+          (unsigned long long)nonzero, (unsigned long long)underruns);
+  producer.join();
+  return code;
+}

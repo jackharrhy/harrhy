@@ -1,0 +1,66 @@
+import copy
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from lineup import compile_match
+from report import report
+
+
+class FixtureTests(unittest.TestCase):
+    def setUp(self):
+        self.match = json.loads(Path(__file__).with_name("match.json").read_text())
+
+    def test_live_orders(self):
+        away, home = compile_match(self.match)
+        self.assertEqual(away[0], 8)
+        self.assertEqual(home[0], 0)
+        self.assertEqual(len(set(away[1::2] + home[1::2])), 18)
+        for team in (away, home):
+            self.assertEqual(sorted(team[2::2]), list(range(9)))
+
+    def test_reject_duplicate(self):
+        self.match["home"] = copy.deepcopy(self.match["away"])
+        with self.assertRaises(ValueError):
+            list(compile_match(self.match))
+
+    def test_reject_missing_position(self):
+        del self.match["away"]["fielding"]["P"]
+        with self.assertRaises(ValueError):
+            list(compile_match(self.match))
+
+
+class ReportTests(unittest.TestCase):
+    def test_accounting_and_missing_frame(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d)
+            tx = ["CPU handoff t=1", "GAME t=42 verified=1", "GX header 500"]
+            rx = ["DRAWABLE 3840 2160"]
+            for i in range(300):
+                timestamp = (i + 1) * 1001 / 60
+                tx.append(f"GX {i} {timestamp} 1000 100 12000 {i * 800} 2 30 0 10 4")
+                rx.extend(
+                    [
+                        f"RX {i} {timestamp} {(i + 1) * 1100 + 500} 960",
+                        f"PLAY {i} {timestamp} {i * 800} 8 0",
+                    ]
+                )
+            tx.append("FINAL t=340 state=09 inning=3 away=3 home=1")
+            rx.append("END frames=300 presents=300 samples=240000 nonzero=1 dry=0")
+            (path / "run.log").write_text("\n".join(tx))
+            (path / "viewer.log").write_text("\n".join(rx))
+            (path / "network.json").write_text(json.dumps(dict(payload_bytes=330504)))
+            summary = report(path)
+            self.assertEqual(summary["gx_bytes"], 300504)
+            self.assertEqual(summary["audio_bytes"], 30000)
+            self.assertEqual(summary["late_at_five_s"], 0)
+            self.assertEqual(summary["buffer_needed_at_5Mbps_s"], 0.0026)
+            del rx[3]
+            (path / "viewer.log").write_text("\n".join(rx))
+            with self.assertRaises(AssertionError):
+                report(path)
+
+
+if __name__ == "__main__":
+    unittest.main()

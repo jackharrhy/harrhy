@@ -1,0 +1,7 @@
+@echo off
+setlocal
+call "%ProgramFiles(x86)%\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
+set "PATH=%ProgramFiles(x86)%\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;%PATH%"
+set "base=%CD:\=/%"
+cmake -S dolphin -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DENABLE_NOGUI=ON -DENABLE_QT=OFF -DENABLE_TESTS=OFF -DENABLE_CLI_TOOL=OFF -DUSE_DISCORD_PRESENCE=OFF -DUSE_RETRO_ACHIEVEMENTS=OFF -DENABLE_AUTOUPDATE=OFF -DENABLE_ANALYTICS=OFF -DUSE_MGBA=OFF -DENABLE_SDL=OFF -DENABLE_LLVM=OFF -DENABLE_CUBEB=OFF -DENCODE_FRAMEDUMPS=OFF -DUSE_UPNP=OFF -DENABLE_VULKAN=OFF -DENABLE_LOCALIZATION=OFF -DENABLE_LTO=OFF -DFETCHCONTENT_SOURCE_DIR_GLSLANG=%base%/glslang -DFETCHCONTENT_SOURCE_DIR_WATCHER=%base%/watcher -DFETCHCONTENT_SOURCE_DIR_ZLIB-NG=%base%/zlib-ng -DFETCHCONTENT_SOURCE_DIR_XZ=%base%/liblzma -DFETCHCONTENT_SOURCE_DIR_LZ4=%base%/lz4 -DFETCHCONTENT_SOURCE_DIR_LIBUSB=%base%/libusb >config.log 2>&1 || exit /b 1
+ninja -C build -j5 -k 4 dolphin-nogui >compile.log 2>&1

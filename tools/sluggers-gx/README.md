@@ -1,0 +1,39 @@
+# Sluggers GX spectator experiment
+
+A private, two-machine test of Dolphin's FIFO recorder and player. The console runs once on the sender. The Mac replays GX commands and ordered memory writes with Metal. It receives stereo game audio over the same connection. This is a standalone lab tool in a Harrhy worktree. It does not install anything into Harrhy, ComputerJack or Dolphin.
+
+Use only your own verified disc and trusted endpoints. A GX capture carries game data. Keep disc images, profiles, packet streams, screenshots, builds and log files outside the repository. There is no public listener, matchmaking, peer authentication beyond the private link, mid-match join or recovery after connection loss. CRC32 detects accidental divergence. This parser expects the exact matching encoder.
+
+## Fixture
+
+- The input is USA RMBE01 revision 0. Start from a new profile. The setup script selects Mario Stadium and enters exhibition mode with an emulated Wiimote. The input times are specific to this title and boot sequence.
+- The lineup reader, fixture and match checks derive from Jack's Starworks runner, commit 3c6013531c304c82f1a6bf741c833479b9621416. The roster mapping and MIT notice are in `starworks/`. The other useful reference was `sluggers-characters` at fbf3def.
+- `lineup.py` validates two distinct nine-player teams and their positions. The sender reads the order task, installs the lineups in emulated RAM, chooses the batting side, and releases all four pads on the way into play. It checks both batting orders, the initial nine defenders, and the inning setting against game state. It stops two seconds after a terminal state. It doesn't require a custom DOL, Gecko loader or the original server.
+- The test uses one regulation inning, with normal extra innings on ties. The original demo's metadata describes seven innings. Only the lineup and fielding tables come from that fixture. No custom stats or league rule package is installed. Run `python3 -B -m unittest test_station` here to check the fixture and accounting.
+
+## Build outside this directory
+
+Pin [Dolphin](https://github.com/dolphin-emu/dolphin/tree/c0e9ed325a686c258f027355a357ca069d0a6229) and its required submodules. Keep its GPL notices. Use a clean disposable source copy for the sender overlays. The build scripts assume a sibling `dolphin/` and a copy of this directory called `src/`. Run commands from their parent. The Mac helper instead takes the Dolphin checkout path as an argument. Use 64-bit systems with little-endian byte order.
+
+- Linux requires CMake, Ninja, a C++20 compiler, Dolphin's dependencies, Opus, liblzma, zlib and zstd development files. Run `sh src/linux.sh`, `sh src/linux-overlay.sh`, then `ninja -C build -j4 dolphin-nogui`. Copy `src/server.sh` to the scratch root. Put a private disc at `disc.iso`. For the original Vulkan path run `bash src/cast.sh RUN` over SSH with compression off and stdout piped directly to the Mac viewer. Choose a fresh, simple run name. The optional `headless.py` optimization is for a dedicated single-threaded Null build only. Run it once after overlaying, choose Null in server.sh and set GX_NULL_ONLY=1. Never enable the comparison cache with a parallel guest CPU.
+- Windows uses the Visual Studio 2026 x64 native tools with CMake and Ninja. The script expects the Build Tools installation. The scratch directory also contains Opus 1.5.2 in `opus/` and unpacked pinned FetchContent sources for glslang, watcher, zlib-ng, xz (in liblzma), lz4 and libusb-cmake. Include Microsoft's WIL and bzip2 submodules. Run `python src/windows.py` once, then `cmd /c src\\windows.cmd`. The native sender uses the Null backend. It omits decoding the server-side XFB image and reuses already checked prefixes within one synchronous FIFO call.
+- On Apple Silicon use Homebrew dependencies under /opt/homebrew. From an empty directory run `sh /path/to/src/mac.sh /path/to/dolphin`. The overlay relinks the no-GUI target with a streaming FifoPlayer and a 3840×2160 Metal drawable. The window is 1280×720 points. The six-times EFB and the final drawable have different sizes. The Mac needs no disc.
+
+## Run
+
+Use a new private working directory on the Mac. For Linux pipe sender output to `sh /path/to/src/watch.sh /absolute/path/to/receive macos` there. For Windows use these endpoints on a private tailnet, substituting the two device IPs and an unused high port. Only the selected sender address can connect. The second connection carries diagnostics after the game.
+
+```sh
+# Mac
+python3 -B /path/to/src/station.py WINDOWS_IP PORT --local MAC_IP --receiver /absolute/path/to/receive
+# Windows, in the sender scratch directory
+python -B src/station.py MAC_IP PORT --run exhibition
+```
+
+Run `python3 -B /path/to/src/report.py /path/to/trial`. The SSH variant needs the matching sender run.log and verbose ssh.log in that directory. Keep private SSH diagnostics local. Run without Python optimization so assertion checks are active.
+
+## Measurement
+
+The initial register image is followed by indexed frames. Each carries ordered commands, referenced RAM, reset flags and a checksum of the uncompressed GPU input. Repeated draws, matrix uploads and dynamic vertex ranges use separate dictionaries and predictors. The audio path taps emulated DMA, converts to 48 kHz and codes stereo Opus in 20 ms packets. A final partial packet can be shorter than 20 ms and is discarded.
+
+The payload pacer targets 4.7 Mbps. The receiver waits five seconds, then targets 60000/1001 presentations per second. The report divides all transmitted application bytes by the nominal game duration. Raw five-second demand can exceed the link budget. The ideal-link simulation charges each frame to a serialized queue as it becomes available at nominal speed. Its worst backlog is the minimum lead for that trace before adding encode costs or jitter. The separate real playback counters include the effects of a slow source. An empty audio queue on submission is a starvation warning, not a measurement of speaker output. MAC/IP, VPN and retransmission overhead require separate network measurement.
