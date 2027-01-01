@@ -111,6 +111,18 @@ pkgs.stdenv.mkDerivation (common // {
     export COMPUTER_PLAY_SHA256=''${release%% *}
     cp ${dawn} target/migration/dawn/dawn.tar.gz
     cp ${networkArchives}/civetweb.tar.gz target/migration/network/
+  '' + lib.optionalString win ''
+    # Odin checks the whole stb image package, including its unused writers.
+    # The Linux distribution only ships the C sources for those MSVC archives.
+    stb=target/migration/dawn/vendor/stb
+    mkdir -p "$stb/lib"
+    cp -r "$ODIN_ROOT/vendor/stb/image" "$stb/"
+    cp target/tools/stb_image.lib "$stb/lib/"
+    for unit in stb_image_write stb_image_resize2; do
+      "$CC" -c -O2 -fms-runtime-lib=dll "$ODIN_ROOT/vendor/stb/src/$unit.c" -o "target/$unit.obj"
+      llvm-ar rcs "$stb/lib/$unit.lib" "target/$unit.obj"
+    done
+  '' + ''
     target/computer assemble target/output "$PWD/../games/world"
   '';
   installPhase = ''
