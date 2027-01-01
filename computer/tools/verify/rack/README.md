@@ -1,5 +1,27 @@
 # Stitch verification
 
+### Reproducible DSP kernels
+
+Use the same Odin revision, LF checkout and WASI SDK 35.0 on each host.
+Run `node build.ts desktop` locally, then compare the **catalog** digest
+printed by the first command on one machine with the other builds.
+
+```sh
+node tools/verify/rack/dsp-build.ts
+node tools/verify/rack/dsp-build.ts target/desktop/play <catalog-sha256>
+```
+
+The check rebuilds the registry from source, verifies each portable sibling
+byte for byte and looks for it in the shipped cart. The digest covers the
+ordered cart IDs and kernel hashes. Host libraries and the enclosing cart
+images can differ. Never reuse a registry from another build.
+
+Odin packages for the same revision can bundle different LLVM releases.
+The build sends unoptimized IR through the SDK's Clang and wasm-ld, keeps
+filenames in source locations and strips local symbols. It stages LF copies
+of CRLF Odin libraries under `target` because byte offsets affect function
+order. It leaves the installed compiler and libraries untouched.
+
 ### System resource checks
 
 After `node build.ts desktop`, run the following from `computer/`.

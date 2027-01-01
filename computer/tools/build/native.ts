@@ -3,8 +3,16 @@
 // from the reviewed sources before registering its exact digest.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
-import { relative, resolve, sep } from "node:path";
+import {
+  readdirSync,
+  mkdtempSync,
+  rmSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  existsSync,
+} from "node:fs";
+import { dirname, relative, resolve, sep } from "node:path";
 
 // A game's projection can narrow the reviewed catalog, never extend it.
 export function stockApps(bundle?: string): string[] {
@@ -41,6 +49,46 @@ function signalSupport(cart: string) {
   return src;
 }
 
+// Odin orders some procedures by byte offset. Windows distributions ship
+// CRLF sources, so a matching compiler revision alone is insufficient.
+let normalizedRoot: string | undefined;
+function signalEnvironment(odin: string) {
+  if (!normalizedRoot) {
+    const root = execFileSync(odin, ["root"], { encoding: "utf8" }).trim();
+    if (
+      !readFileSync(resolve(root, "base/runtime/internal.odin")).includes(
+        "\r\n",
+      )
+    ) {
+      normalizedRoot = root;
+    } else {
+      const tmp = mkdtempSync(resolve("target", ".dsp-odin-"));
+      process.once("exit", () => rmSync(tmp, { recursive: true, force: true }));
+      mkdirSync(resolve(tmp, "vendor"));
+      for (const lib of ["base", "core"]) {
+        const source = resolve(root, lib);
+        for (const name of readdirSync(source, {
+          recursive: true,
+          encoding: "utf8",
+        })) {
+          if (!name.endsWith(".odin")) continue;
+          const out = resolve(tmp, lib, name);
+          mkdirSync(dirname(out), { recursive: true });
+          writeFileSync(
+            out,
+            readFileSync(resolve(source, name), "utf8").replaceAll(
+              "\r\n",
+              "\n",
+            ),
+          );
+        }
+      }
+      normalizedRoot = tmp;
+    }
+  }
+  return { ...process.env, ODIN_ROOT: normalizedRoot };
+}
+
 export function compileSignal(
   cart: string,
   file: string,
@@ -54,52 +102,105 @@ export function compileSignal(
     flags.push("-define:SIGNAL_OUTPUTS=" + outputs);
   }
   const support = signalSupport(cart);
-  if (support) {
-    const sdk = resolve(process.env.WASI_SDK_PATH || "target/wasi-sdk");
-    const lib = resolve(sdk, "share/wasi-sysroot/lib");
-    const target = existsSync(resolve(lib, "wasm32-wasip1"))
-      ? "wasm32-wasip1"
-      : "wasm32-wasi";
+  const sdk = resolve(process.env.WASI_SDK_PATH || "target/wasi-sdk");
+  const versionPath = resolve(sdk, "VERSION");
+  const version = existsSync(versionPath)
+    ? readFileSync(versionPath, "utf8")
+    : "";
+  if (
+    !/^35\.0\+m\r?\n/.test(version) ||
+    !/^llvm-version: 23\.1\.6$/m.test(version)
+  )
+    throw Error(
+      "DSP builds require WASI SDK 35.0 (LLVM 23.1.6) at " +
+        sdk +
+        " or set WASI_SDK_PATH",
+    );
+  const run = (tool: string, args: string[]) =>
     execFileSync(
-      resolve(sdk, "bin/clang"),
+      resolve(sdk, "bin", tool + (process.platform === "win32" ? ".exe" : "")),
+      args,
+      { stdio: "inherit" },
+    );
+  mkdirSync("target", { recursive: true });
+  const dir = mkdtempSync(resolve("target", ".dsp-"));
+  try {
+    // Odin nightlies ship different LLVM backends per OS. Emit one unoptimized
+    // module and let the same SDK optimize, generate code and link everywhere.
+    const odin = process.env.COMPUTER_ODIN ?? "odin";
+    execFileSync(
+      odin,
       [
+        "build",
+        "sdk/odin/signal/module",
+        "-collection:effect=" + resolve(cart),
+        ...(instanceSafe ? ["-define:SIGNAL_INSTANCE_SAFE=true"] : []),
+        ...(existsSync(cart + "/dsp/asset.odin")
+          ? ["-define:SIGNAL_ASSET=true"]
+          : []),
+        ...flags,
+        "-target:freestanding_wasm32",
+        "-no-entry-point",
+        "-o:none",
+        "-vet",
+        "-strict-style",
+        "-use-single-module",
+        "-thread-count:1",
+        "-source-code-locations:filename",
+        "-build-mode:llvm-ir",
+        "-out:" + dir,
+      ],
+      { stdio: "inherit", env: signalEnvironment(odin) },
+    );
+    const obj = resolve(dir, "processor.o");
+    run("clang", [
+      "-Wno-override-module",
+      "-O3",
+      "-c",
+      resolve(dir, "processor.ll"),
+      "-o",
+      obj,
+    ]);
+    const inputs = [obj];
+    if (support) {
+      const c = resolve(dir, "support.o");
+      run("clang", [
         "-O3",
         "-DNDEBUG",
         "-mbulk-memory",
         "-c",
         support,
         "-o",
-        resolve(cart, "dsp/support.o"),
-      ],
-      { stdio: "inherit" },
-    );
-    flags.push('-extra-linker-flags:-L"' + resolve(lib, target) + '" -lm -lc');
+        c,
+      ]);
+      inputs.push(
+        c,
+        "-L" + resolve(sdk, "share/wasi-sysroot/lib/wasm32-wasip1"),
+        "-lm",
+        "-lc",
+      );
+    }
+    // Local symbol names include source offsets and the linker output path.
+    const out = resolve(dir, "dsp.wasm");
+    run("wasm-ld", [
+      ...inputs,
+      "--stack-first",
+      "-z",
+      "stack-size=1048576",
+      "--no-entry",
+      "--strip-all",
+      "-o",
+      out,
+    ]);
+    const bytes = readFileSync(out);
+    const mod = new WebAssembly.Module(bytes);
+    if (WebAssembly.Module.imports(mod).length)
+      throw Error("DSP imports are not supported in " + cart);
+    writeFileSync(file, bytes);
+    return bytes;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  execFileSync(
-    process.env.COMPUTER_ODIN ?? "odin",
-    [
-      "build",
-      "sdk/odin/signal/module",
-      "-collection:effect=" + resolve(cart),
-      ...(instanceSafe ? ["-define:SIGNAL_INSTANCE_SAFE=true"] : []),
-      ...(existsSync(cart + "/dsp/asset.odin")
-        ? ["-define:SIGNAL_ASSET=true"]
-        : []),
-      ...flags,
-      "-target:freestanding_wasm32",
-      "-no-entry-point",
-      "-o:speed",
-      "-vet",
-      "-strict-style",
-      "-out:" + file,
-    ],
-    { stdio: "inherit" },
-  );
-  const bytes = readFileSync(file);
-  const mod = new WebAssembly.Module(bytes);
-  if (WebAssembly.Module.imports(mod).length)
-    throw Error("DSP imports are not supported in " + cart);
-  return bytes;
 }
 
 export function manifest(root: string, carts: string[], name = "registry") {
@@ -118,9 +219,11 @@ export function manifest(root: string, carts: string[], name = "registry") {
       new WebAssembly.Module(portable),
     ).some((e) => e.name === "create_state");
     const bytes = compileSignal(cart, file, instanceSafe);
-    if (!bytes.equals(portable))
-      throw Error("Rebuild the portable DSP for " + cart);
     const digest = createHash("sha256").update(bytes).digest();
+    if (!bytes.equals(portable))
+      throw Error(
+        `DSP mismatch for ${cart}: packaged ${createHash("sha256").update(portable).digest("hex")}, rebuilt ${digest.toString("hex")}. Check Odin revision and rebuild the portable DSP.`,
+      );
     imports.push("import cart" + i + ' "' + path(cart + "/dsp") + '"');
     entries.push(
       "    processors.register({" +

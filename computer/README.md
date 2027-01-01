@@ -7,7 +7,8 @@ See [routing and permissions](tools/verify/resources/README.md), [audio checks](
 
 Use Node 24 or later, the repository pnpm version, Odin dev-2026-12a,
 Clang and LLVM tools, CMake, Git, SDL3, OpenSSL and pkg-config. Point
-`WASI_SDK_PATH` at a WASI SDK (tested with 35). The build prepares Dawn,
+`WASI_SDK_PATH` at WASI SDK 35.0 (LLVM 23.1.6), or install it under
+`target/wasi-sdk`. The build prepares Dawn,
 WasmEdge, picoquic, picotls, Manifold and Clipper2. Use an x64 Visual Studio
 developer shell on Windows and set `OPENSSL_ROOT` and `PKG_CONFIG` if needed.
 Games with recorded sounds also require ffmpeg.

@@ -1,1 +1,2 @@
 REVISION export-subst
+*.odin text eol=lf
