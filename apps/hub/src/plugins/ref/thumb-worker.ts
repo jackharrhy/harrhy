@@ -1,5 +1,5 @@
 const CACHE_NAME = "ref-board-images-v2";
-const ALLOWED_PATH_RE = /^\/(?:asset|media|previews)\//;
+const ALLOWED_PATH_RE = /^\/(?:asset\/site|media|previews)\//;
 
 interface ThumbRequest {
   source: string;
