@@ -1,4 +1,5 @@
 import { Projection } from "./projection.ts";
+import { loadSession } from "./guest.ts";
 import type { join } from "./session.ts";
 import type {
   Bytes,
@@ -429,15 +430,10 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
       const patch = patchUrl ? await fetchBytes(patchUrl) : null;
       const [bios, validator, cart, index, pack] = await Promise.all(fetches);
       const screen = data.hasWebGpu && manifest.projection;
-      const url = import.meta.env.DEV ? "./session.ts" : "./session.js";
       if (data.invite || data.hostedRoom) {
         if (stageBParent || manifest.cart_path !== "game.wasm")
           throw Error("Expected the game client");
-        // Session imports await their Wasm codec. Register the worker handler
-        // synchronously so a newly spawned pane never drops its power message.
-        const { join }: typeof import("./session.ts") = await import(
-          /* @vite-ignore */ url
-        );
+        const { join } = await loadSession();
         shared = await join(
           data.invite || "",
           manifest.release_sha256 ?? manifest.cart_sha256,
@@ -451,9 +447,7 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
       if (screen) {
         if (screen.cart_path !== "stitch.wasm")
           throw Error("Invalid desktop cartridge");
-        const { sessionCore }: typeof import("./session.ts") = await import(
-          /* @vite-ignore */ url
-        );
+        const { sessionCore } = await loadSession();
         const { gpuFeatures, textureEdge, storageBytes, deviceProfile } = data;
         projection = new Projection(
           shared?.core ?? sessionCore(),

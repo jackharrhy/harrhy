@@ -1,5 +1,13 @@
 import type { SessionExports } from "./abi.ts";
 
+// The session module awaits a Wasm codec. Workers must register their
+// handlers before loading it or they can miss the first power message.
+export function loadSession(): Promise<typeof import("./session.ts")> {
+  const source = new URL(import.meta.url).pathname.endsWith(".ts");
+  const url = source ? "./session.ts" : "./session.js";
+  return import(/* @vite-ignore */ url);
+}
+
 // Refresh the view after each call. Both allocation and dispatch can grow
 // host memory. The guest never sees an address in that memory.
 export function guestCall(

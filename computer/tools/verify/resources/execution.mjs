@@ -8,15 +8,22 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { selectProjection } from "../network/projection.mjs";
 
 const ext = process.platform === "win32" ? ".exe" : "";
 const temp = mkdtempSync(resolve("target/resource-execution-"));
+// A sibling of the project shares the normal, content-addressed AOT cache.
+const bundle = mkdtempSync(resolve("target/execution-bundle-"));
 try {
   const project = join(temp, "world");
-  const bundle = join(temp, "bundle");
   cpSync(resolve("../games/world"), project, { recursive: true });
   const path = join(project, "program/game.kv3");
-  const src = readFileSync(path, "utf8");
+  const map = join(project, "data/maps/workshop/map.fmap");
+  writeFileSync(
+    map,
+    selectProjection(readFileSync(map, "utf8"), 'kind = "workspace" canvas'),
+  );
+  const src = selectProjection(readFileSync(path, "utf8"), "stitch_project");
   const modified = src.replace(
     /stitch_available\s*=\s*\[([^\]]*)\]/,
     (_, names) =>
@@ -40,5 +47,6 @@ try {
     { stdio: "inherit" },
   );
 } finally {
+  rmSync(bundle, { recursive: true, force: true });
   rmSync(temp, { recursive: true, force: true });
 }

@@ -1,5 +1,6 @@
 // From computer, run node tools/verify/network/workstation.mjs target/workshop/native/player [--browser | --hardware | --portals]
 import { measureOutput } from "../rack/output-meter.mjs";
+import { selectProjection } from "./projection.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
@@ -164,12 +165,6 @@ async function startRoom() {
   return { server, invitations };
 }
 
-const selectProjection = (source, key) => {
-  const field = new RegExp("(" + key + '\\s*=\\s*)"[^"]+"');
-  assert.match(source, field);
-  return source.replace(field, '$1"projection"');
-};
-
 async function verify() {
   cpSync(resolve("../games/world"), project, { recursive: true });
   // Isolate the input and projection test from the walk to the screen.
@@ -194,7 +189,9 @@ async function verify() {
     !["--ensemble", "--pocket", "--execution"].some((flag) =>
       process.argv.includes(flag),
     );
-  if (needsProjection) {
+  if (process.argv.includes("--execution")) {
+    writeFileSync(map, selectProjection(fixture, 'kind = "workspace" canvas'));
+  } else if (needsProjection) {
     writeFileSync(map, selectProjection(fixture, 'kind = "workspace" canvas'));
     const game = project + "/program/game.kv3";
     const authored = readFileSync(game, "utf8");

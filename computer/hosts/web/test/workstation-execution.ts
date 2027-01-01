@@ -23,7 +23,7 @@ declare const window: {
     slots: Pane[];
     wires: { srcPort: number; dstPort: number; dstSocket: number }[];
   };
-  workstation: { focus: boolean; cameras: number };
+  workstation: { focus: boolean; cameras: number; error: string };
 };
 const status = () =>
   window.__fbStitchDebug.slots.find((s) => s.appId === "displays");
@@ -82,7 +82,11 @@ export async function verifyExecution(
       });
   };
   page.on("console", (m) => {
-    if (m.type() === "error" || m.text().includes("grant"))
+    if (
+      m.type() === "error" ||
+      m.text().includes("Stitch child slot") ||
+      m.text().includes("grant")
+    )
       console.log(m.text().slice(0, 220));
   });
 
@@ -90,6 +94,8 @@ export async function verifyExecution(
   try {
     await page.waitForFunction(
       () => window.__fbStitchDebug?.wires.length === 10,
+      null,
+      { timeout: 12000 },
     );
 
     await page.mouse.click(900, 69, { delay: 150 });
@@ -250,7 +256,14 @@ export async function verifyExecution(
     assert.equal(await page.evaluate(() => window.workstation.cameras), 0);
   } catch (error) {
     await capture("failure");
-    console.log(await page.evaluate(status));
+    console.log(
+      await page.evaluate(status),
+      await page.evaluate(() => ({
+        error: window.workstation.error,
+        apps: window.__fbStitchDebug.slots.map((s) => s.appId),
+        links: window.__fbStitchDebug.wires.length,
+      })),
+    );
     throw error;
   } finally {
     for (const { child, dir: offerDir } of offers) {

@@ -1,8 +1,8 @@
-import { guestCall } from "./guest.ts";
-import { sessionCore } from "./session.ts";
+import { guestCall, loadSession } from "./guest.ts";
 import { catalogEvents, graphMount } from "./protocol.ts";
 import type {
   BiosExports,
+  SessionExports,
   ValidatorExports,
   GuestExports,
   CommandId,
@@ -1759,7 +1759,9 @@ export async function boot(
     return guestMem;
   }
 
-  let resources: ReturnType<typeof sessionCore> | undefined;
+  const sessions =
+    provAuthority & FE_CAP_FILES ? await loadSession() : undefined;
+  let resources: SessionExports | undefined;
   function fe_sys(
     token: number,
     op: number,
@@ -1809,9 +1811,9 @@ export async function boot(
     const reqDv = new DataView(mem.buffer, reqStart, len);
     const rspDv = new DataView(mem.buffer, rspStart, cap);
     if (op === FE_SYS_CJ) {
-      if (!(provAuthority & FE_CAP_FILES)) return FE_ERR_UNSUPPORTED;
+      if (!sessions) return FE_ERR_UNSUPPORTED;
       if (!resources) {
-        resources = sessionCore();
+        resources = sessions.sessionCore();
         if (resume && vfsMap.has("mnt/resume/state.fgs1")) {
           const p = resources.guest_buffer(resume.slab.length);
           req(p !== 0, "checkpoint buffer");
