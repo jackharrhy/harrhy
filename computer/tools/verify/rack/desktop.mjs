@@ -60,6 +60,44 @@ try {
     }
   }
   console.log("Verified external fonts in", checked, "catalog binaries");
+  // Compare the glyphs, excluding the moving controls. An unavailable master,
+  // stale resident GPU slot or slider-only update must fail this proof.
+  const typePage = await browser.newPage({
+    viewport: { width: 1920, height: 1080 },
+    deviceScaleFactor: 2,
+  });
+  await typePage.goto(origin + "/#canvas=ensemble");
+  await typePage.waitForFunction(
+    () => window.__fbStitchDebug?.wires.length >= 14,
+  );
+  const press = async (x, y) => {
+    await typePage.mouse.click(x, y, { delay: 100 });
+    await typePage.waitForTimeout(300);
+  };
+  const sample = (mono) =>
+    typePage.screenshot({
+      clip: { x: 1590, y: mono ? 112 : 75, width: 286, height: mono ? 23 : 35 },
+    });
+  await press(1716, 16);
+  const normal = await sample(false),
+    mono = await sample(true);
+  await press(1818, 181);
+  const heavy = await sample(false);
+  assert.notDeepEqual(heavy, normal, "Inter weight");
+  await press(1830, 240);
+  const optical = await sample(false);
+  assert.notDeepEqual(optical, heavy, "Inter optical size");
+  await press(1792, 56);
+  assert.notDeepEqual(await sample(false), optical, "Inter italic");
+  assert.deepEqual(await sample(true), mono, "Inter must leave Mono alone");
+  await press(1850, 299);
+  assert.notDeepEqual(await sample(true), mono, "Plex Mono weight");
+  await typePage.screenshot({ path: resolve(output, "typography.png") });
+  await press(1860, 54);
+  assert.deepEqual(await sample(false), normal, "Restore mounted Inter");
+  assert.deepEqual(await sample(true), mono, "Restore mounted Mono");
+  await typePage.close();
+  console.log("Live type, optical size, italic, Mono and reset passed");
   const page = await browser.newPage({
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 2,
@@ -145,7 +183,7 @@ try {
     ]) {
       await start(layout + "=prism,crt");
       const handles = await ready(patch);
-      if (layout !== "canvas") await click(877);
+      if (layout !== "canvas") await click(827);
       await drag(from[0], from[1], to[0], to[1]);
       await page.waitForFunction(
         () => window.__fbStitchDebug.wires.length === 1,
@@ -166,7 +204,7 @@ try {
           () => window.__fbStitchDebug.wires.length === 1,
         );
       }
-      for (const x of [878, 1023, 973, 931]) {
+      for (const x of [828, 973, 923, 881]) {
         await click(x);
         assert.deepEqual(await ready(patch), handles);
         assert.deepEqual((await inspect()).wires, cable);
@@ -275,7 +313,7 @@ try {
       );
       await start("tiles=stitch");
       await ready(["stitch"]);
-      await click(602, 74);
+      await click(552, 74);
       await page.waitForFunction(
         () => window.__fbStitchDebug.slots[0].workspace?.wires.length === 3,
       );
@@ -294,7 +332,7 @@ try {
     if (ids.includes("msdos")) {
       await start("tiles=msdos,crt");
       await ready(["msdos", "crt"]);
-      await click(877);
+      await click(827);
       await drag(616, 415, 664, 302);
       await page.waitForFunction(
         () => window.__fbStitchDebug.wires.length === 1,

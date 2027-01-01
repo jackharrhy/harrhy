@@ -61,6 +61,8 @@ draw_bar_controls :: proc(b: v.Canvas, t: ^v.Theme, right,y: f32) -> f32 {
         button(b,x,y,52,20,output_panel.open ? t.bg_control_active : hover_bg(t,HIT_AUDIO_SETTINGS,0,t.bg_control),edge,
             output_panel.open ? t.ink_on_accent : t.ink_primary,.UI,"Audio",10,HIT_AUDIO_SETTINGS)
     }
+    x -= 50
+    button(b,x,y,44,20,hover_bg(t,HIT_TYPE,0,t.bg_control),edge,ink,.UI,"Type",10,HIT_TYPE)
     x -= 46
     button(b,x,y,40,20,solo_active ? t.bg_control_active : hover_bg(t,HIT_SOLO_BTN),edge,
            solo_active ? t.ink_on_accent : ink,.UI,"Solo",10,HIT_SOLO_BTN)
@@ -136,6 +138,7 @@ draw_topbar_slab :: proc(b: v.Canvas, t: ^v.Theme) {
     if shared.board!=0 {
         push_hit(HIT_APPS_BTN,x-4,2,x+24,h-2)
         draw_shared_bar(b,t,width,y)
+        if width>=960 {button(b,562,y,52,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Type",11,HIT_TYPE)}
         button(b,334,y,52,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Run",11,HIT_APPS_BTN)
         button(b,396,y,66,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Pattern" if rack_loaded && rack.n>0 && rack.nodes[0].app=="pattern" else "Cards",11,HIT_MUSIC)
         button(b,466,y,92,20,t.bg_control,t.border_subtle,t.ink_primary,.UI,"Finish",11,HIT_MATERIALS)

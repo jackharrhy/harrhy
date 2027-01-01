@@ -67,7 +67,18 @@ the outlines once into `play/system.fgs1`. To include additional weights,
 set `COMPUTER_FONT_INSTANCES=inter-575,italic-675-20,mono-500` for the build.
 Inter supports weights 100–900 and optical sizes 14–32. Plex Mono supports
 weights 100–700. Bind a generated file such as `/lib/font/inter-575.fvec`
-to a role. Changing axis coordinates requires a build.
+to a role to give new carts a specific face.
+
+Open **Type** on the desktop or Workshop bar to adjust Inter weight, optical
+size, italic and Plex Mono weight while Stitch runs. These choices belong to
+the local Stitch view for the session. They leave the document, other viewers
+and child carts alone. Reset restores the mounted roles.
+
+The build stores matched quadratic masters and the source axis mappings in
+`/lib/axis/inter`, `/lib/axis/italic` and `/lib/axis/mono`. A cart can read
+one file and pass its bytes to `vector.variable_face`. Keep the output alive
+while the face is in use. Stitch batches pointer motion once per frame and
+replaces only the affected family in its existing Slug slots.
 
 For other immutable data, set `COMPUTER_LIBRARY_FILES` to a JSON object
 such as `{"lib/examples/chart":"data/chart.bin"}` at build time. A cart can

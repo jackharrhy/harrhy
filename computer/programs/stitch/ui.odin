@@ -13,6 +13,7 @@ hits: []Hit
 hit_count: u32
 
 init_ui :: proc(h: fe.Host) {
+    typography.selected,typography.current=DEFAULT_TYPE,DEFAULT_TYPE
     dark = true
     hit_count = 0
     fonts = {}

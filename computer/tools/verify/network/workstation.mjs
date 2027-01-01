@@ -2,7 +2,7 @@
 import { measureOutput } from "../rack/output-meter.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
   existsSync,
@@ -44,7 +44,7 @@ const recursive = process.argv.includes("--recursive");
 const hardware = process.argv.includes("--hardware");
 const portals = process.argv.includes("--portals");
 let browser;
-const player = resolve(process.argv[2]);
+let player = resolve(process.argv[2]);
 if (mixed) {
   const assets = readFileSync(
     new URL("../../../hosts/web/files.tsv", import.meta.url),
@@ -157,6 +157,12 @@ async function startRoom() {
   return { server, invitations };
 }
 
+const selectProjection = (source, key) => {
+  const field = new RegExp("(" + key + '\\s*=\\s*)"[^"]+"');
+  assert.match(source, field);
+  return source.replace(field, '$1"projection"');
+};
+
 async function verify() {
   cpSync(resolve("../games/world"), project, { recursive: true });
   // Isolate the input and projection test from the walk to the screen.
@@ -173,7 +179,31 @@ async function verify() {
     },
   );
   assert.equal(seat, 3);
-  writeFileSync(map, fixture);
+  // The authority compiles its socket contracts at bake time. Changing only
+  // the map makes a working-looking wall whose edits the authority rejects.
+  const needsProjection =
+    !portals &&
+    !hardware &&
+    !["--ensemble", "--pocket", "--execution"].some((flag) =>
+      process.argv.includes(flag),
+    );
+  if (needsProjection) {
+    writeFileSync(map, selectProjection(fixture, 'kind = "workspace" canvas'));
+    const game = project + "/program/game.kv3";
+    const authored = readFileSync(game, "utf8");
+    const selected = selectProjection(authored, "stitch_project");
+    if (selected !== authored) {
+      writeFileSync(game, selected);
+      const ext = process.platform === "win32" ? ".exe" : "";
+      const bundle = dir + "/projection";
+      execFileSync(
+        resolve("target/computer" + ext),
+        ["native", bundle, project],
+        { stdio: "inherit" },
+      );
+      player = bundle + "/native/player" + ext;
+    }
+  } else writeFileSync(map, fixture);
 
   const { server, invitations } = await startRoom();
   if (portals) {
@@ -730,7 +760,7 @@ async function verify() {
 
     await Promise.all([
       page.mouse.click(1820, 1070, { delay: 90 }),
-      drag(second, 1800, 1070, 2075, 1070),
+      drag(second, 1800, 1070, 1910, 1070),
     ]);
 
     await Promise.all(pages.map((p) => waitFields(p, 0, true)));
@@ -930,7 +960,7 @@ async function verify() {
         await page.mouse.click(1820, 1070, { delay: 100 });
         await page.mouse.move(1800, 1070);
         await page.mouse.down();
-        await page.mouse.move(2075, 1070, { steps: 12 });
+        await page.mouse.move(1910, 1070, { steps: 12 });
         await page.mouse.up();
         await peerCapture("blend");
         console.log(

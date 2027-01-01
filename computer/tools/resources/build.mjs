@@ -138,6 +138,9 @@ if (
     );
     run(exe, [
       dir + "/system.fgs1",
+      ...["inter", "italic", "mono"].map(
+        (name) => "lib/axis/" + name + "=" + join(dir, name),
+      ),
       "lib/bitmap/spleen=" + join(dir, "spleen"),
       "lib/license/Spleen.txt=sdk/board/Spleen-LICENSE.txt",
       ...Array.from(

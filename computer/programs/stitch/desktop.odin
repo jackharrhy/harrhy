@@ -135,6 +135,7 @@ frame :: proc(h: fe.Host, rx: [^]u8, n, mods, dt: u32, r: draw.Ring) -> fe.Error
         eject_music(r) or_return
         score.action=0
     }
+    refresh_type(h)
     if animate_cube() { dirty = true }
     if !dirty && !active_windows() && !fonts_pending() && control_count == 0 && route_count == 0 {
         return .None
