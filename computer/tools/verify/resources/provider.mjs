@@ -6,6 +6,8 @@ import {
   indexRecording,
   replay,
 } from "./replay-path.mjs";
+import { pipeline } from "node:stream/promises";
+import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
@@ -24,10 +26,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
 
 const disconnect = process.env.REPLAY_DISCONNECT === "1";
-let link;
+let link, meter;
 const continuity = process.env.REPLAY_PROVE_GAP === "1";
 const [build, proofPath, mode = "bars"] = process.argv.slice(2);
-const late = mode === "late";
+const live = mode === "live";
+const late = mode === "late" || live;
+const liveTimeout = 45 * 60 * 1000;
+if (live)
+  assert.ok(
+    process.env.REPLAY_PUBLISHER && process.argv[5] === "-",
+    "live requires a trusted local publisher and no recording",
+  );
 const verified = mode === "verified" || late;
 // Additional test browsers take their individual invitation over stdin.
 // Only the local operator supplies launch commands. No shell interpolation.
@@ -35,7 +44,8 @@ const observers = JSON.parse(process.env.COMPUTER_PREVIEW_CLIENTS || "[]");
 const pauseMs = Number(process.env.COMPUTER_PROVIDER_PAUSE || 0);
 assert.ok(Number.isInteger(pauseMs) && pauseMs >= 0 && pauseMs <= 2000);
 if (pauseMs) assert.ok(verified && process.platform !== "win32");
-if (continuity) assert.ok(disconnect && verified && observers.length > 0);
+if (continuity)
+  assert.ok(disconnect && verified && !live && observers.length > 0);
 const slowAudio = process.env.COMPUTER_PREVIEW_STALL === "1";
 if (slowAudio) assert.ok(observers.length > 0);
 const baseSeats = verified ? 4 : 2;
@@ -59,7 +69,7 @@ const children = [];
 function launch(name, args) {
   const pub = name === "publisher";
   const p = spawn(exe, args, {
-    timeout: 100000,
+    timeout: live ? liveTimeout : 100000,
     stdio: [
       pub ? (mode === "stdin" ? "inherit" : "pipe") : "ignore",
       "pipe",
@@ -122,7 +132,7 @@ try {
     "--key-at",
     "93=8,0",
     "--quit-after",
-    "20000",
+    live ? "2000000" : "20000",
   ]);
   let deferred = false,
     dropped = false;
@@ -136,7 +146,12 @@ try {
       deferred = true;
     if (/drops \[0, [1-9]|audio expired [1-9]/.test(line)) dropped = true;
   });
-  const checks = observers.map(([command, ...args], i) => {
+  // A fresh producer boots the source application before advertising.
+  // Start the browser sampling interval at media, not during its boot.
+  const ready = Promise.withResolvers();
+  if (!live) ready.resolve();
+  const checks = observers.map(async ([command, ...args], i) => {
+    await ready.promise;
     const child = spawn(command, args, {
       stdio: ["pipe", "pipe", "inherit"],
       timeout: 60000,
@@ -210,18 +225,20 @@ try {
   }
 
   if (verified) {
-    // A fixture can supply a small trusted manifest before transmission.
-    // Never start the native decoder with unverified peer bytes.
+    // The decoder receives only indexed bytes or bytes authenticated
+    // with a one-use key given to the trusted external publisher.
     const pin = resolve(build, "release/analysis/aot/game.pin");
     const file = process.argv[5];
-    const block = 32768;
-    const manifest = indexRecording(file, dir);
-    const size = statSync(file).size;
+    const keyPath = resolve(dir, "publisher.key");
+    if (live)
+      writeFileSync(keyPath, randomBytes(32), { flag: "wx", mode: 0o600 });
+    const trust = live ? ["--live-key", keyPath] : [indexRecording(file, dir)];
+    const size = live ? undefined : statSync(file).size;
     if (disconnect) link = await interruptible(tickets[3]);
     const run = (args, bin = replay) => {
       const child = spawn(bin, args, {
         stdio: ["pipe", "ignore", "inherit", "pipe"],
-        timeout: 65000,
+        timeout: live ? liveTimeout : 65000,
       });
       children.push(child);
       child.result = once(child, "exit").then(([code]) =>
@@ -229,10 +246,22 @@ try {
       );
       return child;
     };
-    const command = externalPublisher(tickets[2], pin, 4);
+    if (process.env.REPLAY_METER_IP)
+      meter = await interruptible(tickets[2], process.env.REPLAY_METER_IP);
+    const command = externalPublisher(meter?.route ?? tickets[2], pin, 4);
+    if (live) command.push(...trust);
     const tx = command
       ? run(command.slice(1), command[0])
-      : run(["send", tickets[2], pin, "4", "-", "--resume"]);
+      : run([
+          "send",
+          meter?.route ?? tickets[2],
+          pin,
+          "4",
+          "-",
+          "--resume",
+          "--rate-kbps",
+          "4700",
+        ]);
     const rx = run([
       "receive",
       link?.route ?? tickets[3],
@@ -240,9 +269,9 @@ try {
       "3",
       "0",
       "-",
-      manifest,
+      ...trust,
     ]);
-    const adapterTimeout = 70000;
+    const adapterTimeout = live ? liveTimeout : 70000;
     const adapter = spawn(process.argv[6], process.argv.slice(7), {
       cwd: dir,
       timeout: adapterTimeout,
@@ -269,6 +298,7 @@ try {
     adapter.once("exit", resumeProvider);
     adapter.stdout.on("data", (bytes) => {
       decoded += bytes.length;
+      if (live && decoded === bytes.length) ready.resolve();
       if (!continuity && decoded >= 80 * 1024 * 1024) link?.drop();
       if (pauseMs && !paused && decoded >= 80 * 1024 * 1024) {
         paused = adapter.kill("SIGSTOP");
@@ -288,17 +318,7 @@ try {
         tx.stdin.end();
         return;
       }
-      let sent = 0;
-      for await (const bytes of createReadStream(file, {
-        highWaterMark: block,
-      })) {
-        sent += bytes.length;
-        await sleep(
-          Math.max(0, start + (sent * 8000) / 4700000 - performance.now()),
-        );
-        if (!tx.stdin.write(bytes)) await once(tx.stdin, "drain");
-      }
-      tx.stdin.end();
+      await pipeline(createReadStream(file), tx.stdin);
     }
     async function receive() {
       let received = 0;
@@ -307,15 +327,19 @@ try {
         if (continuity && received >= size / 3) link.drop();
         if (!adapter.stdin.write(bytes)) await once(adapter.stdin, "drain");
       }
-      assert.equal(received, size);
+      if (live)
+        assert.ok(
+          received > 0 && overlapped,
+          "publisher never reached live playback",
+        );
+      else assert.equal(received, size);
       link?.verify();
       adapter.stdin.end();
       complete = true;
       console.log(
         "PASS verified room replay",
-        Math.ceil(received / block),
-
-        "blocks in",
+        received,
+        "bytes in",
         Math.round(performance.now() - start),
         "ms",
         { overlapped },
@@ -338,6 +362,7 @@ try {
     } finally {
       resumeProvider();
     }
+    meter?.verify();
     if (pauseMs) assert.ok(paused, "test never suspended the provider");
   }
   assert.ok(
@@ -352,9 +377,18 @@ try {
     assert.ok(!dropped, "audio credit expired");
   }
 } finally {
+  meter?.close();
   link?.close();
+  rmSync(resolve(dir, "publisher.key"), { force: true });
   rmSync(resolve(dir, "trusted.sha256"), { force: true });
-  for (const p of children.toReversed()) p.kill();
+  for (const p of children.toReversed()) {
+    if (p.exitCode !== null || p.signalCode !== null) continue;
+    p.stdin?.destroy();
+    p.kill();
+    // A native decoder may be asleep waiting for an incomplete input frame.
+    const stop = setTimeout(() => p.kill("SIGKILL"), 2500);
+    p.once("exit", () => clearTimeout(stop));
+  }
   await Promise.allSettled(
     children.map((p) =>
       p.exitCode === null && p.signalCode === null

@@ -1,7 +1,7 @@
 """Run a private GX producer over a ComputerJack room or the TCP baseline."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import hashlib
 import ipaddress
 import json
@@ -27,6 +27,10 @@ def publication(args):
         # The emulator never reads the host invitation. Only
         # the local ComputerJack participant owns the QUIC connection.
         command = [str(Path(replay).resolve()), "send", ticket, pin, viewer, "-", "--resume"]
+        if args.live_key:
+            command.extend(["--live-key", str(args.live_key)])
+        # Leave space for QUIC overhead and uneven delivery on a 5 Mbit/s link.
+        command.extend(["--rate-kbps", str(args.rate_kbps or 4300)])
         # An unbuffered pipe avoids flushing failed data again on exit.
         # The underlying write may complete only part of a packet.
         with subprocess.Popen(command, stdin=subprocess.PIPE, bufsize=0) as participant:
@@ -56,19 +60,9 @@ def publication(args):
 def send_recording(args):
     # Use the same paced pipe and participant as a live match. The replay
     # publisher never sees a path to the original disc or a saved profile.
-    pacer = Path(__file__).with_name("throttle.py")
     with args.recording.open("rb") as recording, publication(args) as publish:
-        with subprocess.Popen(
-            [sys.executable, "-B", pacer], stdin=recording, stdout=subprocess.PIPE
-        ) as paced:
-            try:
-                while data := paced.stdout.read1(65536):
-                    publish(data)
-            except BaseException:
-                paced.kill()
-                raise
-        if paced.returncode:
-            raise RuntimeError(f"pacer exited {paced.returncode}")
+        while data := recording.read1(65536):
+            publish(data)
 
 
 def sender(args):
@@ -116,7 +110,7 @@ def sender(args):
     command.extend(["-e", disc])
     start = time.monotonic()
     with (
-        publication(args) as publish,
+        ExitStack() as stack,
         (out / "run.log").open("wb") as log,
     ):
         with subprocess.Popen(
@@ -126,23 +120,40 @@ def sender(args):
             cwd=out,
             env={**os.environ, "GX_NULL_ONLY": "1", "INNINGS": str(args.innings)},
         ) as emu:
-            with subprocess.Popen(
-                [sys.executable, "-B", src / "throttle.py"],
-                stdin=emu.stdout,
-                stdout=subprocess.PIPE,
-            ) as paced:
-                emu.stdout.close()
-                try:
-                    while data := paced.stdout.read1(65536):
-                        publish(data)
-                except BaseException:
-                    paced.kill()
-                    emu.kill()
-                    raise
-            if emu.wait() or paced.returncode:
-                raise RuntimeError(f"sender {emu.returncode} pacer {paced.returncode}")
+            pacer = None
+            stream = emu.stdout
+            if not args.room:
+                pacer = stack.enter_context(subprocess.Popen(
+                    [sys.executable, "-B", src / "throttle.py"],
+                    stdin=stream,
+                    stdout=subprocess.PIPE,
+                ))
+                stream.close()
+                stream = pacer.stdout
+            try:
+                # Boot and menu automation may take longer than the idle timer.
+                # Advertise only when the first replay bytes are available.
+                publish = None
+                while data := stream.read1(65536):
+                    if publish is None:
+                        publish = stack.enter_context(publication(args))
+                    publish(data)
+                if publish is None:
+                    raise RuntimeError("Dolphin produced no replay data")
+                if emu.wait() or (pacer and pacer.wait()):
+                    raise RuntimeError("match producer failed")
+            except BaseException:
+                if pacer:
+                    pacer.kill()
+                emu.kill()
+                raise
     print("match sent", time.monotonic() - start)
     if args.room:
+        from report import capture
+
+        frames, end, gx, opus, _ = capture((out / "run.log").read_text(errors="replace"))
+        print("FINAL", *end[0], file=sys.stderr)
+        print("GX_CAPTURE", len(frames), gx, opus, frames[-1][1], file=sys.stderr)
         return
     # Out-of-band validation data is excluded from the media byte count.
     with socket.create_connection((args.peer, args.port), timeout=15) as stats:
@@ -211,17 +222,23 @@ if __name__ == "__main__":
     parser.add_argument("--room", nargs=4, metavar=("REPLAY", "TICKET", "GAME_PIN", "VIEWER"))
     parser.add_argument("--emulator", type=Path)
     parser.add_argument("--recording", type=Path)
+    parser.add_argument("--live-key", type=Path)
+    parser.add_argument("--rate-kbps", type=int, help="room publisher page rate (default 4300)")
     parser.add_argument("--fixture", type=Path)
     parser.add_argument("--run", default="match")
     parser.add_argument("--innings", type=int, default=1)
     parser.add_argument("--local", type=endpoint)
     parser.add_argument("--receiver")
     args = parser.parse_args()
+    if args.rate_kbps is not None and (not args.room or args.rate_kbps <= 0):
+        parser.error("--rate-kbps requires a positive rate and --room")
     if args.room:
         if args.peer or args.port is not None or args.local or args.receiver:
             parser.error("use either a private room or the historical TCP endpoints")
         if not args.room[3].isdecimal() or int(args.room[3]) < 1:
             parser.error("expected a positive viewer number")
+    elif args.live_key:
+        parser.error("--live-key requires a private room")
     elif not (args.peer and args.port):
         parser.error("supply --room or the two TCP arguments")
     if args.recording:

@@ -37,3 +37,22 @@ reject_wrong_bytes_and_truncation :: proc(t:^testing.T) {
     page[0]=3
     testing.expect(t,!trusted_page(index,0,page[:],false))
 }
+
+@(test)
+live_page_origin_and_order :: proc(t:^testing.T) {
+    key,other:m.Digest
+    key[0],other[0]=1,2
+    page:[m.PAGE]byte
+    for n in ([]int{LIVE_PREFIX,LIVE_PREFIX+1,m.PAGE}) {
+        data:=page[:n]
+        seal_page(data,7,key[:])
+        opened,valid:=open_page(data,7,key[:])
+        testing.expect(t,valid && len(opened)==n-LIVE_PREFIX)
+        _,reordered:=open_page(data,8,key[:])
+        _,substituted:=open_page(data,7,other[:])
+        _,truncated:=open_page(data[:n-1],7,key[:])
+        data[n-1] ~= 1
+        _,changed:=open_page(data,7,key[:])
+        testing.expect(t,!reordered && !substituted && !truncated && !changed)
+    }
+}

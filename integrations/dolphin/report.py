@@ -12,30 +12,107 @@ def rows(log, prefix):
     ]
 
 
+def terminal(rows):
+    return len(rows) == 1 and bool(set(rows[0]) & {"state=09", "state=0e", "state=1b"})
+
+
+def capture(sender):
+    frames = rows(sender, "GX")
+    assert frames and frames[0][0] == "header"
+    initial = int(frames.pop(0)[1])
+    assert frames and all(int(frame[0]) == i for i, frame in enumerate(frames))
+    assert "verified=1" in sender and "CPU handoff" in sender
+    end = rows(sender, "FINAL")
+    assert terminal(end)
+    gx = sum(int(s[2]) for s in frames) + initial + 4
+    opus = sum(int(s[3]) for s in frames)
+    return frames, end, gx, opus, initial
+
+
+def playback(viewer, n, size):
+    rx, plays = rows(viewer, "RX"), rows(viewer, "PLAY")
+    assert n >= 2 and n == len(rx) == len(plays)
+    for i, (r, p) in enumerate(zip(rx, plays)):
+        assert int(r[0]) == int(p[0]) == i
+    finished = rows(viewer, "END")
+    assert len(finished) == 1
+    info = dict(part.split("=") for part in finished[0])
+    assert int(info["frames"]) == int(info["presents"]) == n
+    assert int(info["nonzero"]) > 0
+    sizes = rows(viewer, "DRAWABLE")
+    if sizes:
+        assert all(a == ["3840", "2160"] for a in sizes)
+    else:
+        targets = rows(viewer, "METAL")
+        assert targets and all(a[-2:] == ["target", "3840x2160"] for a in targets)
+    assert size == int(rx[-1][2]) + 4
+    return rx, plays, info
+
+
+def room_report(viewer):
+    # The operator forwards only the station receipt from the private sender.
+    # The meter counts encrypted datagrams in both directions on the first hop.
+    receipts = rows(viewer, "GX_CAPTURE")
+    results = rows(viewer, "FINAL")
+    assert len(receipts) == 1 and terminal(results)
+    frames, gx, audio, duration = receipts[0]
+    n, size = int(frames), int(gx) + int(audio)
+    rx, plays, info = playback(viewer, n, size)
+    samples = 0
+    for r, p in zip(rx, plays):
+        count = int(r[3])
+        assert count >= 0 and count % 960 == 0
+        samples += count
+        assert int(p[2]) == samples
+    assert samples > 0 and samples == int(info["samples"])
+    assert rows(viewer, "Provider") == [["drops", "image=0", "audio=0"]]
+    assert f"PASS verified room replay {size} bytes in " in viewer
+    meters = [json.loads(line.removeprefix("Publisher UDP ")) for line in viewer.splitlines()
+              if line.startswith("Publisher UDP ")]
+    assert len(meters) == 1
+    m = meters[0]
+    assert m["sent"] >= size and m["received"] > 0 and m["elapsedMs"] > 0
+    times = [float(p[1]) for p in plays]
+    # The decoder and playback threads log to the same stream, but their
+    # clocks start at different instants. Compare order across the two,
+    # and use only the playback clock to measure presentation gaps.
+    events = viewer.splitlines()
+    decoded = [i for i, line in enumerate(events) if line.startswith("RX ")]
+    presented = [i for i, line in enumerate(events) if line.startswith("PLAY ")]
+    intervals = [b - a for a, b in zip(times, times[1:])]
+    holds = [i for i, gap in enumerate(intervals, 1) if gap > 100]
+    ready = sum(decoded[i] < presented[i-1] for i in holds)
+    gaps = sorted(intervals)
+    assert gaps[0] >= 0
+    seconds = n * 1001 / 60000
+    return dict(
+        result=results[0], frames=n, nominal_seconds=round(seconds, 3),
+        played_seconds=round(times[-1]/1000, 3),
+        playback_drift_seconds=round((times[-1] - times[0])/1000 - (n-1)*1001/60000, 3),
+        sender_seconds=round(float(duration)/1000, 3),
+        gx_bytes=int(gx), audio_bytes=int(audio),
+        nominal_mbps=round(size*8/seconds/1e6, 4),
+        publisher_udp=m,
+        nominal_udp_mbps=round(m["sent"]*8/seconds/1e6, 4),
+        observed_udp_mbps=round(m["sent"]*8/m["elapsedMs"]/1000, 4),
+        peak_second_udp_mbps=round(m["peakSecond"]*8/1e6, 4),
+        gap_p99_ms=round(gaps[len(gaps)*99//100], 3),
+        gap_max_ms=round(gaps[-1], 3),
+        gaps_over_100ms=len(holds),
+        gaps_already_decoded=ready,
+        gaps_not_yet_decoded=len(holds)-ready,
+        samples=samples,
+    )
+
+
 def report(folder):
     sender, viewer = [
         (folder / f).read_text(errors="replace") for f in ["run.log", "viewer.log"]
     ]
     ssh = (folder / "ssh.log").read_text() if (folder / "ssh.log").exists() else None
-    frames = rows(sender, "GX")
-    initial = int(frames.pop(0)[1])
-    rx, plays = rows(viewer, "RX"), rows(viewer, "PLAY")
+    frames, end, gx, opus, initial = capture(sender)
     n = len(frames)
-    assert n and n == len(rx) == len(plays)
-    for i, (s, r, p) in enumerate(zip(frames, rx, plays)):
-        assert int(s[0]) == int(r[0]) == int(p[0]) == i
-    assert "verified=1" in sender and "CPU handoff" in sender
-    end = rows(sender, "FINAL")
-    assert len(end) == 1
-    info = dict(part.split("=") for part in rows(viewer, "END")[0])
-    assert int(info["frames"]) == int(info["presents"]) == n
-    assert int(info["nonzero"]) > 0
-    assert rows(viewer, "DRAWABLE") and all(
-        a == ["3840", "2160"] for a in rows(viewer, "DRAWABLE")
-    )
-    gx = sum(int(s[2]) for s in frames) + initial + 4
-    opus = sum(int(s[3]) for s in frames)
-    assert gx + opus == int(rx[-1][2]) + 4
+    rx, plays, info = playback(viewer, n, gx + opus)
     ssh_down = (
         int(re.search(r"Transferred: sent \d+, received (\d+) bytes", ssh).group(1))
         if ssh
@@ -113,4 +190,7 @@ def report(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
-    print(json.dumps(report(parser.parse_args().folder), indent=2))
+    parser.add_argument("--room", action="store_true", help="read a metered live room log")
+    args = parser.parse_args()
+    result = room_report(args.folder.read_text(errors="replace")) if args.room else report(args.folder)
+    print(json.dumps(result, indent=2))

@@ -62,7 +62,10 @@ exhibition still uses the fixture stadium and rules.
 Run `station.py --room REPLAY TICKET GAME_PIN VIEWER` on the producer.
 The arguments identify the local ComputerJack replay binary, private room
 invitation file, matching game pin file and intended viewer number.
-Only the external participant handles the invitation. No second socket
+The station asks the ComputerJack publisher to pace all room pages at
+4,300 kbit/s by default. Pass `--rate-kbps` to change the submission rate.
+QUIC retries and network bursts can exceed this rate. The Python pacer is
+only used by the direct benchmark. No second socket
 carries logs. Use `--emulator` and `--fixture` for a fresh private match or
 `--recording` for a previously captured stream. Only a known recording has
 a precomputed trusted page index on the viewer. Never automatically open a
@@ -76,6 +79,42 @@ export REPLAY_PUBLISHER='["python3","-B","../integrations/dolphin/station.py","-
 REPLAY_DISCONNECT=1 node tools/verify/resources/replay.mjs target/projection /private/clip
 unset REPLAY_PUBLISHER
 ```
+
+### Live match
+
+Use `--live-key KEY_FILE` with `--room` to authenticate a fresh match. A
+private launcher on the receiver handles remote setup. It receives the
+local replay tool path, invitation path, pin path, viewer number and
+`--live-key` with a one-use key path. Transfer the invitation, public
+certificate, pin and key privately to the trusted station. Run the locally
+built publisher there, with the sender's own disc in its working directory.
+Forward its exit status and the `FINAL` and `GX_CAPTURE` lines on stderr.
+Remove temporary files at the end. The operator controls the launcher.
+No invitations, game data or machine-specific login scripts belong in Git.
+
+```sh
+# On the sender, using local paths supplied by the private launcher
+python -B src/station.py --emulator build26/Binaries/DolphinNoGUI.exe \
+  --run fresh-match --room replay.exe viewer.invite game.pin 4 --live-key live.key
+```
+
+On the Mac, set `COMPUTER_QUIC_BIND` to its tailnet IP and `REPLAY_METER_IP`
+to the sender's. Run from `computer/` with a new private proof directory.
+
+```sh
+adapter="$(cd ../integrations/dolphin && pwd)"
+REPLAY_PUBLISHER='["/private/start-station"]' GX_PROVIDER=1 \
+  node tools/verify/resources/provider.mjs target/projection target/proof-match \
+  live - sh "$adapter/watch.sh" /private/receive >/private/room.log 2>&1
+python3 -B "$adapter/report.py" --room /private/room.log
+```
+
+The report requires a completed, verified CPU match, every recorded frame
+and presentation in order, a 3840×2160 target, matching byte counts and
+zero provider drops. The room harness checks preview clients separately.
+Keep Python assertions enabled. For a short rehearsal without a fresh boot
+the local `--recording` launcher above also accepts this mode, but cannot
+supply a new game result.
 
 ## Historical direct transport benchmark
 
@@ -288,3 +327,48 @@ station on Windows with the same private clip, assigned viewer number and
 the three local files. Pass the invitation and pin as file paths. Place the
 certificate beside the invitation. Keep the independently trusted index
 on the receiver. Remove temporary invitations after the test.
+
+### Two complete live exhibitions
+
+Windows ran a new CPU match from the private disc for each trial. Both
+finished 3–0 in the third inning. The Mac verified every authenticated
+page, presented every frame to the 3840×2160 Metal target and published
+the reduced preview. The receiver checked the cumulative stereo frame
+count at every presentation. The local provider dropped no frames or
+PCM blocks. Neither trial sustained real time.
+
+| Measurement                              | Original timer, 4,300 kbit/s | Precise timer, 3,600 kbit/s |
+| ---------------------------------------- | ---------------------------: | --------------------------: |
+| Pictures                                 |                       38,905 |                      38,903 |
+| Stereo sample frames                     |                   31,160,640 |                  31,158,720 |
+| Nominal duration (s)                     |                      649.065 |                     649.032 |
+| Sender duration (s)                      |                      779.555 |                     853.904 |
+| Playout duration (s)                     |                      808.904 |                     843.683 |
+| GX and Opus bytes                        |                  245,859,071 |                 245,857,612 |
+| Publisher UDP bytes                      |                  254,004,315 |                 253,875,865 |
+| UDP at nominal game speed (Mbit/s)       |                        3.131 |                       3.129 |
+| UDP over measured transfer time (Mbit/s) |                        2.604 |                       2.376 |
+| Peak sliding second (Mbit/s)             |                        5.687 |                       5.621 |
+| Presentation gap p99 (ms)                |                        105.2 |                       157.9 |
+| Gaps over 100 ms with next frame decoded |                          672 |                           0 |
+| Gaps over 100 ms awaiting decode         |                            0 |                         618 |
+
+The meter counts encrypted forward datagrams at the Mac, including retries.
+It excludes return traffic, outer network headers, tunnels and redistribution
+to spectators. The 12 s initial replay delay is excluded from playout time.
+The two runs changed both pacing and timer. They cannot isolate either
+effect. An independent same-clip comparison of 1,400 frames on the Mac
+reduced p99 from 23.44 to 16.90 ms with the precise timer. The room default
+combines this timer with the original 4,300 kbit/s setting. That combination
+has not been timed for a full match.
+
+The Mac Chrome projector reconnected during both runs. Newport Chrome and
+Windows Edge each checked at least 100 preview frames and timed audio with
+ten seconds of extra buffering. These were short muted observations.
+Longest holds were 125/160 ms in the first run and 340/895 ms in the second.
+Neither a gapless broadcast nor physical speaker output has been verified.
+
+The report counts a frame as already decoded when its RX record precedes
+the previous PLAY record. A later RX can reflect slow emulation, page
+submission, network delivery or decoding. Trace these separately before
+changing the buffer size.

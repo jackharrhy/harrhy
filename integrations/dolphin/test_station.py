@@ -7,13 +7,14 @@ from unittest.mock import patch
 from pathlib import Path
 
 from lineup import compile_match
-from report import report
+from report import report, room_report
 from station import publication
 
 
 class PublisherTests(unittest.TestCase):
     def setUp(self):
-        self.args = SimpleNamespace(room=["replay", "local.invite", "game.pin", "4"])
+        self.args = SimpleNamespace(live_key=None, rate_kbps=None,
+                                    room=["replay", "local.invite", "game.pin", "4"])
 
     @patch("station.subprocess.Popen")
     def test_room_writes_every_byte(self, spawn):
@@ -32,10 +33,21 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(output, b"firstsecond")
         self.assertEqual(
             spawn.call_args.args[0][1:],
-            ["send", "local.invite", "game.pin", "4", "-", "--resume"],
+            ["send", "local.invite", "game.pin", "4", "-", "--resume", "--rate-kbps", "4300"],
         )
         child.stdin.close.assert_called_once()
         child.kill.assert_not_called()
+
+    @patch("station.subprocess.Popen")
+    def test_paced_live_publication(self, spawn):
+        child = spawn.return_value.__enter__.return_value
+        child.wait.return_value = 0
+        self.args.rate_kbps = 3600
+        self.args.live_key = Path("once.key")
+        with publication(self.args):
+            pass
+        self.assertEqual(spawn.call_args.args[0][-4:],
+                         ["--live-key", "once.key", "--rate-kbps", "3600"])
 
     @patch("station.subprocess.Popen")
     def test_closed_or_failed_room_is_not_success(self, spawn):
@@ -73,6 +85,32 @@ class FixtureTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_room_receipt(self):
+        log = """FINAL t=4500 state=09 inning=1 away=1 home=0
+GX_CAPTURE 2 9000 1000 41
+METAL 0 EFB 3840x3168 target 3840x2160
+RX 0 10 5000 960
+RX 1 20 9996 960
+PLAY 0 0 960 0 0
+PLAY 1 17 1920 0 0
+PASS verified room replay 10000 bytes in 30 ms
+END frames=2 presents=2 samples=1920 nonzero=100 dry=0
+Provider drops image=0 audio=0
+Publisher UDP {"sent":11000,"received":555,"peakSecond":11000,"elapsedMs":40}"""
+        self.assertEqual(room_report(log)["gap_max_ms"], 17)
+        slow = log.replace("PLAY 1 17", "PLAY 1 170")
+        self.assertEqual(room_report(slow)["gaps_already_decoded"], 1)
+        late = slow.replace("RX 1 20 9996 960\nPLAY 0 0 960 0 0",
+                            "PLAY 0 0 960 0 0\nRX 1 20 9996 960")
+        self.assertEqual(room_report(late)["gaps_already_decoded"], 0)
+        self.assertEqual(room_report(late)["gaps_not_yet_decoded"], 1)
+        for a,b in [("10000 bytes","9000 bytes"),("9996","9997"),("PLAY 1","PLAY 2"),
+                    ("RX 1 20 9996 960","RX 1 20 9996 0"), ("samples=1920","samples=960"),
+                    ("PLAY 0 0 960","PLAY 0 0 0"), ("PLAY 1 17","PLAY 1 -1"),
+                    ("audio=0","audio=2"),("3840x2160","1280x720"),("state=09","state=04")]:
+            with self.assertRaises(AssertionError):
+                room_report(log.replace(a,b))
+
     def test_accounting_and_missing_frame(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d)

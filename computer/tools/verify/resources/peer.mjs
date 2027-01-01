@@ -113,14 +113,7 @@ try {
 }
 
 async function projection(page) {
-  async function wireFeed(fit = false) {
-    await page.mouse.move(...(fit ? [342, 746] : [1129, 797]));
-    await page.mouse.down();
-    await page.waitForTimeout(140);
-    await page.mouse.move(...(fit ? [1178, 450] : [1267, 496]), { steps: 16 });
-    await page.waitForTimeout(180);
-    await page.mouse.up();
-  }
+  const { find } = await traceCanvas(page);
   await page.addInitScript((peerMode) => {
     window.studyMode = peerMode;
     const proof = (window.proof = {
@@ -282,7 +275,20 @@ async function projection(page) {
     console.log("selecting feeds");
     if (mode === "provider") {
       await page.evaluate(() => window.__fbStitchDebug.select(1, 1));
-      await wireFeed(true);
+      const [source, target] = await page.evaluate(() =>
+        ["Room feed", "East throw"].map((label) =>
+          window.__fbStitchDebug.slots.findIndex((s) => s.terminal === label),
+        ),
+      );
+      assert.ok(source >= 0 && target >= 0);
+      const start = await find(30, source);
+      const end = await find(31, target);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.waitForTimeout(140);
+      await page.mouse.move(end.x, end.y, { steps: 16 });
+      await page.waitForTimeout(180);
+      await page.mouse.up();
       await page.waitForFunction(
         () => {
           const d = window.__fbStitchDebug;
@@ -443,7 +449,12 @@ async function projection(page) {
           { timeout: 45000 },
         );
         if (epoch === 1 && name === "newport") {
-          await wireFeed();
+          await page.mouse.move(1129, 797);
+          await page.mouse.down();
+          await page.waitForTimeout(140);
+          await page.mouse.move(1267, 496, { steps: 16 });
+          await page.waitForTimeout(180);
+          await page.mouse.up();
         }
         const reading = await page.evaluate(() => {
           const m = window.__fbStitchDebug.media;
@@ -557,7 +568,12 @@ async function projection(page) {
         { timeout: 42000 },
       );
       if (name === "newport") {
-        await wireFeed();
+        await page.mouse.move(1129, 797);
+        await page.mouse.down();
+        await page.waitForTimeout(140);
+        await page.mouse.move(1267, 496, { steps: 16 });
+        await page.waitForTimeout(180);
+        await page.mouse.up();
       }
       await page.waitForFunction(
         () => {
@@ -631,7 +647,7 @@ async function projection(page) {
   }
 }
 
-async function songs(page) {
+async function traceCanvas(page) {
   await page.addInitScript(() => {
     window.scene = { hits: [], draws: 0 };
     const v = window.scene;
@@ -700,6 +716,11 @@ async function songs(page) {
     await page.mouse.click(h.x, h.y, { delay: 165 });
     await page.waitForTimeout(500);
   }
+  return { snapshot, find, click };
+}
+
+async function songs(page) {
+  const { snapshot, find, click } = await traceCanvas(page);
   async function measure(tag) {
     const result = await page.evaluate(async () => {
       const f0 = scene.draws;

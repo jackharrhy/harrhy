@@ -35,31 +35,49 @@ make_index :: proc(input,path:string) -> string {
 }
 
 run :: proc() -> string {
-    if len(os.args)==4 && os.args[1]=="index" {return make_index(os.args[2],os.args[3])}
-    if len(os.args)<6 || len(os.args)>8 {
-        return "usage: replay index FILE PAGE_HASHES   or   replay send TICKET GAME.PIN VIEWER FILE|- [--resume]   or   replay receive TICKET GAME.PIN SOURCE FIRST_BLOCK DESTINATION [PAGE_HASHES]"
+    args:=os.args
+    interval:time.Duration
+    if len(args)>=8 && args[len(args)-2]=="--rate-kbps" {
+        rate,ok:=strconv.parse_uint(args[len(args)-1],10)
+        if args[1]!="send" || !ok || rate==0 || rate>uint(max(u32)) {return "invalid publisher rate"}
+        interval=8*(m.PAGE+m.SIZE+1)*time.Millisecond/time.Duration(rate)
+        args=args[:len(args)-2]
     }
-    publish:=os.args[1]=="send"
-    serving:=publish && len(os.args)==7 && os.args[6]=="--resume"
-    if (publish && len(os.args)!=6 && !serving) || (!publish && (os.args[1]!="receive" || len(os.args)<7)) {return "unknown direction"}
-    peer,valid:=strconv.parse_uint(os.args[4],10)
+    key:[]byte
+    if len(args)>=8 && args[len(args)-2]=="--live-key" {
+        secret,issue:=os.read_entire_file(args[len(args)-1],context.temp_allocator)
+        if issue!=nil || len(secret)!=32 {return "expected a one-use 32-byte live key"}
+        key=secret
+        args=args[:len(args)-2]
+    }
+    if len(key)==0 && len(args)==4 && args[1]=="index" {return make_index(args[2],args[3])}
+    if len(args)<6 || len(args)>8 {
+        return "usage: replay index FILE PAGE_HASHES   or   replay send TICKET GAME.PIN VIEWER FILE|- [--resume] [--live-key KEY] [--rate-kbps RATE]   or   replay receive TICKET GAME.PIN SOURCE FIRST_BLOCK DESTINATION [PAGE_HASHES | --live-key KEY]"
+    }
+    publish:=args[1]=="send"
+    serving:=publish && len(args)==7 && args[6]=="--resume"
+    if (publish && len(args)!=6 && !serving) || (!publish && (args[1]!="receive" || len(args)<7)) {return "unknown direction"}
+    if len(key)>0 && ((publish && (args[5]!="-" || !serving)) || (!publish && (len(args)!=7 || args[5]!="0"))) {
+        return "live replay requires a resumable pipe and a receiver starting at zero"
+    }
+    peer,valid:=strconv.parse_uint(args[4],10)
     if !valid || peer==0 || peer>uint(max(u32)) {return "choose a peer"}
-    pin,err:=os.read_entire_file(os.args[3],context.temp_allocator)
+    pin,err:=os.read_entire_file(args[3],context.temp_allocator)
     if err!=nil || len(pin)!=32 {return "invalid game pin"}
     source:=os.stdin
     profile:=m.RECORDS
     if !publish {
-        start,ok:=strconv.parse_uint(os.args[5],10)
+        start,ok:=strconv.parse_uint(args[5],10)
         if !ok || start>uint(max(u32)) {return "invalid replay offset"}
         profile.h=u32le(start)
-    } else if os.args[5]!="-" {
-        source,err=os.open(os.args[5])
+    } else if args[5]!="-" {
+        source,err=os.open(args[5])
         if err!=nil {return "cannot open local recording"}
     }
     defer {if source!=os.stdin {os.close(source)}}
     hashes:[]byte
-    if !publish && len(os.args)==8 {
-        hashes,err=os.read_entire_file(os.args[7],context.temp_allocator)
+    if !publish && len(args)==8 {
+        hashes,err=os.read_entire_file(args[7],context.temp_allocator)
         if err!=nil || len(hashes)%size_of(m.Digest)!=0 ||
            int(profile.h)>=len(hashes)/size_of(m.Digest) {return "invalid trusted page index"}
     }
@@ -67,11 +85,11 @@ run :: proc() -> string {
     // On POSIX a supervising process can provide an independent binary pipe.
     output:^os.File
     if !publish {
-        if os.args[6]=="-" {
+        if args[6]=="-" {
             when ODIN_OS==.Windows {return "use an output file on Windows"}
 
         } else {
-            output,err=os.open(os.args[6],os.O_WRONLY|os.O_CREATE|os.O_EXCL,{.Read_User,.Write_User})
+            output,err=os.open(args[6],os.O_WRONLY|os.O_CREATE|os.O_EXCL,{.Read_User,.Write_User})
         }
         if err!=nil {return "cannot create replay destination"}
     }
@@ -79,8 +97,8 @@ run :: proc() -> string {
     next:=profile.h
     first:=next
     for attempt:=0;;attempt+=1 {
-        reason:=transfer(os.args[2],(cast(^[32]byte)raw_data(pin))^,peer,source,output,publish,serving,hashes,&next)
-        if len(hashes)==0 || next==first || attempt>=4 {return reason}
+        reason:=transfer(args[2],(cast(^[32]byte)raw_data(pin))^,peer,source,output,publish,serving,hashes,key,interval,&next)
+        if (len(hashes)==0 && len(key)==0) || next==first || attempt>=4 {return reason}
         if reason!=LOST && !(attempt>0 && reason=="cannot connect to game over QUIC") {return reason}
         fmt.eprintln("Replay reconnect",attempt+1,"next verified boundary",next)
         time.sleep((100*time.Millisecond)<<uint(attempt))
@@ -92,7 +110,7 @@ LOST :: "replay connection lost"
 // The destination survives a new connection. Advance only after a complete,
 // locally verified page reaches it. Never retry a denial or grant revocation.
 transfer :: proc(invite:string,pin:m.Digest,peer:uint,source,output:^os.File,
-                 publish,serving:bool,hashes:[]byte,next:^u32le) -> string {
+                 publish,serving:bool,hashes,key:[]byte,interval:time.Duration,next:^u32le) -> string {
     profile:=m.RECORDS
     profile.h=next^
     err:os.Error
@@ -106,12 +124,26 @@ transfer :: proc(invite:string,pin:m.Digest,peer:uint,source,output:^os.File,
     if publish && serving && source==os.stdin {window=new(Window)}
     defer {if window!=nil {free(window)}}
     grant,block:u32le
+    previous:time.Tick
     pending:=0
     done:=false
     last:=time.tick_now()
     progress:=last
     packet:[m.SIZE+1+m.PAGE]byte
-    for !c.failed && !c.finished && time.tick_since(last)<60*time.Second {
+    // The operator may still be booting a live source. Refresh the
+    // identical request until its first grant to keep the private session
+    // active without reconnecting, seeking, or extending the boot deadline.
+    waiting:=false
+    refreshed:=last
+    for !c.failed && !c.finished {
+        if waiting {
+            if time.tick_since(last)>=3*time.Minute {return "live publisher did not start"}
+            if time.tick_since(refreshed)>=10*time.Second {
+                request:=m.Header{op=m.REQUEST,kind=m.REPLAY,peer=u32le(peer),profile=profile}
+                if !send(c,m.bytes(&request)) {return "cannot renew live request"}
+                refreshed=time.tick_now()
+            }
+        } else if time.tick_since(last)>=60*time.Second {break}
         q.fill(c,0)
         if len(c.rest)!=0 {return "unexpected room message"}
         data:=c.resource_bytes[:]
@@ -126,6 +158,11 @@ transfer :: proc(invite:string,pin:m.Digest,peer:uint,source,output:^os.File,
                 offer:=m.Header{op=m.OFFER,kind=m.REPLAY,profile=profile}
                 if !publish {offer.op=m.REQUEST;offer.peer=u32le(peer)}
                 if !send(c,m.bytes(&offer)) {return "cannot open replay"}
+                if !publish && len(key)>0 && next^==0 {
+                    waiting=true
+                    last=time.tick_now()
+                    refreshed=last
+                }
                 continue
             }
             if h.op==m.OFFER {continue}
@@ -144,6 +181,7 @@ transfer :: proc(invite:string,pin:m.Digest,peer:uint,source,output:^os.File,
                 if h.peer!=u32le(peer) {continue}
                 if (h.op==m.START)!=publish || h.grant==0 || grant!=0 || !m.replay_profile(h.profile) ||
                    (!publish && profile!=h.profile) {return "invalid mount"}
+                waiting=false
                 grant,block=h.grant,h.profile.h
                 progress=time.tick_now()
                 if publish && source==os.stdin {
@@ -162,8 +200,15 @@ transfer :: proc(invite:string,pin:m.Digest,peer:uint,source,output:^os.File,
                 if len(hashes)>0 && !trusted_page(hashes,block,payload[1:],payload[0]==1) {
                     return "untrusted replay page"
                 }
-                for pos:=1;pos<n; {
-                    wrote:=write_block(output,payload[pos:])
+                contents:=payload[1:]
+                if len(key)>0 {
+                    ok:bool
+                    contents,ok=open_page(contents,block,key)
+                    if !ok {return "invalid live replay page"}
+                }
+                if block==max(u32le) {return "replay too long"}
+                for pos:=0;pos<len(contents); {
+                    wrote:=write_block(output,contents[pos:])
                     if wrote<=0 {return "output closed"}
                     pos+=wrote
                 }
@@ -183,28 +228,41 @@ transfer :: proc(invite:string,pin:m.Digest,peer:uint,source,output:^os.File,
         copy(c.resource_bytes[:],data)
         resize(&c.resource_bytes,len(data))
         if publish && grant!=0 && !done && pending<m.PAGES_IN_FLIGHT {
+            // Gate the actual page submission, including replayed pipe
+            // pages. Never accumulate unused credit while disconnected.
+            if interval>0 && previous!={} && time.tick_since(previous)<interval {
+                time.sleep(time.Millisecond)
+                continue
+            }
             buf:=packet[m.SIZE+1:]
             count:int
             if window!=nil && u64(block)<window.head {
                 count=recall(window,block,buf)
                 if count<0 {return "live replay window expired"}
             } else {
-                if source==os.stdin {count,err=os.read_full(source,buf)}
+                if len(key)>0 {
+                    count,err=os.read_full(source,buf[LIVE_PREFIX:])
+                    if err!=nil && err!=.EOF {return "cannot read live source"}
+                    count+=LIVE_PREFIX
+                    seal_page(buf[:count],block,key)
+                } else if source==os.stdin {count,err=os.read_full(source,buf)}
                 else {count,err=os.read_full_at(source,buf,i64(block)*m.PAGE)}
                 if err!=nil && err!=.EOF {return "cannot read recording"}
                 if window!=nil {retain_page(window,buf[:count])}
             }
+            if block==max(u32le) {return "replay too long"}
             done=count<m.PAGE
             packet[m.SIZE]=byte(done)
             h:=m.Header{op=m.DATA,kind=m.REPLAY,grant=grant,profile={w=u32le(count+1),h=block}}
             copy(packet[:],m.bytes(&h))
             if !send(c,packet[:m.SIZE+1+count]) {return "send failed"}
+            previous=time.tick_now()
             pending+=1
             block+=1
             continue
         }
         if !publish && done && time.tick_since(last)>500*time.Millisecond {return ""}
-        if len(hashes)>0 && !done && grant!=0 && time.tick_since(progress)>2*time.Second {return LOST}
+        if !publish && (len(hashes)>0 || len(key)>0) && !done && grant!=0 && next^>0 && time.tick_since(progress)>2*time.Second {return LOST}
         time.sleep(time.Millisecond)
     }
     if c.failed && !done && !c.finished {return LOST}

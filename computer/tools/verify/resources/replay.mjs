@@ -8,7 +8,7 @@ import {
   replay,
 } from "./replay-path.mjs";
 import { once } from "node:events";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   createReadStream,
   readFileSync,
@@ -34,6 +34,16 @@ if (remote) {
     "remote check only supports generated test bytes",
   );
 }
+const live = process.env.REPLAY_LIVE;
+const reject = live === "wrong-key";
+if (live)
+  assert.ok(
+    (live === "1" || reject) &&
+      !remote &&
+      !suffix &&
+      !first &&
+      !process.env.REPLAY_PUBLISHER,
+  );
 const tmp = mkdtempSync(resolve("target/replay-"));
 const input = file || tmp + "/pattern";
 if (!file)
@@ -49,9 +59,9 @@ if (disconnect) assert.ok(!remote && size - begin >= 8 * 32768);
 let link;
 
 const peers = [];
-const start = (bin, args, env = {}) => {
+const start = (bin, args, env = {}, stderr = "inherit") => {
   const p = spawn(bin, args, {
-    stdio: ["pipe", "pipe", "inherit", "pipe"],
+    stdio: ["pipe", "pipe", stderr, "pipe"],
     timeout: 60000,
     env: { ...process.env, ...env },
   });
@@ -82,6 +92,11 @@ try {
   const pin = root + "/analysis/aot/game.pin";
   const command = externalPublisher(tickets[0], pin, 2);
   if (command) assert.ok(!remote && !first && !suffix);
+  const key = tmp + "/publisher.key",
+    wrong = tmp + "/wrong.key";
+  if (live) writeFileSync(key, randomBytes(32), { mode: 0o600, flag: "wx" });
+  if (reject)
+    writeFileSync(wrong, randomBytes(32), { mode: 0o600, flag: "wx" });
   const tx = command
     ? start(command[0], command.slice(1))
     : start(replay, [
@@ -89,10 +104,15 @@ try {
         tickets[0],
         pin,
         "2",
-        input,
-        ...(disconnect ? ["--resume"] : []),
+        live ? "-" : input,
+        ...(disconnect || live ? ["--resume"] : []),
+        ...(live ? ["--live-key", key] : []),
       ]);
   tx.stdout.resume();
+  if (live) {
+    tx.stdin.on("error", () => {});
+    createReadStream(input).pipe(tx.stdin);
+  }
   if (remote) {
     const program = readFileSync(
       new URL("./replay-web.mjs", import.meta.url),
@@ -131,18 +151,29 @@ try {
     let manifest;
     if (disconnect) {
       link = await interruptible(tickets[1]);
-      manifest = indexRecording(input, tmp);
+      if (!live) manifest = indexRecording(input, tmp);
     }
     const direct = suffix && !disconnect;
-    const rx = start(replay, [
-      "receive",
-      link?.route ?? tickets[1],
-      pin,
-      "1",
-      offset,
-      direct ? suffix : "-",
-      ...(disconnect ? [manifest] : []),
-    ]);
+    const rx = start(
+      replay,
+      [
+        "receive",
+        link?.route ?? tickets[1],
+        pin,
+        "1",
+        offset,
+        direct ? suffix : "-",
+        ...(live
+          ? ["--live-key", reject ? wrong : key]
+          : disconnect
+            ? [manifest]
+            : []),
+      ],
+      {},
+      reject ? "pipe" : "inherit",
+    );
+    let diagnostic = "";
+    if (reject) rx.stderr.on("data", (b) => (diagnostic += b));
     rx.stdout.resume();
     if (direct) assert.equal(await rx.result, 0);
     if (suffix && !direct)
@@ -155,19 +186,26 @@ try {
       if (received >= 2 * 32768) link?.drop();
       if (suffix && !direct) writeFileSync(suffix, chunk, { flag: "a" });
     }
-    const codes = await Promise.all([tx.result, rx.result]);
-    assert.deepEqual(codes, [0, 0]);
-    link?.verify();
-    assert.equal(received, size - begin);
-    for await (const chunk of createReadStream(input)) expected.update(chunk);
-    assert.equal(actual.digest("hex"), expected.digest("hex"));
-    console.log("PASS QUIC replay", {
-      size,
-      received,
-      first,
-      disconnect,
-      ms: Math.round(performance.now() - startTime),
-    });
+    if (reject) {
+      assert.equal(await rx.result, 1);
+      assert.match(diagnostic, /invalid live replay page/);
+      assert.equal(received, 0);
+      console.log("PASS rejected wrong live key before output");
+    } else {
+      const codes = await Promise.all([tx.result, rx.result]);
+      assert.deepEqual(codes, [0, 0]);
+      link?.verify();
+      assert.equal(received, size - begin);
+      for await (const chunk of createReadStream(input)) expected.update(chunk);
+      assert.equal(actual.digest("hex"), expected.digest("hex"));
+      console.log("PASS QUIC replay", {
+        size,
+        received,
+        first,
+        disconnect,
+        ms: Math.round(performance.now() - startTime),
+      });
+    }
   }
 } finally {
   link?.close();

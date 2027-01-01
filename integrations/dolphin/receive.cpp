@@ -9,7 +9,10 @@
 #include "wire.h"
 #include <AudioToolbox/AudioToolbox.h>
 #include <atomic>
+#include <cerrno>
 #include <iostream>
+#include <sys/event.h>
+#include <unistd.h>
 int frontend_main(int, char **);
 static Ring<Packet> ready(16);
 static atomic<bool> booted = false;
@@ -193,6 +196,36 @@ static atomic<u32> probe;
 static atomic<bool> visible;
 bool provider_visible() { return visible.load(); }
 uint32_t provider_probe() { return probe.load(); }
+
+// Background nanosleep can coalesce several frame periods. Request precise
+// delivery for the next presentation only, without polling or changing the
+// process priority. Only the FIFO playback thread owns this timer.
+static void wait_for_picture(Clock::time_point deadline) {
+  struct Timer {
+    int fd = kqueue();
+    ~Timer() {
+      if (fd >= 0)
+        close(fd);
+    }
+  };
+  static Timer timer;
+  while (timer.fd >= 0) {
+    const auto delay =
+        chrono::duration_cast<chrono::nanoseconds>(deadline - Clock::now());
+    if (delay.count() <= 0)
+      return;
+    struct kevent event;
+    EV_SET(&event, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT,
+           NOTE_NSECONDS | NOTE_CRITICAL, delay.count(), nullptr);
+    const int n = kevent(timer.fd, &event, 1, &event, 1, nullptr);
+    if (n == 1 && !(event.flags & EV_ERROR))
+      return;
+    if (n != -1 || errno != EINTR)
+      break;
+  }
+  this_thread::sleep_until(deadline);
+}
+
 bool gx_next(FifoFrameInfo &frame) {
   Packet p;
   if (!ready.take(p)) {
@@ -234,7 +267,7 @@ bool gx_next(FifoFrameInfo &frame) {
       // Carry the scheduled edge so timer jitter cannot accumulate drift.
       earliest = std::max(Clock::now(), deadline + chrono::microseconds(15015));
     }
-    this_thread::sleep_until(deadline);
+    wait_for_picture(deadline);
   }
   frame = std::move(p.frame);
   if (!p.pcm.empty()) {
