@@ -3,7 +3,7 @@
     id = "pattern"
     title = "Pattern"
     category = "workbench"
-    flags = "controls,movable,clock:sync,events_out:A,events_out:B,events_out:C,send:Samples"
+    flags = "keys,controls,movable,clock:sync,events_out:A,events_out:B,events_out:C,send:Samples"
     default_w = 666
     default_h = 564
     summary = "Drop a module or MIDI clip onto Stitch to edit orders, patterns and volume macros."

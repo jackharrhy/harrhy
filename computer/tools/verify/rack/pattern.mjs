@@ -159,14 +159,17 @@ try {
   await page.waitForFunction(() => window.level?.() > 0);
   state = await serial();
   await click(220, 344);
-  await page.waitForFunction((last) => window.changes.at(-1)[1] > last, state);
-  const first = expected.readUInt32LE(52);
-  expected[first + 4] = (expected[first + 4] + 1) % 123;
+  await page.waitForTimeout(450);
+  assert.equal(
+    await serial(),
+    state,
+    "Compiled bank became an authoring document",
+  );
   assert.deepEqual(await current(), expected);
   if (process.env.COMPUTER_PATTERN_CAPTURE)
     await page.screenshot({ path: process.env.COMPUTER_PATTERN_CAPTURE });
   console.log(
-    "Edited one pitch and preserved every other byte of the sampled bank",
+    "Played the compiled sample bank without mutating it",
     expected.length,
   );
   assert.deepEqual(errors, []);

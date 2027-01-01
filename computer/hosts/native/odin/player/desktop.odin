@@ -100,7 +100,6 @@ Desktop :: struct {
     invite: ^string,
     bus: ^Rack,
 	canvas: Canvas_View,
-    pattern_link: Pattern_Link,
     display: ^Display,
 	adapter: p.Adapter,
 	root: Pane,
@@ -181,8 +180,6 @@ destroy :: proc(d: ^Desktop) {
 	for &pane in d.panes { stop(&pane) }
 	delete(d.field_reports)
     delete(d.score_drop)
-    delete(d.pattern_link.dir)
-    delete(d.pattern_link.state)
     delete(d.canvas.image)
     delete(d.canvas.patch)
     delete(d.canvas.sockets)
@@ -801,7 +798,6 @@ project_view :: proc(current:^^Desktop,display:^Display,adapter:p.Adapter,audibl
     if d.focus > 0 && out.fraction == 0 { release_input(&d.root) }
 	d.focus = out.fraction
 	if why:=refresh_view(d,app,ev); why!="" {return why}
-    if app!=nil && d.canvas.board!=0 { pattern_tick(&d.pattern_link,&d.canvas,app,ev.target!=0,d.focus>0) }
     if d.canvas.board!=0 {
         viewport(&d.root.controls,{d.canvas.layout.x,d.canvas.layout.y,d.canvas.density})
     }

@@ -1,6 +1,7 @@
 package simulation
 
 import "computer:canvas"
+import comp "shared:composition"
 import binding "computer:controls"
 import cp "computer:checkpoint"
 import "computer:pins"
@@ -152,6 +153,45 @@ asset_entry :: proc(c:canvas.Change,chunk:u32le)->(canvas.Entry,bool) {
     return workspace.fields[at],true
 }
 
+// Read only header words and the targeted byte from the compacted canvas.
+// An edit cannot reach instrument data, padding or a neighbouring pattern.
+asset_byte :: proc(c:canvas.Change,i:int)->u8 {
+    row,ok:=asset_entry(c,u32le(1+i/8))
+    if !ok {return 0}
+    bytes:=transmute([8]byte)([2]u32le{row.change.x,row.change.y})
+    return bytes[i%8]
+}
+
+asset_xm :: proc(c:canvas.Change)->bool {
+    row,ok:=asset_entry(c,10)
+    return ok && row.change.x==0x65747845 && row.change.y==0x6465646e
+}
+
+resolve_cell :: proc(c:canvas.Change)->(canvas.Change,bool) {
+    h,ok:=asset_entry(c,0)
+    if !ok || h.tick!=c.x || !asset_xm(c) {return {},false}
+    a:=comp.address(u32(c.property))
+    tracks:=int(asset_byte(c,72+68))
+    if a.track>=tracks || a.pattern>=int(asset_byte(c,142))+256*int(asset_byte(c,143)) {return {},false}
+    if a.field==0 && c.y&255>97 || a.field==1 && c.y&255>u32le(asset_byte(c,144)) {return {},false}
+    pos:=132
+    for j in 0..<4 {pos+=int(asset_byte(c,132+j))<<uint(8*j)}
+    for i in 0..=a.pattern {
+        if pos<132 || pos>int(h.change.y)-9 {return {},false}
+        start:=pos
+        for j in 0..<4 {start+=int(asset_byte(c,pos+j))<<uint(8*j)}
+        size:=int(asset_byte(c,pos+7))+256*int(asset_byte(c,pos+8))
+        if start<pos+9 || start>int(h.change.y)-size {return {},false}
+        if i==a.pattern {
+            n:=5*(a.row*tracks+a.track)+a.field
+            if n>=size || u32le(asset_byte(c,start+n))!=c.y>>8 {return {},false}
+            return {c.board,canvas.ASSET_EDIT,c.node,u32le(start+n),c.x,c.y&255},true
+        }
+        pos=start+size
+    }
+    return {},false
+}
+
 asset_edit_valid :: proc(c:canvas.Change)->bool {
     h,ok:=asset_entry(c,0)
     if !ok || h.tick!=c.x || c.property>=h.change.y {return false}
@@ -194,8 +234,18 @@ workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
     // Check the complete gesture before any of it becomes visible.
     for at:=0;at<len(bytes);at+=size_of(canvas.Change) {
         c:=canvas.record(bytes[at:])
+        if c.kind==canvas.CELL_EDIT {
+            op,ok:=resolve_cell(c)
+            if importing || !ok || !asset_edit_valid(op) {return false}
+            // Resolve before installing the batch. On failure only this private
+            // scratch buffer has been touched, never the journal or document.
+            encoded:=transmute([size_of(canvas.Change)]byte)op
+            copy(bytes[at:],encoded[:])
+            editing=true
+            continue
+        }
         if c.kind==canvas.ASSET_EDIT {
-            if importing || !asset_edit_valid(c) {return false}
+            if importing || asset_xm(c) || !asset_edit_valid(c) {return false}
             editing=true
             continue
         }
@@ -205,6 +255,9 @@ workspace_commit :: proc(id:u32,bytes:[]byte) -> bool {
             n:=canvas.asset_size(c,(len(bytes)-at)/size_of(canvas.Change)-1)
             if n==0 || !grow_index(&workspace.asset,u32(n)) ||
                !canvas.read_asset(bytes[at:],workspace.asset[:n]) || !cp.valid(workspace.asset[:n]) {return false}
+            if n>72 && comp.is_xm(workspace.asset[72:n]) {
+                if _,size:=comp.scan(workspace.asset[72:n],dense=true);size==0 {return false}
+            }
             at+=((n+7)/8)*size_of(canvas.Change)
             continue
         }

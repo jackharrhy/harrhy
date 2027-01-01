@@ -77,31 +77,42 @@ test("verifies the server's initial room attachment before replay", async () => 
 
 test("reads the authority map and routes journal rows to the matching document", async () => {
   const name = "relay_island_with_a_name_spanning_two_rows";
-  const data = Uint8Array.from({ length: 49 }, (_, i) => i);
+  const data = Uint8Array.from({ length: 4096 + 49 }, (_, i) => i);
   let response: ArrayBuffer;
   const socket = {
     async read() {
       return response;
     },
     async send(bytes: ArrayBuffer) {
-      const row = new DataView(bytes);
-      const action = row.getUint32(24, true);
-      const subject = row.getUint32(32, true);
-      const tick = Number(row.getBigUint64(16, true));
-      if (action === 0x46445231) {
-        expect(row.getUint32(28, true)).toBe(0x314e4950);
-        expect(tick).toBe(42);
-        response = packet(READ, { tick });
-        return;
+      const width = packet(READ).byteLength;
+      expect(bytes.byteLength % width).toBe(0);
+      response = new ArrayBuffer(bytes.byteLength);
+      const output = new Uint8Array(response);
+      for (let at = 0; at < bytes.byteLength; at += width) {
+        const row = new DataView(bytes, at, width);
+        const action = row.getUint32(24, true);
+        const subject = row.getUint32(32, true);
+        const tick = Number(row.getBigUint64(16, true));
+        if (action === 0x46445231) {
+          expect(row.getUint32(28, true)).toBe(0x314e4950);
+          expect(tick).toBe(42);
+          response = packet(READ, { tick });
+          return;
+        }
+        const map = action === 0x464d4150;
+        if (!map) {
+          expect(action).toBe(0x46475244);
+          expect(row.getBigUint64(8, true)).toBe(42n);
+        }
+        const source = map ? new TextEncoder().encode(name) : data;
+        const ticket = source.slice(subject, subject + 32);
+        output.set(
+          new Uint8Array(
+            packet(READ, { subject, ticket, argument: source.length }),
+          ),
+          at,
+        );
       }
-      const map = action === 0x464d4150;
-      if (!map) {
-        expect(action).toBe(0x46475244);
-        expect(row.getBigUint64(8, true)).toBe(42n);
-      }
-      const source = map ? new TextEncoder().encode(name) : data;
-      const ticket = source.slice(subject, subject + 32);
-      response = packet(READ, { subject, ticket, argument: source.length });
     },
   };
   expect(await sessionMap(socket, 2)).toBe(name);

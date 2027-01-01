@@ -12,7 +12,7 @@ The tabs are local views of the same cells. **Tracker** puts time on the vertica
 
 The amber A, B and C outputs carry timed pitch and level changes. SN Voice, AY Voice and GB Voice turn these into chip registers on the green cables. Plug any event output into a driver. A driver plays only lanes it has hardware channels for. Connect a running Clock to sync to sixteenth notes, or leave it free to use the module tempo.
 
-Short MIDI clips follow the existing four-lane card convention, quantized to 64 sixteenths with one tempo. The import keeps pitches and treats each occupied step as a gate. For sample modules, use `odin run tools/song -- source.xrns notes.pat1` or supply an XM file, then drop the .pat1. This is an explicit pitched arrangement for the chips. It keeps repeat references, splits note columns into lanes and rounds levels to four bits. Use .fsng for the sample instruments, inserts, envelopes and detailed effects. Keep the source file.
+Short MIDI clips follow the existing four-lane card convention, quantized to 64 sixteenths with one tempo. The import keeps pitches and treats each occupied step as a gate. For sample modules, use `odin run tools/song -- source.xrns notes.pat1` or supply an XM file, then drop the .pat1. This is an explicit pitched arrangement for the chips. It keeps repeat references, splits note columns into lanes and rounds levels to four bits. Drop the original XM for sampled editing. Use .fsng for compiled playback. Keep the source file.
 
 Start a private room from the computer directory after building. The server prints one invitation file for each player. Open the URL in an invitation file with Chrome. To see individual cells up close, use **Pattern** in the Workshop bar or **+** on the pane. Physical card controls remain under **Run → Cards**.
 
@@ -23,30 +23,32 @@ COMPUTER_DATA_DIR="$(mktemp -d)" \
 target/levels/native/player serve --map workshop --players 3
 ```
 
-## Edit sampled instruments
+## Edit an XM
 
-[Compile the original XM or XRNS](../../shared/song/README.md#compile-a-tracker-song)
-to `.fsng` and drop the bank onto Ensemble. The **Samples** output feeds the
-final mixer. The three chip event outputs stay idle. This shares the entire
-bank with the room, including its samples.
+Drop a FastTracker II XM 1.04 file directly on Ensemble. Choose **Pattern** to
+expand the same [tracker grid](../../sdk/odin/pattern/surface.odin) used by
+[Pattern.app](../../hosts/tracker/README.md#workshop-attachment). Select a
+field, use the arrows to move and Tab to cycle fields. Enter pitches from Z,
+Return for note off or Delete to clear. Instrument, volume and argument use
+two hexadecimal digits. Click a selected cell to advance its value.
 
-Choose **ORD** and **PG** to find a recorded event. Click the minus or plus
-side of a column to change note, instrument, volume command, level, effect
-or argument. The numbers are hexadecimal FBS1 values. The
-[effect and volume enums](../../shared/song/format.odin) define their order.
-A repeated pattern references the same cells in every order. The editor
-changes existing cells only. It does not insert rows, edit waveforms or
-export to the source format. Keep the original project.
+The [composition index](../../shared/composition/document.odin) keeps one
+editable XM. Shared patterns use five bytes per cell so edits leave offsets
+stable. Repeated orders reference the same physical pattern. Samples, unknown
+effect bytes and untouched instrument data stay in the document. Sample and
+envelope editing are outside this grid. The **Samples** pin plays a derived
+bank. The three chip event outputs stay idle during sample playback.
 
+[Compile an XRNS](../../shared/song/README.md#compile-a-tracker-song) to
+`.fsng` for playback. A bank dropped directly into Ensemble is read-only.
 The converter reads embedded FLAC and PCM or float WAV samples in XRNS.
-Consult its warnings for approximated effects and skipped features. The
-[renderer notes](../../shared/song/README.md) cover loop and join behaviour.
+Consult its warnings for approximated effects and skipped features.
 
 ## Scope
 
 This is an editable subset for one chip of each family in the first subsong. The Odin reader accepts INFO/PATR and INFO or INF2 with PATN, notes, note-off, instrument and volume columns, and normal INS2 volume sequences at one step per tick. Use a constant row speed and integer tick rate. There is a 16 MiB file expansion limit and a chip arrangement is limited to 65,535 bytes. Effects, legacy INST instruments and unsupported macro modes are rejected. Chip settings, wave tables, hardware envelopes, tuning, detailed mixer settings and routing from Furnace are not reproduced. The rack uses its own default voices. The [register export](../../tools/song/furnace/README.md) remains useful for reference playback.
 
-A drop replaces the score. After that, the cart publishes only changed bytes in the current checkpoint. The room applies them in order. Edits to different cells survive even when both cells occupy the same eight-byte chunk. The last committed value wins for a byte edited twice. There is no .fur export. The source file stays on your machine. On join, the local sequencer uses the room frame to find the row, held notes, amplitudes and macro positions. It starts new oscillator phases.
+For chip scores, a drop replaces the score. After that, the cart publishes only changed bytes in the current checkpoint. The room applies them in order. Edits to different cells survive even when both cells occupy the same eight-byte chunk. The last committed value wins for a byte edited twice. There is no .fur export. The source file stays on your machine. On join, the local sequencer uses the room frame to find the row, held notes, amplitudes and macro positions. It starts new oscillator phases.
 
 ## Check the importer
 
@@ -70,12 +72,8 @@ node tools/verify/rack/pattern.mjs target/desktop/play target/levels.fur
 node tools/verify/network/workstation.mjs target/levels/native/player --browser --ensemble target/levels.fur
 ```
 
-Use the [generated XRNS signal](../../shared/song/README.md) to check two
-editors changing the pitch and level of the same event after a late join.
-
-```sh
-odin run tools/song -- target/signal.xrns target/signal.fsng
-node tools/verify/network/workstation.mjs target/levels/native/player --browser --ensemble target/signal.fsng --edit-bank
-```
-
-The check creates a pattern and loads the fixture with a browser file drop. It checks that selecting a view leaves the document serial alone, that editing each view advances it and that the monitor receives nonzero samples. It also drops a sampled fixture and verifies that a pitch edit changes exactly one byte. Pass a compiled diagnostic bank as the optional third argument to test a different sample payload. See [the design and timing notes](DESIGN.md) for the import boundaries and interpretation of the benchmarks.
+The desktop check covers the three chip views and monitor output. It also
+checks that a compiled sample bank stays unchanged. Pass a bank as the
+optional third argument to use another sample payload. For XM editing, run
+the [mixed Workshop checks](../../hosts/tracker/README.md#collaboration-checks).
+See the [design and timing notes](DESIGN.md) for the import boundaries.

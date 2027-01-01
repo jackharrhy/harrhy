@@ -9,7 +9,9 @@ export function capturePatch() {
         msg.assets?.some(
           (a) =>
             a &&
-            ["PAT1", "FBS1"].includes(String.fromCharCode(...a.slice(72, 76))),
+            ["PAT1", "FBS1", "Exte"].includes(
+              String.fromCharCode(...a.slice(72, 76)),
+            ),
         )
       )
         window.scorePatch = structuredClone(msg);

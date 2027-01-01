@@ -498,6 +498,7 @@ handle_key :: proc(code, state, mods: u32) {
         if state == 0 {
             if !consume_key_up_for(code, w.handle, w.epoch) { return }
         } else {
+            if shared.board!=0 && focused_port<u32(len(shared.panels)) {shared.panels[focused_port].authoring=true}
             record_key_down(code, w.handle, w.epoch)
         }
         queue_route(w.handle, w.epoch, STITCH_ROUTE_EV_KEY, {code, state, mods, 0, 0, 0})

@@ -11,6 +11,7 @@ State :: struct {
     frame:u64,
     playhead:score.Transport,
     track: tracker.Graph,
+    compiled: []byte,
     reset_chips: bool,
 }
 

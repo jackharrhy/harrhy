@@ -117,6 +117,22 @@ final class ScoreFile: NSDocument {
   func snapshot(_ before: Data, name: String) {
     let after = project.bytes
     if after == before { return }
+    if let room {
+      let fields = FieldEdit.changes(before, after)
+      undoManager?.registerUndo(withTarget: self) { doc in
+        let current = doc.project.bytes
+        var next = current
+        for field in fields where field.index < current.count && current[field.index] == field.new {
+          next[field.index] = field.old
+        }
+        doc.project.replace(next)
+        doc.snapshot(current, name: name)
+      }
+      undoManager?.setActionName(name)
+      project.changed?()
+      room.submit()
+      return
+    }
     // Undo stores a replacement range. Large instrument/sample tails stay out
     // of the history even when the compressed pattern changes length.
     var first = 0
@@ -142,6 +158,5 @@ final class ScoreFile: NSDocument {
     }
     undoManager?.setActionName(name)
     project.changed?()
-    room?.submit()
   }
 }

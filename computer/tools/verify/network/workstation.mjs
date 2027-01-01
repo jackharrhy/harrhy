@@ -39,7 +39,8 @@ const imported = (sampled) =>
         ...(window.workstation.asset?.slice(84, 93) ?? []),
       ) === "Pulse lab";
 const readScore = () => window.workstation.asset.slice(72);
-const mixed = process.argv.includes("--browser");
+const interactive = process.argv.includes("--interactive");
+const mixed = interactive || process.argv.includes("--browser");
 const recursive = process.argv.includes("--recursive");
 const hardware = process.argv.includes("--hardware");
 const portals = process.argv.includes("--portals");
@@ -63,11 +64,10 @@ const project = dir + "/project";
 const children = [];
 function launch(profile, args) {
   const proc = spawn(player, args, {
-    timeout: 180000,
+    timeout: interactive ? 0 : 180000,
     stdio: ["ignore", "pipe", "inherit"],
     env: {
       ...process.env,
-      COMPUTER_PATTERN_LINK: profile === "pattern" ? dir : "",
       COMPUTER_PROJECT_DIR: project,
       COMPUTER_ENGINE_DIR: resolve("engine"),
       COMPUTER_DATA_DIR: dir + "/" + profile,
@@ -347,6 +347,7 @@ async function verify() {
   async function connectBrowser(grants) {
     const { chromium } = await import("playwright-core");
     browser ??= await chromium.launch({
+      headless: !interactive,
       channel: "chrome",
       executablePath: process.env.COMPUTER_CHROME,
       args: ["--enable-unsafe-webgpu"],
@@ -354,7 +355,7 @@ async function verify() {
     const page = await browser.newPage({
       viewport: { width: 1600, height: recursive ? 940 : 900 },
     });
-    await page.addInitScript(measureOutput);
+    if (!interactive) await page.addInitScript(measureOutput);
     if (process.argv.includes("--compare-pcm")) {
       const { capturePatch } =
         await import("../../../libstitch/tests/wall.mjs");
@@ -483,6 +484,7 @@ async function verify() {
         window.workstation.focus &&
         Math.abs(window.workstation.width - 1368) < 7,
     );
+    if (interactive) return page;
     await page.setViewportSize({ width: 2880, height: 1620 });
     await page.waitForFunction(
       () => Math.abs(window.workstation.width - 2462.4) < 7,
@@ -517,10 +519,196 @@ async function verify() {
         data: { files: [resolve(file)], items: [], dragOperationsMask: 1 },
       });
     }
+    const xm = /\.xm$/i.test(file);
+    if (interactive) {
+      assert(xm, "Choose a local XM module");
+      await page.waitForFunction(
+        () => window.workstation.asset?.[72] === 69,
+        null,
+        { timeout: 60000 },
+      );
+      // Use the same toolbar button as the high-resolution room proof.
+      await page.waitForTimeout(800);
+      await page.mouse.click(568, 38, { delay: 150 });
+      if (process.env.COMPUTER_WORKSTATION_CAPTURE) {
+        await page.waitForTimeout(900);
+        await page.screenshot({
+          path: process.env.COMPUTER_WORKSTATION_CAPTURE,
+        });
+      }
+      const app = spawn(
+        resolve(
+          process.env.PATTERN_APP ??
+            "target/pattern/Pattern.app/Contents/MacOS/Pattern",
+        ),
+        ["--attach", invitations.pop()],
+        { stdio: "inherit" },
+      );
+      console.log("Workshop live. Save a copy in Pattern before quitting.");
+      // Never terminate a document app with unsaved work on browser close.
+      await Promise.race([once(app, "exit"), once(page, "close")]);
+      app.unref();
+      return;
+    }
     const sampled = /\.fsng$/i.test(file);
-    await page.waitForFunction(imported, sampled);
+    if (xm) {
+      const capture =
+        process.env.COMPUTER_WORKSTATION_CAPTURE ?? dir + "/xm.png";
+      const loaded = () =>
+        window.workstation.asset?.[72] === 69 &&
+        window.workstation.asset?.[73] === 120;
+      await page
+        .waitForFunction(loaded, null, { timeout: 60000 })
+        .catch(async (e) => {
+          await page.screenshot({ path: capture + ".fail.png" });
+          console.error(
+            await page.evaluate(() => [
+              window.workstation.error,
+              window.workstation.asset?.length,
+              window.workstation.width,
+            ]),
+          );
+          throw e;
+        });
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: capture });
+      await page.mouse.click(1023, 69, { delay: 150 });
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: capture + ".grid.png" });
+      const doc = Buffer.from(await page.evaluate(readScore));
+      console.log(
+        "XM",
+        doc.length,
+        "channels",
+        doc.readUInt16LE(68),
+        "level",
+        await page.evaluate(() => window.level?.()),
+      );
+      writeFileSync(capture + ".xm", doc);
+    } else await page.waitForFunction(imported, sampled);
+    if (process.argv.includes("--native-pattern")) {
+      assert(!sampled);
+      const capture =
+        process.env.COMPUTER_WORKSTATION_CAPTURE ?? dir + "/native.png";
+      const baseline = Buffer.from(await page.evaluate(readScore));
+      await page.evaluate(() => {
+        window.sourceScore = window.workstation.asset.slice();
+      });
+      const editor = spawn(
+        resolve(
+          process.env.PATTERN_APP ??
+            "target/pattern/Pattern.app/Contents/MacOS/Pattern",
+        ),
+        ["--attach", invitations.pop()],
+        {
+          stdio: "inherit",
+          timeout: 55000,
+          env: {
+            ...process.env,
+            PATTERN_TEST_CAPTURE: dir + "/proof",
+            PATTERN_TEST_CHANGES: process.argv.includes("--undo") ? "3" : "1",
+          },
+        },
+      );
+      children.push(editor);
+      const done = once(editor, "exit");
+      const delta = (a, b) => Array.from(a.keys()).filter((i) => a[i] !== b[i]);
+      for (let i = 0; i < 80; i++) {
+        await page.waitForTimeout(200);
+        assert.equal(editor.exitCode, null, "editor disconnected");
+        if (
+          await page.evaluate(
+            () =>
+              window.sourceScore &&
+              window.workstation.asset.some(
+                (v, i) => v !== window.sourceScore[i],
+              ),
+          )
+        )
+          break;
+      }
+      const edited = Buffer.from(await page.evaluate(readScore));
+      console.log(
+        "Swift edit reached the wall",
+        delta(baseline, edited),
+        await page.evaluate(() => [
+          window.workstation.error,
+          window.workstation.draws,
+          document.body.innerText.slice(0, 170),
+          window.level?.(),
+        ]),
+      );
+      if (edited.equals(baseline))
+        await page.screenshot({ path: capture + ".stalled.png" });
+      assert.equal(delta(baseline, edited).length, 1);
+      if (xm) {
+        for (let i = 0; i < 2; i++) {
+          await page.mouse.click(570, 259, { delay: 150 });
+          await page.waitForTimeout(250);
+        }
+      } else {
+        await page.mouse.click(862, 1015, { delay: 160 });
+        await page.waitForTimeout(400);
+        await page.mouse.click(1023, 69, { delay: 150 });
+        await page.waitForTimeout(850);
+        await page.mouse.click(1030, 350, { delay: 170 });
+      }
+      if (xm && process.argv.includes("--undo")) {
+        await page.waitForFunction(
+          () =>
+            window.workstation.asset.filter(
+              (v, i) => v !== window.sourceScore[i],
+            ).length === 2,
+        );
+        await page.waitForTimeout(700);
+        const pair = Buffer.from(await page.evaluate(readScore));
+        assert.equal(delta(edited, pair).length, 1);
+        const index = delta(edited, pair)[0];
+        for (const [key, want] of [
+          ["Control+z", edited],
+          ["Control+Shift+z", pair],
+        ]) {
+          await page.keyboard.press(key, { delay: 100 });
+          await page
+            .waitForFunction(
+              ([i, v]) => window.workstation.asset[72 + i] === v,
+              [index, want[index]],
+              { timeout: 5500 },
+            )
+            .catch(async (e) => {
+              await page.screenshot({ path: capture + ".failed-undo.png" });
+              throw e;
+            });
+          assert.deepEqual(Buffer.from(await page.evaluate(readScore)), want);
+          await page.waitForTimeout(400);
+        }
+        console.log("Browser undo and redo preserved the AppKit edit");
+      }
+      await page.waitForTimeout(900);
+      await page.screenshot({ path: capture + ".edited.png" });
+      assert.equal((await done)[0], 0);
+      const reply = readFileSync(dir + "/proof.received");
+      cpSync(dir + "/proof.mac.png", capture + ".mac.png");
+      assert.equal(delta(edited, reply).length, 1);
+      assert.equal(delta(baseline, reply).length, 2);
+      assert.deepEqual(Buffer.from(await page.evaluate(readScore)), reply);
+      console.log(
+        "Browser edit returned to Swift",
+        delta(edited, reply),
+        "both clients agree",
+        hash(reply),
+      );
+      return;
+    }
+    if (
+      xm &&
+      !["--compare-pcm", "--native-peer", "--edit-cells"].some((flag) =>
+        process.argv.includes(flag),
+      )
+    )
+      return;
     if (process.argv.includes("--native-peer")) {
-      assert(sampled, "native comparison needs a sampled bank");
+      assert(sampled || xm, "native comparison needs a sampled module");
       const capture = process.env.COMPUTER_WORKSTATION_CAPTURE;
       const peer = launch("observer", [
         "play",
@@ -547,14 +735,14 @@ async function verify() {
         await page.waitForTimeout(75);
       }
       const bank = Buffer.from(await page.evaluate(readScore));
-      assert.deepEqual(bank, readFileSync(file));
-      const pitch = bank.readUInt32LE(52) + 4;
-      bank[pitch] = (bank[pitch] + 1) % 123;
-      await page.mouse.click(809, 748, { delay: 130 });
-      await page.waitForFunction(
-        ([i, v]) => window.workstation.asset[72 + i] === v,
-        [pitch, bank[pitch]],
-      );
+      if (xm) {
+        await page.mouse.click(335, 259, { delay: 160 });
+        await page.waitForFunction(
+          (old) =>
+            window.workstation.asset.slice(72).some((v, i) => v !== old[i]),
+          Array.from(bank),
+        );
+      } else assert.deepEqual(bank, readFileSync(file));
       if (capture) await page.screenshot({ path: capture });
       assert.equal((await done)[0], 0, log.slice(-800));
       assert.match(
@@ -564,7 +752,7 @@ async function verify() {
       const checkpoint = Buffer.from(
         await page.evaluate(() => window.workstation.asset),
       );
-      assert.deepEqual(checkpoint.subarray(72), bank);
+      if (!xm) assert.deepEqual(checkpoint.subarray(72), bank);
       const digest = hash(checkpoint);
       assert(
         log.includes(
@@ -573,7 +761,7 @@ async function verify() {
         digest + " " + log.slice(-1050),
       );
       console.log(
-        "Chrome edit matched native Workshop",
+        "Chrome document matched native Workshop",
         checkpoint.length,
         digest,
       );
@@ -609,82 +797,10 @@ async function verify() {
       assert(peak > 0.0001 && error < 1e-6);
       return;
     }
-    if (process.argv.includes("--native-pattern")) {
-      assert(!sampled);
-      const baseline = await page.evaluate(readScore);
-      const capture =
-        process.env.COMPUTER_WORKSTATION_CAPTURE ?? dir + "/peer.png";
-      const observer = launch("pattern", [
-        "play",
-        "--join",
-        invitations.pop(),
-        "--headless",
-        "--profile",
-        "--resolution",
-        "960x540",
-        "--quit-after",
-        "3000",
-        "--key-at",
-        "25=8,1",
-        "--key-at",
-        "28=8,0",
-      ]);
-      observer.stdout.resume();
-      async function waitFile(name) {
-        for (let attempt = 0; attempt < 350; attempt++) {
-          assert.equal(observer.exitCode, null, "native player exited");
-          const path = dir + "/" + name;
-          if (existsSync(path)) {
-            const data = readFileSync(path);
-            if (data.length > 0) return data;
-          }
-          await page.waitForTimeout(50);
-        }
-        throw Error("No Pattern attachment file " + name);
-      }
-      assert.deepEqual(
-        Array.from((await waitFile("current")).subarray(12)),
-        baseline,
-      );
-      console.log("Native player received the imported wall document");
-      const editor = spawn(
-        resolve("target/pattern/Pattern.app/Contents/MacOS/Pattern"),
-        ["--attach", dir],
-        {
-          stdio: "inherit",
-          timeout: 45000,
-          env: { ...process.env, PATTERN_TEST_CAPTURE: capture + ".mac.png" },
-        },
-      );
-      children.push(editor);
-      await page.waitForFunction(
-        (old) =>
-          window.workstation.asset.slice(72).some((v, i) => v !== old[i]),
-        baseline,
-      );
-      const edited = await page.evaluate(readScore);
-      const delta = (a, b) => a.flatMap((v, i) => (b[i] === v ? [] : [i]));
-      assert.equal(delta(baseline, edited).length, 1);
-      console.log("Swift edit reached the wall", delta(baseline, edited));
-      await page.mouse.click(862, 1015, { delay: 160 });
-      await page.waitForTimeout(400);
-      await page.mouse.click(1023, 69, { delay: 150 });
-      await page.waitForTimeout(850);
-      await page.mouse.click(1030, 350, { delay: 170 });
-      const reply = Array.from(await waitFile("received"));
-      assert.equal(delta(edited, reply).length, 1);
-      assert.equal(delta(baseline, reply).length, 2);
-      assert.deepEqual(await page.evaluate(readScore), reply);
-      await page.screenshot({ path: capture });
-      console.log(
-        "Browser edit returned to Swift",
-        delta(edited, reply),
-        "both clients agree",
-      );
-      return;
-    }
     const peer = await connectBrowser(invitations);
-    await peer.waitForFunction(imported, sampled);
+    if (xm)
+      await peer.waitForFunction(() => window.workstation.asset?.[72] === 69);
+    else await peer.waitForFunction(imported, sampled);
     const baseline = await page.evaluate(readScore);
     if (sampled) assert.deepEqual(Buffer.from(baseline), readFileSync(file));
     assert.deepEqual(await peer.evaluate(readScore), baseline);
@@ -698,50 +814,36 @@ async function verify() {
       await page.waitForTimeout(850);
       if (capture) await page.screenshot({ path: capture + ".solo.png" });
     }
-    if (sampled && process.argv.includes("--edit-bank")) {
+    if (xm && process.argv.includes("--edit-cells")) {
+      await peer.mouse.click(1023, 69, { delay: 180 });
+      await peer.waitForTimeout(900);
       const expected = Buffer.from(baseline);
-      // XM order zero can play any physical pattern.
-      const index = expected.readUInt16LE(expected.readUInt32LE(36));
-      const rowTable =
-        expected.readUInt32LE(44) + index * expected.readUInt16LE(50);
-      const cell =
-        expected.readUInt32LE(52) +
-        expected.readUInt32LE(rowTable + 4) * expected.readUInt16LE(58);
-      const pitch = cell + 4,
-        level = cell + 7;
-      expected[pitch] = (expected[pitch] + 1) % 123;
-      expected[level] =
-        (expected[level] + 1) % (expected[cell + 6] === 1 ? 129 : 256);
-      if (capture) await peer.screenshot({ path: capture + ".peer.png" });
+      let at = 60 + expected.readUInt32LE(60);
+      for (let i = 0; i < expected[80]; i++)
+        at += expected.readUInt32LE(at) + expected.readUInt16LE(at + 7);
+      at += expected.readUInt32LE(at);
+      assert(expected.readUInt16LE(68) >= 2);
+      for (const index of [at, at + 5])
+        expected[index] = 1 + (expected[index] % 96);
+      await peer.mouse.click(570, 259, { delay: 150 });
+      await peer.waitForTimeout(500);
       await Promise.all([
-        page.mouse.click(809, 748, { delay: 130 }),
-        peer.mouse.click(956, 748, { delay: 130 }),
+        page.mouse.click(335, 259, { delay: 150 }),
+        peer.mouse.click(570, 259, { delay: 150 }),
       ]);
       for (const client of [page, peer]) {
         await client.waitForFunction(
-          ([a, b, x, y]) => {
-            const data = window.workstation.asset;
-            return data?.[72 + a] === x && data[72 + b] === y;
-          },
-          [pitch, level, expected[pitch], expected[level]],
-          { timeout: 6500 },
+          ([a, p, q]) =>
+            window.workstation.asset[72 + a] === p &&
+            window.workstation.asset[77 + a] === q,
+          [at, expected[at], expected[at + 5]],
         );
         assert.deepEqual(
           Buffer.from(await client.evaluate(readScore)),
           expected,
         );
-        await client.waitForFunction(() => window.level?.() > 0.0001, null, {
-          timeout: 10000,
-        });
       }
-      if (capture) {
-        await page.screenshot({ path: capture + ".edited.png" });
-        // Expand the Pattern pane for inspecting the same edited sample.
-        await page.mouse.click(1023, 684, { delay: 150 });
-        await page.waitForTimeout(850);
-        await page.screenshot({ path: capture + ".pattern.png" });
-      }
-      console.log("Concurrent pitch and level edits converged on both clients");
+      console.log("Concurrent edits survived in both browsers", hash(expected));
     }
     console.log(
       "A late Workshop client mounted the same imported Pattern",

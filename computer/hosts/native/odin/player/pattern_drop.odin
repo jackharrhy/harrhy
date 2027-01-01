@@ -6,7 +6,7 @@ import "core:strings"
 
 is_pattern_drop :: proc(path:string)->bool {
     ext:=strings.to_lower(os.ext(path),context.temp_allocator)
-    return ext==".fur" || ext==".pat1" || ext==".fsng" || ext==".mid" || ext==".midi"
+    return ext==".xm" || ext==".fur" || ext==".pat1" || ext==".fsng" || ext==".mid" || ext==".midi"
 }
 
 // Both native drop targets mount the same uncompressed module. The cart

@@ -20,6 +20,8 @@ typedef void (*st_emit)(void *,int32_t,int32_t,int32_t,int32_t,uint32_t,const ch
 void st_draw(st_project *,st_view *,int32_t width,int32_t height,void *,st_emit);
 void st_info(st_project *,st_view *);
 int32_t st_point(st_project *,st_view *,int32_t width,int32_t height,int32_t x,int32_t y);
+/* ASCII entry. Zero resets partial input. -5 awaits a digit, -4 is unhandled. */
+int32_t st_type(st_project *,st_view *,int32_t ch);
 int32_t st_edit(st_project *,st_view *,int32_t key);
 int32_t st_replace(st_project *,const uint8_t *bytes,uint32_t size);
 int32_t st_macro(st_project *,int32_t instrument,int32_t index,int32_t level);

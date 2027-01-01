@@ -58,6 +58,18 @@ st_point :: proc "c"(d:^Project,v:^View,width,height,x,y:i32)->i32 {
     return 1
 }
 @(export)
+st_type :: proc "c"(d:^Project,v:^View,ch:i32)->i32 {
+    context=runtime.default_context()
+    if ch==0 {d.entry={};return -4}
+    c:=cursor(v)
+    if st_sampled(d)==0 && ch!='=' && ch!='+' {c.field=.Pitch}
+    key,ok:=p.type_key(&d.entry,c,int(v.order),int(v.octave),int(ch))
+    if ok {return i32(key)}
+    if d.entry.pending!=0 {return -5}
+    return -4
+}
+
+@(export)
 st_edit :: proc "c"(d:^Project,v:^View,key:i32)->i32 {
     context=runtime.default_context()
     info(d,v)

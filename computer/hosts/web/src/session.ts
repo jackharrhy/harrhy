@@ -133,25 +133,81 @@ function exchange(
   const reply = socket
     .send(body)
     .then(() => socket.read(codec.packet_length()));
-  return reply.then((data) => {
-    assert(
-      data instanceof ArrayBuffer && data.byteLength === codec.packet_length(),
-      "bad packet",
+  return reply.then((data) => decodePacket(data, kind, expected));
+}
+
+function decodePacket(data: ArrayBuffer, kind: number, expected: number) {
+  assert(
+    data instanceof ArrayBuffer && data.byteLength === codec.packet_length(),
+    "bad packet",
+  );
+  new Uint8Array(codec.memory.buffer, codec.packet_ptr(), data.byteLength).set(
+    new Uint8Array(data),
+  );
+  assert(codec.decode(data.byteLength), "bad packet");
+  const status = codec.status();
+  assert(
+    status === expected ||
+      (kind === READ && status === PENDING && expected === OK),
+    "unexpected status " + status,
+  );
+  return decodedReply(codec);
+}
+
+// Same ordered, page-sized transfers as server/game/document.odin.
+// One stream reader owns the entire batch, including fragmented replies.
+async function fieldPage(
+  socket: Channel,
+  player: number,
+  action: number,
+  seq: number,
+  data: Bytes,
+  start: number,
+  upload: boolean,
+) {
+  const row = codec.digest_length(),
+    width = codec.packet_length();
+  const count = Math.ceil(Math.min(data.length - start, 4096) / row);
+  const page = new Uint8Array(count * width);
+  for (let i = 0; i < count; i++) {
+    const subject = start + i * row;
+    const ticket = upload ? data.subarray(subject, subject + row) : undefined;
+    page.set(
+      new Uint8Array(
+        packet(READ, {
+          player,
+          action,
+          seq,
+          subject,
+          ticket,
+          argument: ticket?.length ?? 0,
+        }),
+      ),
+      i * width,
     );
-    new Uint8Array(
-      codec.memory.buffer,
-      codec.packet_ptr(),
-      data.byteLength,
-    ).set(new Uint8Array(data));
-    assert(codec.decode(data.byteLength), "bad packet");
-    const status = codec.status();
-    assert(
-      status === expected ||
-        (kind === READ && status === PENDING && expected === OK),
-      "unexpected status " + status,
+  }
+  await socket.send(page.buffer);
+  const replies = await socket.read(page.byteLength);
+  for (let i = 0; i < count; i++) {
+    const result = decodePacket(
+      replies.slice(i * width, (i + 1) * width),
+      READ,
+      OK,
     );
-    return decodedReply(codec);
-  });
+    const off = start + i * row,
+      end = Math.min(off + row, data.length);
+    assert(
+      result.kind === READ &&
+        result.status === OK &&
+        result.subject === (upload ? end : off),
+      "invalid field receipt",
+    );
+    if (!upload) {
+      assert(result.argument === data.length, "inconsistent document length");
+      data.set(result.bytes.subarray(0, end - off), off);
+    }
+  }
+  return start + count * row;
 }
 
 function decodedReply(core: SessionExports) {
@@ -238,13 +294,16 @@ async function readRows(
   length?: number,
 ) {
   if (length === 0) return new Uint8Array();
+  if (length !== undefined) {
+    const data = new Uint8Array(length);
+    for (let off = 0; off < length;)
+      off = await fieldPage(socket, player, action, seq, data, off, false);
+    return data;
+  }
   const read = (subject: number) =>
     request(socket, READ, { player, action, seq, subject });
   const first = await read(0);
-  assert(
-    first.subject === 0 && (length === undefined || first.argument === length),
-    "invalid document size",
-  );
+  assert(first.subject === 0, "invalid document size");
   const bytes = new Uint8Array(first.argument);
   for (let off = 0; off < bytes.length; off += 32) {
     const part = off ? await read(off) : first;
@@ -799,17 +858,8 @@ export async function publishFinish(
 }
 
 async function uploadField(socket: Channel, player: number, data: Bytes) {
-  for (let off = 0; off < data.length; off += 32) {
-    const ticket = data.subarray(off, off + 32);
-    const reply = await request(socket, READ, {
-      player,
-      action: 0x46475550,
-      subject: off,
-      argument: ticket.length,
-      ticket,
-    });
-    assert(reply.subject === off + ticket.length, "field transfer stopped");
-  }
+  for (let off = 0; off < data.length;)
+    off = await fieldPage(socket, player, 0x46475550, 0, data, off, true);
 }
 
 export async function sessionInputs(

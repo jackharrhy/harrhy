@@ -1,6 +1,6 @@
 # Pattern
 
-Pattern is an experimental document app for Stitch's Ensemble project. The Mac window uses AppKit with a Swift grid view and an AVAudioSourceNode. The toolbar, inspector, device and file menus belong to the host. The grid's cell geometry, paint commands, hit testing and edits come from [the Pattern SDK](../../sdk/odin/pattern/surface.odin). Select the Tracker tab in the wall's Pattern cart to use the same grid there.
+Pattern is an experimental document app for Stitch's Ensemble project. The Mac window uses AppKit with a Swift grid view and an AVAudioSourceNode. The toolbar, inspector, device and file menus belong to the host. The grid's cell geometry, paint commands, hit testing and edits come from [the Pattern SDK](../../sdk/odin/pattern/surface.odin). The wall uses the same grid for XM and the Tracker tab of chip scores.
 
 Run commands from `computer/`. Use the repository's Odin compiler and Xcode on macOS.
 
@@ -26,7 +26,7 @@ Use your own module and a local libopenmpt shared library. The long regression t
 
 ```sh
 sh hosts/tracker/check-xm.sh /path/to/E1M777.xm /path/to/libopenmpt.dylib
-odin test core/media/song -vet -strict-style
+odin test shared/composition -vet -strict-style
 ```
 
 On E1M777 with libopenmpt 0.8.11 at 48 kHz, linear interpolation and ramping disabled, the first pass lasted 11,019,112 frames. All 4,437 row starts agreed to the frame, 8,326 notes started and none dropped. Waveform cosine improved from 0.9153 to 0.9679. The row energy cosine was 0.9991. Overall gain and some sample values still differ. The comparison covers one module and a timing fixture. Panning envelopes, auto-vibrato and some effects are skipped. Amiga periods use an approximation. Stereo and compressed XM samples are unsupported.
@@ -35,42 +35,82 @@ On E1M777 with libopenmpt 0.8.11 at 48 kHz, linear interpolation and ramping dis
 
 The [benchmark](../../libstitch/tests/xm.c) alternates which graph renders first, compares all 11,019,136 frames including the restart at order 43, and then measures edits. Full uses the 12-node graph with the reference mixer. Live uses the four active nodes and block mixing, including channel taps. PCM was identical between the two paths per machine. Figures below are medians of three runs, in microseconds per 128 frames, after 512 warmup pulls. Each run timed 85,575 pulls per path.
 
-| Host | Full p50 | Live p50 | Live p99 | Edit p50 | Live pulls over 2.667 ms across three runs |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Mac | 30.00 | 8.00 | 22.00 | 91.00 | 6 |
-| Newport | 97.71 | 27.59 | 49.00 | 279.12 | 243 |
-| Windows | 72.10 | 24.40 | 34.90 | 409.90 | 0 |
+| Host    | Full p50 | Live p50 | Live p99 | Edit p50 | Live pulls over 2.667 ms across three runs |
+| ------- | -------: | -------: | -------: | -------: | -----------------------------------------: |
+| Mac     |    30.00 |     8.00 |    22.00 |    91.00 |                                          6 |
+| Newport |    97.71 |    27.59 |    49.00 |   279.12 |                                        243 |
+| Windows |    72.10 |    24.40 |    34.90 |   409.90 |                                          0 |
 
 These are offline wall-clock measurements. The six Mac outliers and all 243 Newport outliers each fell within a single run per host. A spot check on Newport found two bakes and two compiler processes active. A later run had no late pulls. A Windows pilot had one late pull. The tests do not measure audible glitches or output latency.
 
+### Shared document rerun
+
+A fresh run of the same offline benchmark with the shared XM index timed
+85,575 blocks per machine. The final Mac repeat also covers the local
+four-field packing regression. Time per 128 frames is in microseconds.
+
+| Host    | Full p50 | Live p50 | Live p99 | Edit p50 | Live blocks over 2.667 ms |
+| ------- | -------: | -------: | -------: | -------: | ------------------------: |
+| Mac     |    29.00 |     8.00 |    12.00 |    76.00 |                         0 |
+| Newport |    90.34 |    26.48 |    49.95 |   270.83 |                         0 |
+| Windows |    72.20 |    24.40 |    40.90 |   298.90 |                         0 |
+
+Both render paths matched on each host. This single repeat does not rule
+out the intermittent outliers seen earlier or measure network latency.
+
 ## Workshop attachment
 
-Build the player and browser once in a new output directory, then run the check with the player argument.
+Build a matching release and keep the game pin. The default offline app omits
+the room participant. The connected build also checks the Ensemble pin schemas
+against the published catalog. After intentional graph changes, regenerate with
+`node libstitch/catalog.mjs target/tracker-room/native/play/boot.json --write`
+and review the trusted kernel list separately.
 
 ```sh
-node build.ts native target/tracker-room ../games/world
-sh hosts/tracker/check.sh target/tracker-room/native/player
+COMPUTER_KEEP_STAGE=1 node build.ts native target/tracker-room ../games/world
+PATTERN_ROOM=target/tracker-room sh hosts/tracker/mac/build.sh
+player=target/tracker-room/native/player
+node tools/verify/network/workstation.mjs "$player" --interactive --ensemble /path/to/score.xm
 ```
 
-The comparison intercepts a copy of the actual wall patch and replays the browser modules with a common clock origin, before listener attenuation. The second check launches a private two-player room. A browser imports the test fixture. An authorized native player receives the document, the Swift window changes a cell, then the browser changes another. The test compares the entire score at both ends.
+This starts a temporary private Workshop with two participants at the desk,
+opens Chrome and drops a copy of the XM on the wall. **Pattern** in the
+toolbar toggles the enlarged grid. The other participant is Pattern.app. Save
+a copy from Pattern before quitting. Closing the browser or quitting Pattern
+ends this temporary room. For an existing compatible private room use **File →
+Join Workshop…** with a fresh editable invitation next to its room certificate.
+The participant must be in reach of the connected desk. The participant waits
+for a score and declines ambiguous projects with multiple compositions.
 
-For the shared XM test, convert a local file to a PCM bank and give it to the Workshop fixture. The wall edits sparse events and uses the same PCM preview code as AppKit. Its bank omits source-only XM data. Direct attachment between the Mac editor and Workshop currently supports PAT1 only.
+The bundled Odin participant joins over QUIC and subscribes to accepted
+document changes. Swift sends field changes over a private pipe. There is no
+shared directory, game window or GPU requirement for this participant.
+Transport, selection and monitoring stay local. XM edits identify a physical
+pattern, row, channel and field and carry the expected value and asset
+generation. Undo touches only still-matching fields. Conflicts on the same
+field or a replaced score can detach the app. Save your local copy before
+rejoining. The attachment currently limits each pipe message to 16 MiB.
+
+### Collaboration checks
 
 ```sh
-odin run tools/song -out:target/pattern/import -- /path/to/E1M777.xm target/pattern/test.fsng
-node tools/verify/network/workstation.mjs target/tracker-room/native/player --browser --ensemble target/pattern/test.fsng --edit-bank
+sh hosts/tracker/check.sh "$player"
+PATTERN_TEST_AUDIO=1 sh hosts/tracker/check-xm.sh /path/to/E1M777.xm /path/to/libopenmpt.dylib "$player"
+node tools/verify/network/workstation.mjs "$player" --browser --ensemble /path/to/E1M777.xm --edit-cells
 ```
 
-For manual use on the Mac, start a player with a fresh private directory in `COMPUTER_PATTERN_LINK`. Join an editable Workshop, focus the wall and import one compatible Pattern. From the same shell once the file `current` appears, run the executable with that directory.
+The browser comparison replays the 12-node, 14-link Workshop patch at a common
+clock origin before listener attenuation. The XM run agreed for all 131,072
+stereo frames. The mixed test checks AppKit and Chrome edits, undo and redo
+during muted playback. The two-browser check deliberately overlaps two edits.
 
-```sh
-room=$(mktemp -d)
-COMPUTER_PATTERN_LINK="$room" target/tracker-room/native/player play --join "$invite" &
-# Once the native player has focused a populated wall
-target/pattern/Pattern.app/Contents/MacOS/Pattern --attach "$room"
-```
-
-Use a separate directory per player and discard it after closing both processes. The optional local bridge uses atomic files. Only the player holds the room invitation. The editor sends changed bytes against the last confirmed generation. Stitch's normal authority still validates edits. The bridge declines ambiguous scores, conflicting values and stale generations. If the attachment fails, save a local copy. Remote changes invalidate whole-document undo history. Transport and listening position are local. This prototype requires a running native participant for shared editing.
+In one private three-machine run, Mac Pattern changed the first channel,
+Newport Chrome changed the second and Windows Chrome changed the third.
+Windows saw the Mac edit on entry. Undo on Windows removed only its change,
+then redo restored it. All three copies of the 497,397-byte XM had SHA-256
+`49b4e7d9b01a7b40a72bb871d16aa008718cf0fee1afa8f6a146cf6423c12f0d`.
+The original file stays local until explicitly dropped. The entire module,
+including samples, is then shared with the room.
 
 ## Other hosts
 
@@ -80,10 +120,10 @@ On Windows use an x64 Visual Studio developer prompt with Odin, clang and lld. R
 
 ### Measured on the Levels diagnostic
 
-| Host | DSP p50 / p99 | Publish p50 / p99 | Over 2.667 ms |
-| --- | ---: | ---: | ---: |
-| Mac | 27 / 41 µs | 7 / 20 µs | 0 |
-| Newport | 72 / 156 µs | 16 / 30 µs | 0 |
-| Windows | 60 / 99 µs | 85 / 121 µs | 0 |
+| Host    | DSP p50 / p99 | Publish p50 / p99 | Over 2.667 ms |
+| ------- | ------------: | ----------------: | ------------: |
+| Mac     |    27 / 41 µs |         7 / 20 µs |             0 |
+| Newport |   72 / 156 µs |        16 / 30 µs |             0 |
+| Windows |    60 / 99 µs |       85 / 121 µs |             0 |
 
 Each run warmed up with 512 pulls, then timed 8,192 pulls of 128 frames and 128 cell edits. The test measures publishing separately from rendering the following block. These are single-run CPU timings. The Mac used muted Core Audio, Linux used a virtual display and ALSA null, and Windows used a memory-backed Win32 client area and offline rendering. Physical key-to-speaker latency remains unmeasured.

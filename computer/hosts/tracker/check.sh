@@ -15,7 +15,7 @@ done
 "$dir/measure" "$dir/Levels.pat1"
 "$dir/pcm" "$dir/Levels.pat1" "$dir/reference.bin"
 if [ "$(uname)" = Darwin ]; then
-  PATTERN_TEST_CAPTURE="$dir/desktop.png" "$out/Pattern.app/Contents/MacOS/Pattern" --proof "$dir/Levels.pat1"
+  PATTERN_TEST_CAPTURE="$dir/desktop.png" "${PATTERN_APP:-$out/Pattern.app/Contents/MacOS/Pattern}" --proof "$dir/Levels.pat1"
 fi
 if [ "$#" -gt 0 ]; then
   node tools/verify/network/workstation.mjs "$1" --browser --ensemble "$dir/levels.fur" --compare-pcm "$dir/reference.bin"

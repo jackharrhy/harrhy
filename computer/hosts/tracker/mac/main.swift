@@ -29,15 +29,23 @@ final class App: NSObject, NSApplicationDelegate {
   func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool {
     !CommandLine.arguments.contains("--proof") && !CommandLine.arguments.contains("--attach")
   }
+  @objc func joinRoom(_ sender: Any?) {
+    let panel = NSOpenPanel()
+    panel.title = "Join Workshop with invitation"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do { try Workshop(invite: url, proof: nil).start(ScoreFile()) } catch {
+      NSApp.presentError(error)
+    }
+  }
   func applicationDidFinishLaunching(_ n: Notification) {
     let args = CommandLine.arguments
     let capture = ProcessInfo.processInfo.environment["PATTERN_TEST_CAPTURE"]
     if let i = args.firstIndex(of: "--attach"), args.count > i + 1 {
       do {
         let session = try Workshop(
-          directory: URL(fileURLWithPath: args[i + 1]),
+          invite: URL(fileURLWithPath: args[i + 1]),
           proof: capture)
-        try session.start(ScoreFile())
+        session.start(ScoreFile())
       } catch {
         print(error)
         exit(1)
@@ -162,7 +170,8 @@ menu(
 menu(
   "File",
   [
-    ("New", "newDocument:", "n"), ("Open…", "openDocument:", "o"), ("Save", "saveDocument:", "s"),
+    ("New", "newDocument:", "n"), ("Open…", "openDocument:", "o"),
+    ("Join Workshop…", "joinRoom:", "j"), ("Save", "saveDocument:", "s"),
     ("Save As…", "saveDocumentAs:", "S"), ("Close", "performClose:", "w"),
   ])
 menu("Edit", [("Undo", "undo:", "z"), ("Redo", "redo:", "Z")])

@@ -79,6 +79,7 @@ document_request :: proc(s:^Authority,peer:^n.Peer,m:n.Message,attachment:^[]byt
        m.status!=.OK || m.tick!=0 || s.machine.document==nil { return denied }
     // Browsers have no local map compiler. Both mounts must describe the
     // same initial revision, including for peers joining after a live edit.
+    if m.action==DOC_PUBLICATION {return publication(s,m,attachment)}
     if m.action==DOC_MOUNT {
         if attachment==nil || m.subject>1 { return denied }
         data,digest:=s.base,s.base_hash

@@ -149,3 +149,33 @@ draw_tracker :: proc(p:Painter,w:Window,q:^Score,sampled:[][5]u8=nil) {
         }
     }
 }
+
+// A host translates its keys into ASCII. Both editors share pending hex
+// input, octave mapping, and the same command values used by stamp.
+Entry :: struct {
+    pending: int,
+    cursor: Cursor,
+    order: int,
+}
+type_key :: proc(e:^Entry,c:Cursor,order,octave,ch:int)->(int,bool) {
+    if e.cursor!=c || e.order!=order {e.pending=0}
+    e.cursor,e.order=c,order
+    if ch=='+' || ch=='=' {e.pending=0;return -1,true}
+    if c.field==.Pitch {
+        for k,i in "zsxdcvgbhnjm,l.;/" {
+            if int(k)==ch {return 60+12*octave+i,true}
+        }
+    } else {
+        for k,i in "0123456789abcdefghijklmnopqrstuvwxyz" {
+            if int(k)!=ch {continue}
+            if c.field==.Command {return i,true}
+            if i>=16 {break}
+            if e.pending==0 {e.pending=i+1;return 0,false}
+            n:=(e.pending-1)*16+i
+            e.pending=0
+            return n,true
+        }
+    }
+    e.pending=0
+    return 0,false
+}

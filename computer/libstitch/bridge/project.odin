@@ -4,7 +4,7 @@ import "base:runtime"
 import "base:intrinsics"
 import "core:mem"
 import "../../sdk/odin/spectrum"
-import importer "../../core/media/song"
+import comp "../../shared/composition"
 import st ".."
 import "../../shared/chip"
 import song "../../shared/song"
@@ -13,12 +13,13 @@ import "../../sdk/odin/pins"
 import s "../../sdk/odin/signal"
 
 Project :: struct {
+    entry:p.Entry,
     graph: st.Graph,
     score:p.Score,
     module:song.Document,
     tables:^song.Tables,
-    source:[]byte,
-    spans:[]importer.XM_Span,
+    xm:comp.Document,
+    unpacked:[]comp.Cell,
     live:song.Live,
     scope:int,
     reference:bool,
@@ -35,7 +36,7 @@ Project :: struct {
 
 publish :: proc(d:^Project,reset:=false)->bool {
     if reset {
-        if len(d.source)>0 {
+        if len(d.xm.data)>0 {
             song.clear_edits(&d.live)
             if d.tables!=nil {song.queue(&d.live,&d.module)}
             d.live.tempo,d.live.cursor,d.live.traces=0,0,{}
@@ -88,7 +89,7 @@ open_score :: proc(src:[^]u8,count:u32,full:bool)->^Project {
     if !st.init(&d.graph,scene,modules[:]) {return nil}
     d.sequencer,d.scope= -1,-1
     for m,i in d.graph.modules {if m.schema.app=="pattern" {d.sequencer=i};if m.schema.app=="oscilloscope" {d.scope=i}}
-    if len(d.source)>0 && d.sequencer>=0 {
+    if len(d.xm.data)>0 && d.sequencer>=0 {
         d.reference=full
         d.graph.owner,d.graph.attach=d,attach_sampled
         if !full {
@@ -109,8 +110,8 @@ st_close :: proc "c"(d:^Project) {
     if d==nil {return}
     st.dispose(&d.graph)
     delete(d.module.data)
-    delete(d.source)
-    delete(d.spans)
+    delete(d.xm.data)
+    delete(d.unpacked)
     song.clear_edits(&d.live)
     song.free_tables(d.tables)
     free(d)
@@ -118,7 +119,7 @@ st_close :: proc "c"(d:^Project) {
 @(export)
 st_data :: proc "c"(d:^Project,dst:[^]u8,cap:u32)->u32 {
     context=runtime.default_context()
-    bytes:=d.source if len(d.source)>0 else d.score.data
+    bytes:=d.xm.data if len(d.xm.data)>0 else d.score.data
     n:=u32(len(bytes))
     if dst!=nil && cap>=n {copy(dst[:n],bytes)}
     return n

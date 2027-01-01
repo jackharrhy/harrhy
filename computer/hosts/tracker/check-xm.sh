@@ -25,5 +25,14 @@ done
 "${CC:-cc}" -O2 libstitch/tests/xm.c -L"$out" -lstitch -Wl,-rpath,"$out" -lm -o "$dir/bench"
 "$dir/bench" "$module"
 if [ "$(uname)" = Darwin ]; then
-  PATTERN_TEST_CAPTURE="$dir/desktop.png" "$out/Pattern.app/Contents/MacOS/Pattern" --proof "$module"
+  PATTERN_TEST_CAPTURE="$dir/desktop.png" "${PATTERN_APP:-$out/Pattern.app/Contents/MacOS/Pattern}" --proof "$module"
+fi
+
+if [ "$#" -gt 2 ]; then
+  "${CC:-cc}" -O2 libstitch/tests/pcm.c -L"$out" -lstitch -Wl,-rpath,"$out" -lm -o "$dir/pcm"
+  "$dir/pcm" "$module" "$dir/reference.bin"
+  COMPUTER_WORKSTATION_CAPTURE="$dir/web.png" node tools/verify/network/workstation.mjs "$3" --browser --ensemble "$module" --compare-pcm "$dir/reference.bin"
+  if [ "$(uname)" = Darwin ]; then
+    COMPUTER_WORKSTATION_CAPTURE="$dir/wall.png" node tools/verify/network/workstation.mjs "$3" --browser --ensemble "$module" --native-pattern --undo
+  fi
 fi

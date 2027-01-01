@@ -77,6 +77,12 @@ field_exists :: proc(c:canvas.Change) -> bool {
     if c.kind==canvas.PROPERTY && (c.property==PLACE || c.property==CONTROL) {
         return doc.n>=2 && find_node(doc.nodes[:doc.n],u32(c.node))!=0
     }
+    if c.kind==canvas.CELL_EDIT {
+        at:=pane_at(u32(c.node))
+        if at>=u32(len(shared.panels)) {return false}
+        panel:=&shared.panels[at]
+        return panel.generation==c.x
+    }
     if c.kind==canvas.FIELD {
         at:=pane_at(u32(c.node))
         return at!=NO_WINDOW && shared.panes[at].app==u32(c.x)
@@ -137,13 +143,19 @@ history_action :: proc(redo:bool) {
     for {
         target,base:=g.before,g.after
         if redo { target,base=base,target }
-        if !preview_change(target,base) { full_notice(); return }
-        apply_preview(target)
+        if target.kind==canvas.CELL_EDIT {
+            // Submitted inverses compare the current byte at the authority.
+            // A collaborator's edit to the same field always wins over undo.
+            if !append_change(target) { full_notice(); return }
+        } else {
+            if !preview_change(target,base) { full_notice(); return }
+            apply_preview(target)
+        }
         h.at+=redo ? 1 : -1
-        if g.after.kind!=canvas.FIELD || !history_available(redo) {return}
+        if g.after.kind!=canvas.FIELD && g.after.kind!=canvas.CELL_EDIT || !history_available(redo) {return}
         next:=h.entries[h.at if redo else h.at-1]
         if next.epoch!=g.epoch || next.gesture!=g.gesture || next.after.node!=g.after.node ||
-           next.after.kind!=canvas.FIELD || !field_exists(next.after) {return}
+           next.after.kind!=g.after.kind || !field_exists(next.after) {return}
         g=next
     }
 }

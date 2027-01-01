@@ -45,6 +45,7 @@ Authority :: struct {
     notes: []Note_Upload,
     transfers: []Field_Upload,
     fields: map[u64][]byte,
+    publications: [dynamic]Publication,
     receipts: ^map[u64]Receipt,
     append_note: proc(seat:u32,req:[]byte)->int,
 	lock: sync.Mutex,
@@ -116,6 +117,7 @@ accept :: proc(data: rawptr, input: n.Message) -> (n.Digest, n.Status) {
             s.saved_hash=receipt.digest
         }
     }
+    record_publications(s,input,state,frame)
     s.entities=frame.entities
     locate(s.hosted.seats,frame)
     if s.hosted.id != "" { portal_contacts(s.hosted.seats,tx) }
@@ -189,7 +191,7 @@ restricted :: proc(s: ^Authority, peer: ^n.Peer, m: n.Message) -> bool {
     seat := &s.hosted.seats[peer.player-1]
     if !seat.guest || (peer.hosted && editing(seat) && s.world.members[peer.player].generation == peer.generation) { return false }
     return (m.kind == .Input && (m.action < 11 || m.action > 13 || (m.action == 11 && m.argument&65535 == actions.Palette))) ||
-           (m.kind == .Read && (m.action == DOC_NOTE || m.action == DOC_FIELD))
+           (m.kind == .Read && (m.action == DOC_NOTE || m.action == DOC_FIELD || m.action == DOC_PUBLICATION))
 }
 
 // Caller holds the authority lock. Keep the request and packet alive until
@@ -206,7 +208,7 @@ submit :: proc(s:^Authority, req:^Request, attachment:^[]byte) -> n.Packet {
 		return n.encode(presence(s,peer,m))
 	}
 	if restricted(s,peer,m) { return n.encode({status=.Denied}) }
-    if m.kind==.Read && (m.action==DOC_MAP || m.action==DOC_MOUNT || m.action==DOC_BASE || m.action==DOC_STATUS || m.action==DOC_NOTE || m.action==DOC_SAVE || m.action==DOC_FIELD || m.action==DOC_FETCH) && s.append_note!=nil {
+    if m.kind==.Read && (m.action==DOC_PUBLICATION || m.action==DOC_MAP || m.action==DOC_MOUNT || m.action==DOC_BASE || m.action==DOC_STATUS || m.action==DOC_NOTE || m.action==DOC_SAVE || m.action==DOC_FIELD || m.action==DOC_FETCH) && s.append_note!=nil {
         return n.encode(document_request(s,peer,m,attachment))
     }
     if m.kind == .Input {
@@ -358,6 +360,7 @@ serve :: proc(machine: ^w.Session, command: ^n.Input, seed, marker: u32, pin: n.
         delete_key(&s.machine.files,FIELD_PATH)
         delete_key(&s.machine.files,STUDIO_PATH)
         for _,data in s.fields { delete(data) }
+        delete(s.publications)
         delete(s.fields)
     }
     defer close_pins(&s.pins)

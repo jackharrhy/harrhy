@@ -1885,7 +1885,11 @@ async function desktop(
         }
         return;
       }
-      if (file && /\.(fur|pat1|fsng|midi?)$/i.test(file.name) && stageBActive) {
+      if (
+        file &&
+        /\.(xm|fur|pat1|fsng|midi?)$/i.test(file.name) &&
+        stageBActive
+      ) {
         event.preventDefault();
         if (
           !event.isTrusted ||
@@ -2059,8 +2063,7 @@ async function desktop(
     underruns = 0;
   function pressure(now: number) {
     const ctx = audioCtx as
-      | (AudioContext & { playbackStats?: { underrunEvents: number } })
-      | null;
+      (AudioContext & { playbackStats?: { underrunEvents: number } }) | null;
     if (!ctx || ctx.state !== "running" || document.hidden) {
       lastSample = 0;
       return 0;

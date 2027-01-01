@@ -46,7 +46,7 @@ final class Grid: NSView {
   }
   override func mouseDown(with event: NSEvent) {
     window?.makeFirstResponder(self)
-    pending = nil
+    _ = st_type(model.raw, &model.view, 0)
     let pt = convert(event.locationInWindow, from: nil)
     if st_point(
       model.raw, &model.view, Int32(bounds.width), Int32(bounds.height), Int32(pt.x), Int32(pt.y))
@@ -75,10 +75,10 @@ final class Grid: NSView {
     if move { model.view.row = (model.view.row + 1) % model.view.rows }
     reveal()
   }
-  var pending: (Int32, Int32, Int32, Int32, Int32)?
   override func keyDown(with event: NSEvent) {
-    let keyboard = Array("zsxdcvgbhnjm,l.;/")
-    if [49, 51, 117, 36, 123, 124, 125, 126, 48, 53].contains(event.keyCode) { pending = nil }
+    if [49, 51, 117, 36, 123, 124, 125, 126, 48, 53].contains(event.keyCode) {
+      _ = st_type(model.raw, &model.view, 0)
+    }
     switch event.keyCode {
     case 53:
       editor.sync()
@@ -93,33 +93,17 @@ final class Grid: NSView {
     case 48: model.view.field = (model.view.field + 1) % (model.sampled ? 5 : 3)
     default:
       guard let ch = event.charactersIgnoringModifiers?.lowercased().first else { return }
-      let v = model.view
-      if model.sampled && v.field != 0, let n = Int32(String(ch), radix: v.field == 3 ? 36 : 16) {
-        if v.field == 3 {
-          edit(n)
-          return
-        }
-        if let t = pending, (t.0, t.1, t.2, t.3) == (v.order, v.lane, v.row, v.field) {
-          pending = nil
-          edit(t.4 * 16 + n)
-        } else {
-          pending = (v.order, v.lane, v.row, v.field, n)
-          editor.foot.stringValue = String(format: "%X_    Enter the second hex digit", n)
-        }
+      guard let ascii = ch.asciiValue else { return }
+      let value = st_type(model.raw, &model.view, Int32(ascii))
+      if value == -5 {
+        editor.foot.stringValue = "Enter the second hex digit"
         return
       }
-      if ch == "+" || ch == "=" {
-        edit(-1, move: false)
-      } else if let k = keyboard.firstIndex(of: ch) {
-        guard !model.sampled || model.view.field == 0 else {
-          NSSound.beep()
-          return
-        }
-        edit(60 + 12 * model.view.octave + Int32(k))
-      } else {
+      if value == -4 {
         super.keyDown(with: event)
         return
       }
+      edit(value, move: value != -1)
     }
     reveal()
   }

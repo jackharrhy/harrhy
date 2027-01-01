@@ -1,6 +1,7 @@
 package stitch
 
 import "computer:canvas"
+import comp "shared:composition"
 import cp "computer:checkpoint"
 import "computer:draw"
 import fe "computer:posix"
@@ -85,9 +86,19 @@ sync_panels :: proc(h:fe.Host,r:draw.Ring) -> fe.Error {
                        canvas.byte_asset(u32(size),word(asset,32),word(asset,36),word(asset,44),word(asset,64),word(asset,68)) {
                         // Compare to this cart's last report, never to a potentially
                         // newer remote edit. Adjacent cells can share one chunk.
+                        doc,extent:=comp.scan(asset[72:],dense=true)
                         for value,j in asset[72:] {
                             if panel.previous[j+72]==value {continue}
                             edit:=canvas.Change{c.board,canvas.ASSET_EDIT,c.node,u32le(72+j),panel.generation,u32le(value)}
+                            if extent>0 {
+                                address,ok:=comp.locate(&doc,j)
+                                if !ok {return .Invalid}
+                                edit.kind,edit.property=canvas.CELL_EDIT,u32le(address)
+                                edit.y|=u32le(panel.previous[j+72])<<8
+                                reverse:=edit
+                                reverse.y=(edit.y&255)<<8 | edit.y>>8
+                                if !control_history(reverse,edit,serial,epoch) {return .Overflow}
+                            }
                             if !append_change(edit) {return .Overflow}
                         }
                     } else if !publish_asset(pane.id,pane.app,asset) {return .Overflow}

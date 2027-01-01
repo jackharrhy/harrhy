@@ -3,6 +3,7 @@ package stitch
 import "programs:tracker"
 import cp "computer:checkpoint"
 import score "computer:pattern"
+import comp "shared:composition"
 import samples "../../shared/song"
 import "computer:draw"
 import fe "computer:posix"
@@ -35,13 +36,26 @@ decode_drop :: proc(data,raw:[]byte)->(int,string) {
 
 import_pattern :: proc(data:[]byte) {
     sampled:=len(data)>=4 && string(data[:4])=="FBS1"
-    needed:=16+72+(len(data) if sampled else 2*score.MAX_BYTES)
+    xm:=comp.is_xm(data)
+    bytes:=len(data) if sampled else 2*score.MAX_BYTES
+    if xm {
+        _,n:=comp.scan(data)
+        if n<=0 || n>max(int)-88 {show_pick("","Invalid XM 1.04 document");return}
+        bytes=n
+    }
+    needed:=16+72+bytes
     if needed>len(incoming_score) && !extend(&incoming_score,max(needed,2*len(incoming_score))) {
         show_pick("","Score allocation failed")
         return
     }
     raw:=data
-    if sampled {
+    if xm {
+        fields:=[1]cp.Field{{1,.Bytes,1,0}}
+        if cp.begin_array(raw_data(incoming_score[16:]),u32(bytes+72),1,u32(bytes),fields[:])!=i32(bytes+72) {show_pick("","Could not encode XM");return}
+        doc,n:=comp.scan(data,incoming_score[88:])
+        if n!=bytes {show_pick("","Invalid XM pattern");return}
+        raw=doc.data
+    } else if sampled {
         _,issue:=samples.open_document(data,sample_scratch[:])
         if issue!="" {show_pick("",issue);return}
     } else {
@@ -51,7 +65,8 @@ import_pattern :: proc(data:[]byte) {
         raw=buf[:count]
     }
     n:=len(raw)
-    at:=cp.save_bytes(raw_data(incoming_score[16:]),u32(n+72),raw)
+    at:=i32(n+72)
+    if !xm {at=cp.save_bytes(raw_data(incoming_score[16:]),u32(n+72),raw)}
     if at!=i32(n+72) {show_pick("","Could not encode pattern document");return}
     if shared.board==0 && (!rack_loaded || len(rack.nodes)==0 || rack.nodes[0].app!="pattern") {
         if !select_preset("/canvas/ensemble") {show_pick("","Missing Ensemble project");return}
