@@ -24,6 +24,8 @@ child_target :: proc(slots:[]Slot, name:string) -> (res.Scope,string,res.Status)
     return res.Scope(slot.epoch),rest[slash+1:],.Ok
 }
 
+CHILD_HEADER :: 24 // name and content lengths, lease, provider revision
+
 child_files :: proc(g:^Graph,epoch:u32) -> []byte {
     clear(&g.transfer)
     if epoch==0 {return nil}
@@ -33,7 +35,7 @@ child_files :: proc(g:^Graph,epoch:u32) -> []byte {
         info,status:=res.stat(&g.ns,f)
         if status!=.Ok || info.kind!=.Bytes {continue}
         at:=len(g.transfer)
-        resize(&g.transfer,at+16)
+        resize(&g.transfer,at+CHILD_HEADER)
         append(&g.transfer,..transmute([]byte)e.name)
         block:[256]byte
         offset:=0
@@ -49,6 +51,7 @@ child_files :: proc(g:^Graph,epoch:u32) -> []byte {
         le.put_u32(b[4:],.Little,u32(offset))
         le.put_u32(b[8:],.Little,e.token.slot)
         le.put_u32(b[12:],.Little,e.token.generation)
+        le.put_u64(b[16:],.Little,info.revision)
     }
     return g.transfer[:]
 }
@@ -58,13 +61,15 @@ receive_files :: proc(g:^Graph,bytes:[]byte) -> bool {
     old:=g.ns.revision
     g.import_number+=1
     rest:=bytes
-    for len(rest)>=16 {
+    for len(rest)>=CHILD_HEADER {
         n,m:=le.unchecked_get_u32le(rest),le.unchecked_get_u32le(rest[4:])
-        if n==0 || u64(n)+u64(m)>u64(len(rest)-16) {break}
+        if n==0 || u64(n)+u64(m)>u64(len(rest)-CHILD_HEADER) {break}
         key:=res.Scope(le.unchecked_get_u64le(rest[8:]))
-        name:=string(rest[16:][:n])
-        data:=rest[16+n:][:m]
-        rest=rest[16+n+m:]
+        revision:=le.unchecked_get_u64le(rest[16:])
+        if key==0 || revision==0 {break}
+        name:=string(rest[CHILD_HEADER:][:n])
+        data:=rest[CHILD_HEADER+n:][:m]
+        rest=rest[CHILD_HEADER+n+m:]
         if _,ok:=res.canonical(name);!ok || !strings.has_prefix(name,PARENT) {break}
         f,status:=res.open(&g.ns,0,name,{.Read,.Observe})
         if status==.Ok && g.ns.entries[f.token.slot].info.owner!=key {
@@ -75,7 +80,10 @@ receive_files :: proc(g:^Graph,bytes:[]byte) -> bool {
             f.token,status=res.publish(&g.ns,0,name,{.Read,.Observe},{kind=.Bytes,owner=key})
         }
         if status!=.Ok {continue}
-        res.update(&g.ns,f.token,data)
+        if res.receive_document(&g.ns,f.token,data,revision)!=.Ok && g.ns.entries[f.token.slot].delivery==0 {
+            res.revoke(&g.ns,f.token)
+            continue
+        }
         g.ns.entries[f.token.slot].delivery=g.import_number
     }
     for &e in g.ns.entries {

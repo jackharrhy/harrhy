@@ -211,9 +211,26 @@ update :: proc(ns:^Namespace, h:Handle, data:[]byte, expected:u64=0) -> Status {
     if e.info.kind!=.Bytes {return .Unsupported}
     if expected!=0 && e.info.revision!=expected {return .Conflict}
     if slice.equal(e.data[:],data) {return .Ok}
+    if e.info.revision==max(u64) {return .Exhausted}
+    return replace_bytes(ns,e,data,e.info.revision+1)
+}
+
+// A child can miss intermediate publications. In particular A -> B -> A
+// advances the provider's revision twice even if the bytes compare equal.
+receive_document :: proc(ns:^Namespace, h:Handle, data:[]byte, revision:u64) -> Status {
+    e:=entry(ns,h)
+    if e==nil {return .Stale}
+    if e.parent.generation!=0 || e.info.owner==0 || e.info.kind!=.Bytes || .Write in e.rights {return .Denied}
+    if revision<e.info.revision {return .Stale}
+    if revision==e.info.revision {return .Ok if slice.equal(e.data[:],data) else .Conflict}
+    return replace_bytes(ns,e,data,revision)
+}
+
+@(private)
+replace_bytes :: proc(ns:^Namespace,e:^Entry,data:[]byte,revision:u64) -> Status {
     if err:=resize(&e.data,len(data));err!=nil {return .Exhausted}
     copy(e.data[:],data)
-    e.info.revision+=1
+    e.info.revision=revision
     ns.revision+=1
     return .Ok
 }

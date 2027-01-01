@@ -5,6 +5,13 @@ paths visible to that desktop. Page Up and Page Down scroll. `watch /proc/0/`
 limits the live view to one application. `watch` clears the filter. Escape
 dismisses the panel. Use `run prism` or the ordinary Run menu to start an app.
 
+Use `stat /env/style` to read a document revision. If it returns revision
+2, `write /env/style bond 2` saves only if that revision is still current.
+On `Conflict`, read again before retrying. Omitting the revision or using
+zero overwrites the current value. The graph revision guards the command
+route independently. A child observes its provider's revision even when
+several edits arrive in one update.
+
 ## Route an image
 
 Open Prism first and CRT second in an empty desktop. Check the path numbers

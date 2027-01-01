@@ -24,7 +24,7 @@ execute :: proc(g:^Graph,slots:[]Slot,body:[]byte,shared:bool) -> res.Status {
     if len(body)<=8 {return .Invalid}
     rev:=le.unchecked_get_u64le(body)
     cmd:=string(body[8:])
-    args:[3]string
+    args:[4]string
     n:=0
     for arg in strings.split_iterator(&cmd," ") {
         if arg=="" {continue}
@@ -93,17 +93,25 @@ execute :: proc(g:^Graph,slots:[]Slot,body:[]byte,shared:bool) -> res.Status {
     }
     // Shared wall edits must go through the document authority.
     if shared && (g.media.source!="room" || (op!="connect" && op!="disconnect")) {return .Denied}
-    if op=="write" && n==3 {
+    if op=="write" && (n==3 || n==4) {
         key,ok:=res.canonical(path)
         if !ok || !strings.has_prefix(key,"env/") {return .Denied}
+        // The graph revision guards routing. A document can have changed
+        // since an editor last read it, even with a current graph.
+        expected:u64
+        if n==4 {
+            expected,ok=strconv.parse_u64(args[3],10)
+            if !ok {return .Invalid}
+        }
         f,status:=res.open(&g.ns,0,key,{.Write})
         if status==.Absent {
+            if expected!=0 {return .Conflict}
             _,issue:=res.publish(&g.ns,0,key,{.Read,.Observe,.Write,.Delegate},{kind=.Bytes})
             if issue!=.Ok {return issue}
             f,status=res.open(&g.ns,0,key,{.Write})
         }
         if status!=.Ok {return status}
-        return res.write(&g.ns,f,transmute([]byte)to,f.observed)
+        return res.write(&g.ns,f,transmute([]byte)to,expected)
     }
     if op=="unbind" && n==2 {
         key,ok:=res.canonical(path)

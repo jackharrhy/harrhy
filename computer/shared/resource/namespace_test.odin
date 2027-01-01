@@ -17,6 +17,24 @@ compatible_offers :: proc(t:^testing.T) {
 }
 
 @(test)
+provider_revisions_survive_coalescing :: proc(t:^testing.T) {
+    ns:Namespace
+    defer destroy(&ns)
+    h,_:=publish(&ns,0,"mount",{.Read,.Observe},{kind=.Bytes,owner=10})
+    reader,_:=open(&ns,0,"mount",{.Observe})
+    revision:u64=1<<40
+    testing.expect_value(t,receive_document(&ns,h,nil,revision),Status.Ok)
+    updated,_:=changed(&ns,&reader)
+    testing.expect(t,updated)
+    testing.expect_value(t,receive_document(&ns,h,nil,revision-1),Status.Stale)
+    testing.expect_value(t,receive_document(&ns,h,[]byte{1},revision),Status.Conflict)
+    updated,_=changed(&ns,&reader)
+    testing.expect(t,!updated)
+    info,_:=stat(&ns,reader)
+    testing.expect_value(t,info.revision,revision)
+}
+
+@(test)
 isolation_and_revoke :: proc(t:^testing.T) {
     ns:Namespace
     defer destroy(&ns)

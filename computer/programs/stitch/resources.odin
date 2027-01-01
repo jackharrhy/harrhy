@@ -42,7 +42,7 @@ terminal_key :: proc(code:u32) {
             copy(terminal.watch,arg)
             terminal.watching,terminal.length,run_page=len(arg),0,0
         } else if op=="help" {
-            msg:="open  read  changed  close  stat  write /env/key value"
+            msg:="open  read  changed  close  stat  write /env/key value [revision]"
             if !extend(&terminal.result,len(msg)) {return}
             terminal.received=copy(terminal.result,msg)
             terminal.length=0

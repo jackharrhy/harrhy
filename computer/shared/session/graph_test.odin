@@ -231,6 +231,28 @@ library_bindings_are_local_launch_snapshots :: proc(t:^testing.T) {
 }
 
 @(test)
+conditional_prompt_writes :: proc(t:^testing.T) {
+    g:Graph
+    defer destroy_graph(&g)
+    publish_graph(&g,nil)
+    send :: proc(g:^Graph,command:string,shared:=false) -> string {
+        b:[128]byte
+        le.put_u64(b[:],.Little,g.revision)
+        copy(b[8:],command)
+        graph_request(g,nil,b[:8+len(command)],shared)
+        return string(g.reply[:])
+    }
+    testing.expect_value(t,send(&g,"write /env/a x 1"),"Conflict")
+    testing.expect_value(t,send(&g,"stat /env/a"),"Absent")
+    testing.expect_value(t,send(&g,"write /env/a x 0"),"Ok")
+    testing.expect_value(t,send(&g,"write /env/a y 2",true),"Denied")
+    testing.expect_value(t,send(&g,"write /env/a y 4294967298"),"Conflict")
+    testing.expect_value(t,send(&g,"write /env/a y 18446744073709551616"),"Invalid")
+    testing.expect_value(t,send(&g,"write /env/a y bad"),"Invalid")
+    testing.expect_value(t,send(&g,"cat /env/a"),"x")
+}
+
+@(test)
 explicit_subdesktop_grants :: proc(t:^testing.T) {
     parent,child:Graph
     defer destroy_graph(&parent)
