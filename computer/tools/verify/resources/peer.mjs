@@ -272,6 +272,28 @@ async function projection(page) {
     await snap("wall");
     await page.waitForFunction(() => window.__fbStitchDebug?.media?.online);
     console.log("selecting feeds");
+    if (mode === "provider") {
+      await page.evaluate(() => window.__fbStitchDebug.select(1, 1));
+      await page.waitForFunction(
+        () =>
+          window.proof.received[0].length >= 12 &&
+          window.proof.received[1].length >= 25,
+        null,
+        { timeout: 30000 },
+      );
+      const report = await summary();
+      assert.deepEqual(report.media.sources, [1, 1]);
+      assert.ok(report.peaks.some((peak) => peak > 0.001));
+      await snap("provider");
+      writeFileSync(name + ".json", JSON.stringify(report));
+      console.log(
+        "PASS provider",
+        report.received,
+        report.media.codec,
+        report.peaks,
+      );
+      return;
+    }
     if ((mode === "movie" || mode === "cinema") && process.env.STITCH_MOVIE) {
       await page.evaluate(() => {
         const el = document.createElement("input");

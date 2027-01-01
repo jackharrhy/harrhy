@@ -37,6 +37,7 @@ open_track :: proc(p:relay.Profile,writing:bool)->rawptr {
 }
 
 Broadcast :: struct {
+    provider:Provider,
     decoder,opus:rawptr,
     local:[2]bool,
     followers:[2]relay.Follower,
@@ -209,6 +210,9 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
         b.source=os.get_env("COMPUTER_STITCH_SHARE",context.allocator)
     }
     consume_resources(d,s)
+    if b.ready && !b.patched && os.get_env("COMPUTER_STITCH_PROVIDER",context.temp_allocator)=="stdin" {
+        open_provider(d)
+    }
     if b.ready && b.file==nil && !b.patched {
         path:=os.get_env("COMPUTER_STITCH_LOCAL",context.temp_allocator)
         if path!="" {
@@ -242,6 +246,7 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
             }
         }
     }
+    pump_provider(d,s)
     m:=&d.graph.media
     offers:[2]relay.Profile
     requests:[2]relay.Profile
@@ -255,6 +260,12 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     if m.tx[1].src.token.generation!=0 {offers[1]=relay.AUDIO_ANY if HAS_OPUS else relay.PCM}
     film:=session.movie_track(&d.graph,0)
     sound:=session.movie_track(&d.graph,1)
+    external_image:=session.provider_track(&d.graph,0)
+    external_audio:=session.provider_track(&d.graph,1)
+    if external_image && b.provider.image!={} {
+        offers[0]=b.provider.image
+        offers[0].formats=b.formats
+    }
     if film {offers[0]=m.film.image}
     if sound {offers[1]=relay.OPUS_STEREO}
     if m.rx[1].src.token.generation!=0 {requests[1]=relay.AUDIO_ANY if HAS_OPUS else relay.PCM}
@@ -274,11 +285,11 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     mixer:=&d.rack.sound.mixer
     live:=false
     for _,dst in b.outputs {if dst.header.kind==1 {live=true}}
-    intrinsics.atomic_store(&mixer.broadcast.enabled,!sound && offers[1]!={} && live)
+    intrinsics.atomic_store(&mixer.broadcast.enabled,!external_audio && !sound && offers[1]!={} && live)
     intrinsics.atomic_store(&mixer.reception.enabled,requests[1]!={} && b.incoming[1].profile!={})
     samples:[1920]i16le
     for audio.room_read(&mixer.broadcast,samples[:]) {
-        if sound || offers[1]=={} {continue}
+        if external_audio || sound || offers[1]=={} {continue}
         for v in samples {b.peak=max(b.peak,abs(f32(v))/32768)}
         for _,&dst in b.outputs {
             if dst.header.kind==1 && !dst.movie {post_pcm(s,b,&dst,transmute([]byte)samples[:])}
@@ -294,7 +305,7 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     ticket:=b.ticket
     b.ticket=nil
     defer if ticket!=nil {dev.release_download(b.gpu,ticket)}
-    if film || offers[0]=={} {return}
+    if external_image || film || offers[0]=={} {return}
     outer:=&app.host.desktop
     if len(outer.children)==0 {return}
     tree:=outer.children[len(outer.keys)]
@@ -309,7 +320,14 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     pixels:=packet[relay.SIZE:]
     if !dev.download_bytes(ticket,pixels) {return}
     for i:=0;i<len(pixels);i+=4 {pixels[i],pixels[i+2]=pixels[i+2],pixels[i]}
-    h:=relay.Header{op=relay.DATA,grant=u32le(b.grant)}
+    post_image(s,b,dst,packet)
+}
+
+post_image :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,buffer:[]byte) {
+    packet:=buffer
+    pixels:=packet[relay.SIZE:]
+    dim:=dst.header.profile
+    h:=relay.Header{op=relay.DATA,grant=dst.header.grant}
     if dim.formats==relay.VP8 {
         when HAS_VPX {
             compressed:=make([]byte,len(pixels),context.temp_allocator)
