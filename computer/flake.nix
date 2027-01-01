@@ -25,7 +25,9 @@
         ln -s ../odin $out/bin/odin
       '';
       pnpm = pkgs.stdenv.mkDerivation {
-        name = "pnpm-12.21.0";
+        pname = "pnpm";
+        version = "12.21.0";
+        passthru.nodejs-slim = pkgs.nodejs_26;
         src = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.21.0.tgz";
           sha256 = "5e853227a4fa387a95cf6f61400a83d1fc7e3164943c00e275f8756b75939de2";
@@ -46,6 +48,69 @@
         dontStrip = true;
         installPhase = "mkdir -p $out; cp -a . $out";
       };
+      fs = pkgs.lib.fileset;
+      # The host uses the monorepo lock and workspace links. Only expose
+      # manifests to the networked fixed-output dependency fetcher.
+      manifests = fs.unions [
+        ../.npmrc ../pnpm-lock.yaml ../pnpm-workspace.yaml
+        (fs.fileFilter (file: file.name == "package.json") ../.)
+      ];
+      browserDeps = pkgs.fetchPnpmDeps {
+        pname = "computerjack-browser";
+        src = fs.toSource { root = ../.; fileset = manifests; };
+        inherit pnpm;
+        pnpmWorkspaces = [ "@harrhy/computer-host" ];
+        fetcherVersion = 5;
+        hash = "sha256-JCHFSWsVaRej10vs/44Ly+ivi+dfCToG9DG1jb1D0zY=";
+      };
+      fontWheels = pkgs.linkFarm "font-wheels" (map (pin: {
+        name = baseNameOf pin.url;
+        path = pkgs.fetchurl pin;
+      }) [
+        {
+          url = "https://files.pythonhosted.org/packages/96/b2/5f331aaaa041a10e63e7bf171ab7002f2f8ee9c07f3a35f2907193d36e20/fonttools-4.69.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl";
+          sha256 = "845682da756e7d04f194778a9bdde667f34ab12da9d51068fbc752043d125150";
+        }
+        {
+          url = "https://files.pythonhosted.org/packages/65/85/4c57c3cd2eee42878677b4943086e6b36cefc50214a5447028268045ce63/brotli-1.2.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl";
+          sha256 = "264fd5b200f6f6170cb551a4b9fcaabf8aa846ddaefe72db4d5f49f9d3743df9";
+        }
+      ]);
+      world = pkgs.stdenv.mkDerivation {
+        name = "computerjack-world";
+        src = fs.toSource {
+          root = ../.;
+          fileset = fs.unions [ manifests ./. ../games/world ../packages/ui/src/fonts ];
+        };
+        nativeBuildInputs = [
+          odin pkgs.nodejs_26 pnpm pkgs.pnpmConfigHook pkgs.python313 pkgs.uv
+          pkgs.cmake llvm.clang llvm.lld llvm.bintools
+        ];
+        inherit (browserDeps) pnpmWorkspaces;
+        pnpmDeps = browserDeps;
+        pnpmInstallFlags = [ "--config.enable-global-virtual-store=false" ];
+        dontUseCmakeConfigure = true;
+        ODIN_ROOT = odin;
+        COMPUTER_GEOMETRY_ARCHIVES = archives;
+        COMPUTER_OPT = "-o:minimal";
+        WASI_SDK_PATH = wasi;
+        CLANG = "${llvm.clang-unwrapped}/bin/clang";
+        UV_PYTHON = "${pkgs.python313}/bin/python3";
+        UV_PYTHON_DOWNLOADS = "never";
+        UV_OFFLINE = "1";
+        UV_NO_INDEX = "1";
+        UV_FIND_LINKS = fontWheels;
+        buildPhase = ''
+          cd computer
+          node build.ts web target/web ../games/world
+          node tools/verify/release.ts target/web/play
+        '';
+        installPhase = "cp -R target/web/play $out";
+        # Publish exactly the bytes the release verifier inspected.
+        dontFixup = true;
+        allowedReferences = [ ];
+        allowSubstitutes = false;
+      };
       geometry = builtins.fromJSON (builtins.readFile ./tools/build/geometry/sources.json);
       archives = pkgs.linkFarm "geometry-archives" (pkgs.lib.mapAttrsToList (name: pin: {
         name = "${name}.tar.gz";
@@ -62,9 +127,12 @@
         installPhase = "install -Dm755 target/tools/bake $out/bin/bake";
       };
     in {
-      packages.${system}.default = baker;
+      packages.${system} = {
+        inherit world;
+        default = baker;
+      };
       checks.${system} = {
-        inherit baker;
+        inherit baker world;
         solid = pkgs.runCommandCC "computerjack-solid-tests" {
           nativeBuildInputs = [ odin llvm.clang llvm.lld ];
           ODIN_ROOT = odin;

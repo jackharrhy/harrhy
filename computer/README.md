@@ -29,26 +29,31 @@ See [packaging and external games](hosts/native/README.md) for macOS installatio
 
 ## Reproduce a World release
 
-On x86-64 Linux with Nix and flakes enabled, run `nix build` in `computer/` to
-get `result/bin/bake`. Run `nix flake check` to build the baker and exercise
-the solid geometry tests. The package and the local build share
-[Manifold and Clipper2 pins](tools/build/geometry/sources.json). For a strict
-Linux builder set `sandbox = true` and `sandbox-fallback = false` in nix.conf.
-
-For the complete browser release, use a clean, committed checkout.
+From `computer/` in a clean Git checkout on x86-64 Linux, enable Nix flakes
+and set `sandbox = true` and `sandbox-fallback = false` in nix.conf.
 
 ```sh
-nix --extra-experimental-features 'nix-command flakes' develop . \
-  --ignore-environment --keep HOME --command bash tools/verify/reproduce.sh target/verified/play
+nix build .#world                       # result/ is the complete play directory
+bash tools/verify/reproduce.sh target/verified/play
 ```
 
-The [locked shell](flake.nix) pins the portable toolchain. The [check](tools/verify/reproduce.sh)
-builds the same commit in two fresh directories, validates the Wasm, cart hashes
-and World pack pages, then compares the complete published file sets. It exports
-one `play/` only on success. Record the printed revision and SHA-256 together.
-The digest covers sorted relative paths and file contents. Archive timestamps,
-permissions, native binaries and signatures are outside this comparison.
-The builds still use the network for locked dependencies and may share download caches.
+The [flake](flake.nix) fetches pinned tools, the frozen pnpm store, Python
+wheels and [geometry sources](tools/build/geometry/sources.json) separately.
+The World derivation runs the ordinary web build offline, including the SDK,
+fonts, DSP, carts, room bake, shaders and TypeScript host. It checks Wasm,
+cartridge hashes and every pack page before publishing. The development
+shell is optional and has normal network access.
+
+The [reproduction check](tools/verify/reproduce.sh) builds two clean clones
+of HEAD. A cached result forces a rebuild. The second run requires all inputs
+offline and Nix compares the complete output against the previous store
+object. The script exports only after both runs succeed. Record the commit,
+the Nix archive hash and the separate SHA-256 from `node tools/verify/release.ts
+target/verified/play`. The latter covers sorted relative paths and bytes,
+independent of file permissions, timestamps and packaging.
+
+`nix build` without a selector still builds the standalone baker.
+`nix flake check` builds both packages and runs the solid geometry tests.
 
 On each target, run `node tools/verify/release.ts target/verified/play SHA256`
 with the digest from the trusted builder. This checks delivery. It does not
