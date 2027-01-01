@@ -3,6 +3,28 @@
 #include "provider.h"
 #include <zlib.h>
 
+// The headless producer has no visible window. Tell macOS when this
+// process is streaming, without preventing idle sleep system-wide.
+void provider_activity(bool active) {
+  static id token = nil;
+  @autoreleasepool {
+    NSProcessInfo *process = [NSProcessInfo processInfo];
+    if (active && !token) {
+      token = [process beginActivityWithOptions:NSActivityUserInitiatedAllowingIdleSystemSleep
+                                        reason:@"Streaming the local Stitch display"];
+#if !__has_feature(objc_arc)
+      [token retain];
+#endif
+    } else if (!active && token) {
+      [process endActivity:token];
+#if !__has_feature(objc_arc)
+      [token release];
+#endif
+      token = nil;
+    }
+  }
+}
+
 // Only export a reduced preview when explicitly requested. Keep the
 // 4K display on the device, and read back after the blit has finished.
 static void export_preview(id<MTLCommandBuffer> cmd,id<MTLTexture> src) {

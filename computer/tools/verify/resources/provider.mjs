@@ -24,6 +24,9 @@ const verified = mode === "verified" || late;
 // Additional test browsers take their individual invitation over stdin.
 // Only the local operator supplies launch commands. No shell interpolation.
 const observers = JSON.parse(process.env.COMPUTER_PREVIEW_CLIENTS || "[]");
+const pauseMs = Number(process.env.COMPUTER_PROVIDER_PAUSE || 0);
+assert.ok(Number.isInteger(pauseMs) && pauseMs >= 0 && pauseMs <= 2000);
+if (pauseMs) assert.ok(verified && process.platform !== "win32");
 const slowAudio = process.env.COMPUTER_PREVIEW_STALL === "1";
 if (slowAudio) assert.ok(observers.length > 0);
 const baseSeats = verified ? 4 : 2;
@@ -222,9 +225,10 @@ try {
     };
     const tx = run(["send", tickets[2], pin, "4", "-"]);
     const rx = run(["receive", tickets[3], pin, "3", "0", "-"]);
+    const adapterTimeout = 70000;
     const adapter = spawn(process.argv[6], process.argv.slice(7), {
       cwd: dir,
-      timeout: 70000,
+      timeout: adapterTimeout,
       stdio: ["pipe", "pipe", "inherit"],
     });
     children.push(adapter);
@@ -234,8 +238,27 @@ try {
     let complete = false;
     let overlapped = false;
     let decoded = 0;
+    let paused = false;
+    // Suspend just this test's owned producer. The game and both QUIC
+    // endpoints keep running while the source clock falls behind.
+    let resume;
+    const resumeProvider = () => {
+      if (resume) {
+        clearTimeout(resume);
+        resume = undefined;
+        adapter.kill("SIGCONT");
+      }
+    };
+    adapter.once("exit", resumeProvider);
     adapter.stdout.on("data", (bytes) => {
       decoded += bytes.length;
+      if (pauseMs && !paused && decoded >= 80 * 1024 * 1024) {
+        paused = adapter.kill("SIGSTOP");
+        if (paused) {
+          console.log("Paused provider", pauseMs, "ms at", decoded, "bytes");
+          resume = setTimeout(resumeProvider, pauseMs);
+        }
+      }
       if (decoded >= 2 * 1024 * 1024 && !complete) overlapped = true;
       if (late && !observation.result && decoded >= 24 * 1024 * 1024) {
         console.log("Late viewer joining after", decoded, "provider bytes");
@@ -282,13 +305,24 @@ try {
         { overlapped },
       );
     }
-    await Promise.all([
-      tx.result,
-      rx.result,
-      transmit(),
-      receive(),
-      once(adapter, "exit").then(([code]) => assert.equal(code, 0)),
-    ]);
+    try {
+      await Promise.all([
+        tx.result,
+        rx.result,
+        transmit(),
+        receive(),
+        once(adapter, "exit").then(([code]) => {
+          assert.ok(
+            performance.now() - start < adapterTimeout,
+            "provider timed out",
+          );
+          assert.equal(code, 0);
+        }),
+      ]);
+    } finally {
+      resumeProvider();
+    }
+    if (pauseMs) assert.ok(paused, "test never suspended the provider");
   }
   assert.ok(
     (await Promise.all(checks)).every(Boolean),

@@ -167,6 +167,7 @@ static AudioQueueRef audio;
 static atomic<int> queued = 0;
 static u64 submitted = 0, underruns = 0, nonzero = 0;
 static int displayed = 0;
+static atomic<bool> drained = false;
 static bool audible = false;
 static void complete(void *, AudioQueueRef q, AudioQueueBufferRef b) {
   queued--;
@@ -194,8 +195,10 @@ bool provider_visible() { return visible.load(); }
 uint32_t provider_probe() { return probe.load(); }
 bool gx_next(FifoFrameInfo &frame) {
   Packet p;
-  if (!ready.take(p))
+  if (!ready.take(p)) {
+    drained = true;
     return false;
+  }
   static unsigned next = checkpoint::resume ? checkpoint::frame : 0;
   const unsigned number = next++;
   if (checkpoint::frame && number == checkpoint::frame)
@@ -220,9 +223,19 @@ bool gx_next(FifoFrameInfo &frame) {
     this_thread::sleep_until(epoch + chrono::milliseconds(int(wait * 1000)));
     first = Clock::now();
   }
-  if (!getenv("FAST"))
-    this_thread::sleep_until(
-        first + chrono::nanoseconds(1001000000LL * displayed / 60));
+  if (!getenv("FAST")) {
+    auto deadline = first + chrono::nanoseconds(1001000000LL * displayed / 60);
+    // A cold shader can stall replay for a second. Releasing every overdue
+    // frame at once floods the live PCM grant. Recover at most 10% of a
+    // frame period per frame, keeping the original clock as the target.
+    static Clock::time_point earliest;
+    if (getenv("GX_PROVIDER")) {
+      deadline = std::max(deadline, earliest);
+      // Carry the scheduled edge so timer jitter cannot accumulate drift.
+      earliest = std::max(Clock::now(), deadline + chrono::microseconds(15015));
+    }
+    this_thread::sleep_until(deadline);
+  }
   frame = std::move(p.frame);
   if (!p.pcm.empty()) {
     for (auto v : p.pcm)
@@ -262,6 +275,7 @@ int main(int argc, char **argv) {
   checkpoint::configure();
   visible.store(!checkpoint::resume);
   provider_start();
+  if (getenv("GX_PROVIDER")) provider_activity(true);
   ios::sync_with_stdio(false);
   cin.tie(nullptr);
   setenv("GX_RECEIVE", "1", 1);
@@ -301,7 +315,11 @@ int main(int argc, char **argv) {
   producer.join();
   reader.join();
   provider_stop();
+  if (getenv("GX_PROVIDER")) provider_activity(false);
   if (checkpoint::writer.joinable())
     checkpoint::writer.join();
+  // The frontend can return success after a termination signal.
+  if (getenv("GX_PROVIDER") && !drained)
+    return 3;
   return checkpoint::frame && !checkpoint::saved ? 2 : code;
 }

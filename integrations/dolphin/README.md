@@ -195,3 +195,27 @@ time of scheduling against the browser audio clock.
 The source was a private recording sent on the Mac. This test measures
 the browser fallback in a shared room. The Mac's earlier direct Windows
 transmission and 4K replay measurements are separate experiments.
+
+### Source stalls
+
+With a fresh receiver and the combined Pattern build, a 1,067 ms source
+stall at presentation 173 was followed by a burst that expired five live
+audio blocks on the Mac. The provider now limits catch-up to 10% of each
+frame period. The hidden Metal producer uses a scoped macOS activity while
+streaming and allows idle system sleep. A timed-out producer or one that
+exits before draining its input fails verification.
+
+With `COMPUTER_PROVIDER_PAUSE=1067` and `COMPUTER_PREVIEW_STALL=1`, the
+Mac rerun recorded both a 1,122 ms gap at frame 173 and the injected
+1,080 ms gap at frame 180. All 1,400 frames and 1,121,280 stereo sample
+frames reached the end in 27.58 seconds of presentation. The publisher
+reported zero expired audio blocks and the extra buffered Chrome viewer
+scheduled its 210 decoded blocks with at least 89 ms to spare. The live
+projector can still pause when its source stalls. Only the timed browser
+viewer uses the extra playout buffer.
+
+A follow-up on the same build without the injected source pause completed
+in 24.12 seconds of presentation, with the same frame and sample counts,
+no expired audio and 90 ms minimum scheduling slack for 192 monitored
+Opus packets. These last two tests used a local Mac authority, a local
+late-joining Chrome projector and a separate local Chrome spectator.

@@ -507,3 +507,11 @@ the probe. A late video frame can still leave a held picture. The ten
 seconds apply to preview viewers only and are additional to any startup
 buffer inside a producer. Normal Workshop clients continue to use live
 media.
+
+On POSIX, set `COMPUTER_PROVIDER_PAUSE=1067` with a verified recording to
+pause the local adapter after it publishes 80 MiB. The adapter command
+must run the producer directly or use `exec`. This suspends only the child
+process. Use the timed preview and credit hold above to check recovery
+while both QUIC endpoints continue running. The probe rejects a timeout
+even if the producer returns zero. Check the producer's terminal frame
+and sample counts against the fixture as well.
