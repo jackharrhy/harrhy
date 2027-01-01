@@ -114,6 +114,8 @@ pkgs.stdenv.mkDerivation (common // {
   installPhase = ''
     mv target/output/native "$out"
   '' + lib.optionalString (platform == "linux-x64") ''
+    # Dawn opens the loader at runtime. Only the vendor ICD comes from the host.
+    patchelf --add-rpath "${lib.makeLibraryPath [ pkgs.vulkan-loader ]}" "$out/player"
     patchelf --set-rpath "${runtime}" "$out/libwasmedge.so.0"
   '' + lib.optionalString mac ''
     cp -L target/migration/wasm/lib/libwasmedge.0.dylib "$out/"
