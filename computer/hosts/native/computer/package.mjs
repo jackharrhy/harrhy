@@ -15,12 +15,12 @@ import { openSSLDlls } from "./windows.mjs";
 
 const platform = {
   darwin: ["dylib"],
-  linux: ["so", "player", "libSDL3.so.0", "libwasmedge.so.0"],
+  linux: ["so", "player", "libSDL3.so.0"],
   win32: [
     "dll",
     "player.exe",
     "SDL3.dll",
-    "wasmedge.dll",
+    "wasmtime.dll",
     "dxcompiler.dll",
     "dxil.dll",
   ],

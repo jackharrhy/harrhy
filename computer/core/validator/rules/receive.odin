@@ -484,8 +484,8 @@ split_stage_b_tx :: proc "contextless"(lease: ^Inventory, io_len: [^]u32) -> i32
                 }
                 if soft_drop == 0 {
                     rt: [^]sb_route_t
-                    if lease.prep_sb_route_count >= MAX_STAGE_B_ROUTES {
-                        return FE_ERR_OVERFLOW
+                    if !reserve_records(lease,13,size_of(sb_route_t),lease.prep_sb_route_count+1) {
+                        return FE_ERR_NOMEM
                     }
                     rt = cast([^]sb_route_t)(&lease.prep_sb_routes[post_inc(&lease.prep_sb_route_count)])
                     rt[0].handle = handle
@@ -529,7 +529,7 @@ split_stage_b_tx :: proc "contextless"(lease: ^Inventory, io_len: [^]u32) -> i32
                 if soft_drop == 0 {
                     vp: [^]sb_vp_t
                     if !reserve_records(lease,9,size_of(sb_vp_t),lease.prep_sb_vp_count+1) {
-                        return FE_ERR_OVERFLOW
+                        return FE_ERR_NOMEM
                     }
                     vp = cast([^]sb_vp_t)(&lease.prep_sb_vps[post_inc(&lease.prep_sb_vp_count)])
                     vp[0].handle = handle
@@ -598,7 +598,7 @@ split_stage_b_tx :: proc "contextless"(lease: ^Inventory, io_len: [^]u32) -> i32
                     }
                 }
                 if !reserve_records(lease,11,size_of(sb_ctl_t),lease.prep_sb_ctl_count+1) {
-                    return FE_ERR_OVERFLOW
+                    return FE_ERR_NOMEM
                 }
                 ct = cast([^]sb_ctl_t)(&lease.prep_sb_ctls[post_inc(&lease.prep_sb_ctl_count)])
                 ct[0].port = port

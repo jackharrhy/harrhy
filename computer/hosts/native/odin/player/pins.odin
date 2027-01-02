@@ -12,27 +12,18 @@ import board "../../../../core/board"
 import si "../../../../core/board/silicon"
 import kv "../../../../core/kv3"
 import w "../../../../core/wasm"
-import e "../../../../core/wasm/edge"
+import e "../../../../core/wasm/wasmtime"
 import fw "../../../../core/wasm/firmware"
 import session "../../../../shared/session"
 
 @(private)
 bind_boards :: proc(bank: ^Peripherals) -> bool {
     when #config(BOARD_FIRMWARE,false) {
-        // Only the build's embedded board binaries can supply native code.
-        // Match the exact original Wasm prefix, including after firmware resets.
         sources :: #config(BOARD_SOURCES,"../../../../target/firmware")
-        images :: #config(BOARD_IMAGES,"../../../../target/migration/wasm/aot/boards")
         for src in #load_directory(sources) {
             name := strings.trim_suffix(src.name,".wasm")
             if name == src.name { continue }
-            for file in #load_directory(images) {
-                if src.name != file.name { continue }
-                if len(file.data)<=len(src.data) || string(file.data[:len(src.data)])!=string(src.data) { return false }
-                append(&bank.artifacts,e.Artifact{src.data,file.data})
-                append(&bank.images,fw.Image{name,src.data})
-                break
-            }
+            append(&bank.images,fw.Image{name,src.data})
         }
         media :: #config(BOARD_MEDIA, "")
         when media != "" {
@@ -41,8 +32,8 @@ bind_boards :: proc(bank: ^Peripherals) -> bool {
                 append(&bank.media,fw.Image{strings.trim_suffix(rom.name,".rom"),rom.data})
             }
         }
-        bank.runtime = {mode=.AOT,builtins=bank.artifacts[:],modules=new(e.Modules)}
-        return len(bank.artifacts)>0
+        bank.runtime.modules=new(e.Modules)
+        return len(bank.images)>0
     } else {
         return true
     }
@@ -57,7 +48,6 @@ Drive :: struct {
 
 Peripherals :: struct {
     runtime: e.Runtime,
-    artifacts: [dynamic]e.Artifact,
     worker_time: time.Duration,
     jobs: [dynamic]Drive,
     acquired: bool,
@@ -135,7 +125,6 @@ unplug :: proc(bank: ^Peripherals,s: ^w.Session) {
         e.clear_modules(bank.runtime.modules)
         free(bank.runtime.modules)
     }
-    delete(bank.artifacts)
 }
 
 @(private)

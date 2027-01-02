@@ -1,7 +1,7 @@
 # Atlas
 
 Atlas imports a square geographic survey as a World project document. Run these
-commands from the Computer directory. One native World build can edit any number
+commands from `computer/`. One native World build can edit any number
 of surveys using the project's material library. Changes to the game code or
 its packed material catalog still require a build.
 

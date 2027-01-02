@@ -74,9 +74,7 @@ reset_pool_state :: proc "contextless"(lease: ^Inventory) {
     lease.pending_bytes = 0
     lease.pending_tag = lease.pending_bytes
     lease.slot_count = 0
-    fb_mem_zero(rawptr(raw_data(lease.batches[:])), u32(uintptr(size_of([32]vec_draw_batch_t))))
     lease.prepared_tex_count = 0
-    fb_mem_zero(rawptr(raw_data(lease.sb_routes[:])), u32(uintptr(size_of([64]sb_route_t))))
     lease.sb_route_count = 0
     lease.sb_vp_count = 0
     lease.sb_ctl_count = 0

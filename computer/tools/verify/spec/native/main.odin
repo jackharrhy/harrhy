@@ -8,7 +8,7 @@ import delay "../../../../carts/delay/dsp"
 import "../../../../sdk/odin/signal/packet"
 import "../../../../core/assets"
 import w "../../../../core/wasm"
-import "../../../../core/wasm/edge"
+import wt "../../../../core/wasm/wasmtime"
 import r "../../../../shared/resource"
 import _ "../../../../hosts/native/odin/services"
 import g "../../../../hosts/native/odin/graphics"
@@ -71,7 +71,6 @@ video :: proc(tx: []byte) {
 }
 
 main :: proc() {
-    edge.LogOff()
     image, err := os.read_entire_file(os.args[2], context.allocator)
     assert(err == nil)
     defer delete(image)
@@ -102,6 +101,10 @@ main :: proc() {
     }
     defer if os.args[1] == "dsp" {packet.destroy(&effect)}
     project: views.Host
+    pool: wt.Modules
+    defer wt.clear_modules(&pool)
+    rt:=wt.Runtime{modules=&pool}
+    assert(os.args[3]=="native" || os.args[3]=="wasmtime")
     sessions: [5]w.Session
     defer for &s in sessions {w.close(&s)}
     offer := w.Offer{width=640, height=480, pages=1024, asset_kib=65536, features=0x3fffff, authority=8}
@@ -112,12 +115,14 @@ main :: proc() {
         s.resources.scope = r.Scope(i)
         if os.args[3] == "native" {
             s.linked = {init=fe_cart_init, tick=fe_cart_tick, destroy=fe_cart_destroy}
-        } else {
-            s.compile_guest = true
         }
-        if why := w.boot(&s, {}, offer, nil, validator, image, assets.digest(image)); why != "" {
+        if why := w.boot(&s, rt, offer, nil, validator, image, assets.digest(image)); why != "" {
             fmt.eprintln("guest boot", why)
             os.exit(1)
+        }
+        when w.LINK_VALIDATOR {
+            if os.args[3]=="wasmtime" {assert(s.guest.vm!=nil)}
+            assert(len(s.native.reservation)>0 && s.validator.vm==nil)
         }
     }
     for i: u32 = 0; ; i += 1 {
@@ -138,7 +143,17 @@ main :: proc() {
             fmt.eprintln(os.args[1], os.args[3], i, why)
             os.exit(1)
         }
-        if os.args[1] == "graphics" {picture(s, tx)}
+        if os.args[1] == "graphics" {
+            // A complete create followed by a truncated upload must leave
+            // the handle free for the next submission on a fresh receiver.
+            receiver := &sessions[4]
+            assert(receiver != s && len(tx) == 80)
+            _, fault := w.accept_tx(receiver, receiver.tick, tx[:len(tx)-16])
+            assert(fault != "" && receiver.commands == 0)
+            _, retry := w.accept_tx(receiver, receiver.tick, tx)
+            assert(retry == "" && receiver.commands == 2, retry)
+            picture(s, tx)
+        }
         if os.args[1] == "media" {video(tx)}
         if os.args[1] == "dsp" {
             assert(len(tx) == 1056)

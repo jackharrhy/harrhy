@@ -41,7 +41,7 @@ SDK stay outside the current compiler and release. Custom adapter changes
 belong in `ports/sdk` and cart changes in `ports/carts`. All resulting
 extras are portable Wasm. Never distribute these local bundles as World.
 
-Blendo uses the locally compiled WasmEdge AOT image. The historical
+Blendo uses the locally compiled Wasmtime image. The historical
 repository contains the chip binary and test ROM. Neither is included here.
 The separate [KMQuake2 port](ports/carts/kmquake2/README.md) is preserved
 as source for a private build. It requires an owner-supplied game checkout

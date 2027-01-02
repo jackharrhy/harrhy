@@ -1,6 +1,6 @@
 # World
 
-World is a sandbox project for [Computer](../../computer/README.md). Workshop
+World is a sandbox project for [ComputerJack](../../computer/README.md). Workshop
 and Loft are two shared rooms. Their maps, finishes, visitor model and portal
 destinations live here. World currently has no sound bank. Voice comes from
 the multiplayer session.
@@ -21,8 +21,10 @@ leads to Loft. In a joined room on native or WebGPU, approach the large screen, 
 lower half and press E to use Stitch. Escape steps away. Local map previews
 show the layout. Use a joined editor session for shared changes.
 
-The shared Workshop wall runs [Ensemble](../../computer/carts/pattern/README.md).
-Focus the monitor with **E** and drop a supported .fur, .pat1 or MIDI clip onto Stitch to edit it.
+A fresh [Workshop](../../computer/spec/workshop.fdoc) starts empty. Drop
+a supported [score](../../computer/carts/pattern/README.md) on the root
+to create a song project. Choose **Run → Monitor** and connect the song
+output to hear it. Dropping the same file again creates a second performance.
 [The Pocket duet](../../computer/carts/pocket/README.md) remains a separate
 preset at `/#canvas=pocket` on the full Stitch desktop.
 
@@ -170,7 +172,7 @@ odin test program/motion -collection:shared="$PWD/../../computer/shared" -vet -s
 
 ## Two local editors
 
-Build the native player as described in the Computer README. From the
+Build the native player as described in the ComputerJack README. From the
 computer directory, use a scratch copy if edits should stay outside Git.
 
 ```fish
@@ -212,7 +214,7 @@ room only. A portal asks the destination for fresh rights.
 Keep the existing Harrhy development login and persistent Auth Store binding.
 The only World hosts are `world.harrhy.localhost` and `world.localhost`.
 Use HTTPS with the matching auth subdomain. The smoke test in the
-[Computer README](../../computer/README.md#verify-multiplayer-locally)
+[ComputerJack README](../../computer/README.md#verify-multiplayer-locally)
 sets up isolated test accounts, browser profiles and scratch rooms.
 
 For a persistent development room, run the same native server as above
@@ -265,7 +267,7 @@ operator invitations and should stay with the operator.
 ## Local survey maps
 
 [Atlas](../../computer/tools/atlas/README.md) creates editable project maps.
-From the Computer directory open a map with
+From `computer/` open a map with
 `target/world/native/player play --map /path/to/project/data/maps/NAME/map.fmap`.
 The project must use the player's World material library. Use `map NAME` in
 the editor console to change maps within that project after saving.

@@ -165,28 +165,3 @@ bind_library :: proc(p: ^Program, dir, hash: string) -> bool {
     p.library,p.executor = lib,api
     return true
 }
-
-// A pin grants no native services. Only accept the installed compiler output
-// for this exact cart, including its archive. Ignore embedded AOT sections.
-compiled_cart :: proc(program: ^Program) -> (code,image: []byte) {
-    dir:=resources()
-    if dir=="" { return }
-    key := string(hex.encode(program.digest[:],context.temp_allocator))
-    pin,_ := os.join_path({dir,"native",fmt.tprintf("%s.pin",key)},context.temp_allocator)
-    hash,missing := os.read_entire_file(pin,context.temp_allocator)
-    if missing!=nil || len(hash)!=64 { return }
-    for c in hash {
-        if !(c>='a' && c<='f' || c>='0' && c<='9') { return }
-    }
-    path,_ := os.join_path({dir,"native",fmt.tprintf("%s.aot",hash)},context.temp_allocator)
-    bytes,issue := os.read_entire_file(path,context.allocator)
-    if issue!=nil { return }
-    digest := a.digest(bytes)
-    m,why := a.scan(program.image,.Compile)
-    if why!="" || string(hex.encode(digest[:],context.temp_allocator))!=string(hash) ||
-       len(bytes)<=m.code_end || string(bytes[:m.code_end])!=string(program.image[:m.code_end]) {
-        delete(bytes)
-        return
-    }
-    return program.image[:m.code_end],bytes
-}

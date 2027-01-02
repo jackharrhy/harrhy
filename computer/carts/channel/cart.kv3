@@ -3,7 +3,7 @@
     id = "channel"
     title = "Channel"
     category = "workbench"
-    flags = "controls,movable,audio:in,send:PCM"
+    flags = "parkable,controls,movable,audio:in,send:PCM"
     default_w = 225
     default_h = 202
     summary = "Monitor a channel and set its gain or mute."

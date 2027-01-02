@@ -7,7 +7,7 @@ import "../../engine/cartridge"
 import "../../core/kv3"
 
 // The development player and website read one published game image. The
-// native code cache stays private to the build machine.
+// host compiles sandboxed modules from the same portable bytes.
 native :: proc(b: ^Build, bundle: string) -> bool {
 	dest := path(b.out,"native")
 	if _, err := os.lstat(dest,context.allocator); err != .Not_Exist {
@@ -31,7 +31,7 @@ native :: proc(b: ^Build, bundle: string) -> bool {
 	return true
 }
 
-// Use the same authority, linked game and AOT pins in a standalone bundle
+// Use the same authority, linked game and portable inputs in a standalone bundle
 // and in the private site runtime. The projected desktop uses the same native catalog.
 // Keep production firmware in this build's workspace. A separate full
 // diagnostics bake can coexist without expanding the player's code bank.
@@ -85,10 +85,8 @@ native_player :: proc(b: ^Build, bundle, stage, exe: string) -> bool {
 		for file in ([2]string{"dxcompiler.dll","dxil.dll"}) {
 			check(os.copy_file(path(stage,file),path(sdk,"x64",file)),file)
 		}
-		check(os.copy_file(path(stage,"wasmedge.dll"),path(b.root,"target/migration/wasm/bin/wasmedge.dll")),"WasmEdge")
+		check(os.copy_file(path(stage,"wasmtime.dll"),path(b.root,"target/migration/wasm/wasmtime.dll")),"Wasmtime")
 		check(os.copy_file(path(stage,"SDL3.dll"),path(env("COMPUTER_SDL_DIR",path(ODIN_ROOT,"vendor/sdl3")),"SDL3.dll")),"SDL3")
-	} else if b.system == "linux" {
-		check(os.copy_file(path(stage,"libwasmedge.so.0"),path(b.root,"target/migration/wasm/lib64/libwasmedge.so.0")),"WasmEdge")
 	}
 	if !run(b.root,[]string{"node","hosts/native/play/build.mjs","--player",b.work,path(stage,exe),fmt.aprintf("--bundle=%s",bundle)}) { return false }
 	return true

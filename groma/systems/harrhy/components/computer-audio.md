@@ -31,7 +31,7 @@ groma:
     - scanner: odin
       file: computer/hosts/native/odin/processors/linked.odin
     - scanner: odin
-      file: computer/hosts/native/odin/processors/wasmedge.odin
+      file: computer/hosts/native/odin/processors/processor.odin
     - scanner: odin
       file: computer/hosts/native/odin/audio/chip.odin
     - scanner: odin

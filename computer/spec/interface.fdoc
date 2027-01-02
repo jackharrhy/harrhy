@@ -78,6 +78,42 @@ grants no access and leaves existing connections unchanged.
 }
 }
 
+@section[Guest request encoding]{
+A host implementing the C binding receives the service selector
+`FE_SYS_CJ` (12). The guest passes separate request and reply buffers.
+All fields are little-endian. The first 20 bytes hold the operation
+(u32 at 0), open slot (u32 at 4), generation (u32 at 8) and argument
+(u64 at 12). The rest is the body. Zero unused fields. Open, List and
+Negotiate use a zero handle. Names omit the C string terminator.
+
+@code{
+Op  Call          Argument    Body                     Result
+ 1  Open          rights      name                     CJ_Handle
+ 2  Stat          0           empty                    CJ_Stat
+ 3  Read          offset      empty                    bytes
+ 4  Write         revision    replacement bytes        0
+ 5  Changed       0           empty                    0 or 1
+ 6  Close         0           empty                    0
+ 7  List          0           name                     names
+ 8  Negotiate     0           offer then request       CJ_Stream_Profile
+ 9  ReadVersion   offset      empty                    CJ_Page then bytes
+10  WritePart     revision    offset, total, fragment  0
+}
+
+Negotiate takes two @ref[abi/endpoint]{endpoint records}. The first
+two words in a WritePart body are u32 byte counts. Send contiguous
+fragments for one open in a single callback. Start at offset zero,
+retain the expected revision and total size and send no intervening
+operation. An error discards the pending replacement.
+
+A byte result returns its length. Changed returns its value directly.
+Even a call without data supplies one byte of reply capacity. The host
+encodes a service error by subtracting 32 from its negative status.
+For example, a stale grant returns -36 on the transport and -4 to
+the cartridge. The @ref[service/stream]{document experiment} has its
+own framing and operation numbers.
+}
+
 @section[Errors]{
 Calls returning a signed integer use negative values for failure.
 An invalidated handle takes precedence over a permission check. The host

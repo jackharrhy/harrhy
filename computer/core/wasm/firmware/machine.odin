@@ -6,7 +6,7 @@ import "core:mem/virtual"
 import board "../../board"
 import s "../../board/silicon"
 import kv "../../kv3"
-import e "../edge"
+import e "../wasmtime"
 import f "../../board/firmware_runtime"
 
 Image :: struct { name: string, code: []byte }
@@ -160,7 +160,7 @@ boot :: proc(m: ^Machine, id: string, images: []Image, rt: e.Runtime,
 @(private)
 push :: proc(g: ^Guest, port: u16, payload: []byte) -> bool {
     d := g.descriptor
-    rx := e.view(g.vm.memory)[d.rx:][:d.rx_size]
+    rx := e.bytes(&g.vm)[d.rx:][:d.rx_size]
     stats: s.Stats
     return s.receive(rx,d.wrapping,port,payload,&stats)
 }
@@ -170,7 +170,7 @@ read :: proc "c"(data: rawptr, i: int, out: ^s.Envelope) {
     context = runtime.default_context()
     m := cast(^Machine)data
     span := m.spans[i]
-    ident := span.end-span.start == 1 && e.view(m.cpus[m.source].vm.memory)[span.start] == 0xfe
+    ident := span.end-span.start == 1 && e.bytes(&m.cpus[m.source].vm)[span.start] == 0xfe
     out^ = {m.circuit.cpus[m.source],span.port,ident}
 }
 
@@ -179,7 +179,7 @@ deliver :: proc "c"(data: rawptr, i: int, r: ^s.Route) {
     context = runtime.default_context()
     m := cast(^Machine)data
     span := m.spans[i]
-    p := e.view(m.cpus[m.source].vm.memory)[span.start:span.end]
+    p := e.bytes(&m.cpus[m.source].vm)[span.start:span.end]
     if r.port == m.circuit.jtag && r.cpu != max(u16) {
         if int(r.cpu) == m.source || !s.powered(m.circuit.chips[r.dst]) { return }
         reply: [4103]byte
@@ -238,7 +238,7 @@ device :: proc "c"(data: rawptr, op: s.Device_Op, slot: int, value: uintptr) -> 
         if m.cpus[slot].single || m.cpus[slot].held { return 1 }
         g := &m.cpus[slot]
         if g.vm.vm == nil { return 0 }
-        mem := e.view(g.vm.memory)
+        mem := e.bytes(&g.vm)
         count,used: u32
         return u32(s.word(mem[g.descriptor.output:])>>31 == 0 || f.rx_status(mem,g.descriptor,&count,&used))
     case .Sleep: f.cool(&m.cpus[slot].cycle)
@@ -256,7 +256,7 @@ device :: proc "c"(data: rawptr, op: s.Device_Op, slot: int, value: uintptr) -> 
         m.source = slot
         g := &m.cpus[slot]
         d := g.descriptor
-        tx := e.view(g.vm.memory)[d.tx:][:d.tx_size]
+        tx := e.bytes(&g.vm)[d.tx:][:d.tx_size]
         stats: s.Stats
         n := s.inspect(tx,d.wrapping,d.tx,m.spans,&stats)
         s.dispatch(b,m,n,max(int),1,read,deliver,probe,nil)
@@ -273,7 +273,7 @@ device :: proc "c"(data: rawptr, op: s.Device_Op, slot: int, value: uintptr) -> 
             if reset(g) != "" { m.failed = true; return 0 }
         }
         g.held = op != .Cold_Start
-        return s.word(e.view(g.vm.memory)[g.descriptor.output:])
+        return s.word(e.bytes(&g.vm)[g.descriptor.output:])
     }
     return 0
 }
@@ -286,7 +286,7 @@ advance :: proc(m: ^Machine, input: s.Input) -> bool {
         if g.pending == nil { continue }
         publish_flash(&g,m)
         chip := &m.circuit.chips[m.circuit.cpus[slot]]
-        chip.drive = s.word(e.view(g.vm.memory)[g.descriptor.output:])
+        chip.drive = s.word(e.bytes(&g.vm)[g.descriptor.output:])
         chip.active,chip.sampled = false,false
         m.circuit.dirty = true
     }
@@ -316,7 +316,7 @@ mailbox :: proc "c"(data: rawptr, slot: int, overflow: bool) -> int {
     context = runtime.default_context()
     g := &(cast(^Machine)data).cpus[slot]
     d := g.descriptor
-    rx := e.view(g.vm.memory)[d.rx:][:d.rx_size]
+    rx := e.bytes(&g.vm)[d.rx:][:d.rx_size]
     if overflow { s.overflow(rx,d.wrapping) }
     free,ok := s.space(rx,d.wrapping)
     return free if ok else 0

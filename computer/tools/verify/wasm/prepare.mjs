@@ -1,7 +1,8 @@
-// Compile only the matching repository binaries into private test inputs.
+// Pin the portable inputs to the matching host bundle.
 // The original cartridge, its BIOS digest and the browser bundle stay portable.
 import { execFileSync } from "node:child_process";
 import {
+  copyFileSync,
   mkdtempSync,
   renameSync,
   rmSync,
@@ -13,52 +14,23 @@ import {
 } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
-import { compile, publish, pin, sha } from "../../../core/wasm/aot.mjs";
-import { target, cross } from "../../build/target.ts";
+import { executable, publish, sha } from "../../../core/wasm/artifact.mjs";
+import { wasmtimeSdk } from "../../build/wasmtime.ts";
+import { win } from "../../build/target.ts";
 const root = "target/migration/wasm";
 // Pin inputs to this build, even when multiple games build in parallel.
 const stage = process.argv
   .find((arg) => arg.startsWith("--board-stage="))
   ?.slice(14);
 const out = join(stage || root, "aot");
-const cache = stage
-  ? join(dirname(dirname(stage)), ".computer-aot")
-  : undefined;
 mkdirSync(root, { recursive: true });
 mkdirSync(out, { recursive: true });
 const run = (file, args) => execFileSync(file, args, { stdio: "inherit" });
-const tar = join(
-  root,
-  target.edge.url.endsWith(".zip") ? "edge.zip" : "edge.tar.gz",
-);
-if (!existsSync(tar)) {
-  const download = mkdtempSync(join(root, ".download-"));
-  try {
-    const file = join(download, "archive");
-    run("curl", ["-fsSL", target.edge.url, "-o", file]);
-    if (sha(readFileSync(file)) !== pin)
-      throw Error("Unexpected WasmEdge 0.18.0 archive");
-    renameSync(file, tar);
-  } finally {
-    rmSync(download, { recursive: true, force: true });
-  }
-}
-if (sha(readFileSync(tar)) !== pin)
-  throw Error("Unexpected WasmEdge 0.18.0 archive");
-if (cross) run("unzip", ["-qo", tar, "-d", root]);
-else run("tar", ["-xf", tar, "-C", root]);
-if (
-  process.platform === "linux" &&
-  !cross &&
-  process.env.COMPUTER_RELEASE === "1"
-)
-  run("patchelf", [
-    "--set-interpreter",
-    process.env.NIX_DYNAMIC_LINKER,
-    join(root, "bin/wasmedge"),
-  ]);
+const sdk = wasmtimeSdk();
+if (win)
+  copyFileSync(join(sdk, "lib", "wasmtime.dll"), join(root, "wasmtime.dll"));
 if (process.argv.includes("--runtime")) process.exit(0);
 
 const bundle = process.argv
@@ -101,7 +73,6 @@ if (process.argv.includes("--player")) {
 }
 if (stage) {
   mkdirSync(join(stage, "firmware"));
-  mkdirSync(join(stage, "compiled"));
 } else if (firmware.length) mkdirSync(join(out, "boards"), { recursive: true });
 for (const [id, path] of Object.entries({
   ...Object.fromEntries(
@@ -141,14 +112,7 @@ for (const [id, path] of Object.entries({
     continue;
   const raw = readFileSync(path);
   if (id === "stitch") publish(join(out, "stitch.cart.wasm"), raw);
-  const start = performance.now();
-  const validator =
-    id === "validator" &&
-    raw.equals(readFileSync("hosts/web/host_validator.wasm"));
-  const { code, image, recipe, hit } = compile(raw, {
-    validator,
-    store: cache,
-  });
+  const code = executable(raw);
   if (id.startsWith("boards/"))
     assert(code.equals(raw), "board image has a separate archive");
   if (bundle && id === "game") {
@@ -200,21 +164,5 @@ for (const [id, path] of Object.entries({
   const input = board
     ? join(stage, "firmware", board)
     : join(out, id + ".input.wasm");
-  const output = board
-    ? join(stage, "compiled", board)
-    : join(out, id + ".wasm");
   publish(input, code);
-  publish(output, image);
-  const receipt = {
-    id,
-    recipe,
-    code: sha(code),
-    native: sha(image),
-    bytes: image.length,
-  };
-  if (!board)
-    publish(output + ".json", Buffer.from(JSON.stringify(receipt) + "\n"));
-  console.log(
-    JSON.stringify({ ...receipt, hit, elapsedMs: performance.now() - start }),
-  );
 }

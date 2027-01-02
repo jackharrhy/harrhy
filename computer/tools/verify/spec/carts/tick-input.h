@@ -21,6 +21,14 @@ static int step(State *s, unsigned i, fe_cmd_ring_t *ring) {
     }
     CHECK(fe_rx_validate(rx, sizeof rx, &tick, &dropped) == 2);
     CHECK(tick.tick == 42 && tick.time_units_300 == 100 && dropped == 3);
+    fb_wr_u32(rx + 84, 2);
+    rx[96] = 0xc2;
+    rx[97] = 0x80;
+    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);
+    rx[97] = 0x9f;
+    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);
+    rx[97] = 0xa0;
+    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == 2);
     fb_wr_u32(rx + 124, 0xffffffffu);
     CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);
     fb_wr_u32(rx + 124, 1);

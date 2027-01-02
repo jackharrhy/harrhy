@@ -1,0 +1,49 @@
+@section[Design decisions]{
+These notes explain choices behind the linked rules. The historical
+references identify design discussions in the Footbag archive at
+commit `52108ca34887`. Each rule stands on its own.
+
+@decision[why/host-grants]{
+A text editor needs its document even when there is no simulated
+motherboard. Making access depend on a boot sequence would exclude
+that host. Instead, a program declares its needs and the host grants
+specific @ref[abi/rights]{rights}. An editor can run directly or
+inside a simulated machine. Both must enforce @ref[revocation]{revocation}.
+
+Earlier discussions include RFD 0006 on namespaces, 0017 on admission,
+0026 on sharing names and 0028 on programs and simulated machines.
+}
+
+@decision[why/one-performance]{
+@transclude[project/instance]
+
+A producer can open the same score twice to try two different mixes.
+A filename cannot tell the editor which one to follow. A saved definition
+cannot tell it about an effect inserted during playback. This is why
+@ref[pattern/reveal]{Reveal} follows an occurrence and why
+@ref[pattern/editor]{Pattern} can attach without starting another clock.
+
+This extends the separation of windows and running programs in RFD 0019.
+}
+
+@decision[why/typed-cables]{
+Connecting an oscillator to an oscilloscope should survive moving the
+oscilloscope to another machine. Adding a codec to the project would
+make that move a shared edit. The project therefore owns the signal
+type and @ref[host/routes]{routing}. The hosts choose a compatible
+@ref[media]{encoding} for each connection.
+
+The separation between logical pins and physical wires comes from RFD 0020.
+}
+
+@decision[why/borrowed-images]{
+A camera can supply a preview and a projector without making two copies
+of every frame. The producer owns the image. The compositor draws from
+a @ref[graphics/surface]{surface} while the grant is live. Changing
+the backing storage cannot authorize a new consumer. The
+@ref[graphics]{graphics checks} cover the commands that refer to resources.
+
+RFD 0019 described borrowed surfaces. RFD 0029 separated the program's
+choice of draw commands from the host's choice of storage.
+}
+}

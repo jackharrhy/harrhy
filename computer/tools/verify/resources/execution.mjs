@@ -12,7 +12,6 @@ import { selectProjection } from "../network/projection.mjs";
 
 const ext = process.platform === "win32" ? ".exe" : "";
 const temp = mkdtempSync(resolve("target/resource-execution-"));
-// A sibling of the project shares the normal, content-addressed AOT cache.
 const bundle = mkdtempSync(resolve("target/execution-bundle-"));
 try {
   const project = join(temp, "world");

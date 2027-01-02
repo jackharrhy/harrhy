@@ -53,7 +53,11 @@ const mixed = interactive || process.argv.includes("--browser");
 const recursive = process.argv.includes("--recursive");
 const hardware = process.argv.includes("--hardware");
 const testExecution = process.argv.includes("--execution");
-const traceHits = twinProjects || hardware || testExecution;
+const traceHits =
+  twinProjects ||
+  hardware ||
+  testExecution ||
+  process.argv.includes("--native-peer");
 const portals = process.argv.includes("--portals");
 let browser;
 let player = resolve(process.argv[2]);
@@ -654,6 +658,7 @@ async function verify() {
       return;
     }
     const sampled = /\.fsng$/i.test(file);
+    let expectedPatch;
     if (xm) {
       const capture =
         process.env.COMPUTER_WORKSTATION_CAPTURE ?? dir + "/xm.png";
@@ -672,7 +677,62 @@ async function verify() {
         });
       await page.waitForTimeout(800);
       await page.screenshot({ path: capture });
-      await page.mouse.click(1023, 69, { delay: 150 });
+      if (process.argv.includes("--native-peer")) {
+        const { click, hit, wire } = await import("./canvas-hits.ts");
+        await page.waitForFunction(
+          () =>
+            window.workstation.error ||
+            (window.__fbStitchDebug.slots.some(
+              (s) => s.appId === "oscilloscope",
+            ) &&
+              window.__fbStitchDebug.slots.every(
+                (s) => !s.appId || s.texW > 0,
+              )),
+          null,
+          { timeout: 60000 },
+        );
+        assert.equal(await page.evaluate(() => window.workstation.error), "");
+        const ports = await page.evaluate(() =>
+          window.__fbStitchDebug.slots
+            .filter((s) => s.appId)
+            .map((s) => [s.port, s.appId]),
+        );
+        // A song opens as one project. Wire its outlet to the room monitor
+        // before entering the project and focusing its Pattern editor.
+        const output = ports.find((p) => p[1] === "oscilloscope")[0];
+        const monitor = await page.evaluate(() =>
+          window.workstation.sockets.findIndex((d) => d.pin === 4),
+        );
+        assert(monitor >= 0);
+        await click(page, 2);
+        await click(page, 24, 24, monitor);
+        await click(page, 10);
+        const speakers = await page.evaluate(
+          () =>
+            window.__fbStitchDebug.slots.find((s) => s.appId === "speakers")
+              .port,
+        );
+        await wire(
+          page,
+          await hit(page, 30, output, 3),
+          await hit(page, 31, speakers, 4),
+        );
+        await click(page, 35, output);
+        await click(page, 13, ports.find((p) => p[1] === "pattern")[0]);
+        await page.keyboard.press("Alt+m", { delay: 120 });
+        await page.waitForTimeout(800);
+        expectedPatch = await page.evaluate(() => {
+          const { slots, wires } = window.__fbStitchDebug;
+          return {
+            links: wires.length,
+            processors: slots.filter((s) => s.appId && s.appId !== "pattern")
+              .length,
+            error: window.workstation.error,
+          };
+        });
+        assert.equal(expectedPatch.error, "");
+        assert(expectedPatch.links > 0);
+      } else await page.mouse.click(1023, 69, { delay: 150 });
       await page.waitForTimeout(900);
       await page.screenshot({ path: capture + ".grid.png" });
       const doc = Buffer.from(await page.evaluate(readScore));
@@ -818,11 +878,13 @@ async function verify() {
         "--resolution",
         "1600x900",
         "--quit-after",
-        "360",
+        xm ? "1200" : "540",
         ...use(25),
-        ...(xm ? ["--capture-at", "85=" + dir + "/before"] : []),
+
+        // A large late join can replay hundreds of ticks before its first submission.
+        ...(xm ? ["--capture-at", "540=" + dir + "/before"] : []),
         "--capture-at",
-        (xm ? "200=" : "85=") + dir + "/watch",
+        (xm ? "800=" : "85=") + dir + "/watch",
         ...(capture ? ["--capture-bgra", capture + ".bgra"] : []),
       ]);
       let log = "";
@@ -836,10 +898,14 @@ async function verify() {
       }
       const bank = Buffer.from(await page.evaluate(readScore));
       if (xm) {
-        // The 1600×900 late joiner sees the compact Ensemble. Compare before
-        // editing so the incoming note or animated scope can't fake progress.
+        // The late joiner stays at the root. Only the editor entered the song.
+        // Compare its stereo scope before editing, away from the peer cursor.
         const before = readFileSync(dir + "/before");
         const after = readFileSync(dir + "/watch");
+        if (capture) {
+          writeFileSync(capture + ".before.bgra", before);
+          writeFileSync(capture + ".watch.bgra", after);
+        }
         const moved = (x, y, w, h) => {
           for (let row = y; row < y + h; row++) {
             const start = (row * 1600 + x) * 4;
@@ -851,9 +917,17 @@ async function verify() {
         };
         assert.equal(before.length, 1600 * 900 * 4);
         assert.equal(after.length, before.length);
-        assert(moved(490, 559, 36, 13), "XM order/row stayed frozen");
-        assert(moved(378, 406, 206, 144), "XM grid failed to follow playback");
-        await page.mouse.click(335, 259, { delay: 160 });
+        const ticks = Array.from(
+          log.matchAll(/^capture .* tick (\d+) live /gm),
+          (m) => Number(m[1]),
+        );
+        assert(
+          ticks.length === 2 && ticks[1] > ticks[0],
+          "scope needs two distinct presented frames",
+        );
+        assert(moved(230, 213, 295, 38), "live scope stayed frozen");
+
+        await page.keyboard.press("Enter", { delay: 120 });
         await page.waitForFunction(
           (old) =>
             window.workstation.asset.slice(72).some((v, i) => v !== old[i]),
@@ -862,10 +936,45 @@ async function verify() {
       } else assert.deepEqual(bank, readFileSync(file));
       if (capture) await page.screenshot({ path: capture });
       assert.equal((await done)[0], 0, log.slice(-800));
-      assert.match(
-        log,
-        /display \d+ visible [1-9]\d* faults 0 links 15 processors 12/,
-      );
+      if (capture) writeFileSync(capture + ".observer.log", log);
+      if (xm) {
+        const { links, processors } = expectedPatch;
+        assert.match(
+          log,
+          new RegExp(
+            "display [0-9]+ visible [1-9][0-9]* faults 0 links " +
+              links +
+              " processors " +
+              processors +
+              "\\b",
+          ),
+        );
+        assert(Number(log.match(/projected PCM peak (\S+)/)?.[1]) > 0);
+        if (process.env.COMPUTER_EXECUTOR === "wasmtime") {
+          assert.match(log, /compositor wasmtime native_panes 0/);
+          assert.match(
+            log,
+            /stitch linked false native_validator true native_children 0 native_dsp 0/,
+          );
+          assert.match(log, /DSP modules [1-9]/);
+        } else if (!process.env.COMPUTER_EXECUTOR) {
+          assert.match(log, /boot native /);
+          assert.match(
+            log,
+            new RegExp(
+              "stitch linked true native_validator true native_children " +
+                (processors + 1) +
+                " native_dsp " +
+                processors +
+                "\\b",
+            ),
+          );
+        }
+      } else
+        assert.match(
+          log,
+          /display \d+ visible [1-9]\d* faults 0 links 15 processors 12/,
+        );
       const checkpoint = Buffer.from(
         await page.evaluate(() => window.workstation.asset),
       );

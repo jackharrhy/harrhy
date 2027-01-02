@@ -7,6 +7,19 @@ or a speaker input.
 The host controls access. Cartridges can exchange documents, draw frames,
 process sound and stream media through the resources they receive.
 
+@section[Names in this manual]{
+ComputerJack is the platform. A cartridge is a program. A host runs it.
+Stitch composes running programs into projects. Pattern edits a score.
+Pattern.app is a desktop application that can open an editor and a
+performance together. World hosts shared rooms, including the Workshop.
+
+The C SDK uses `cj_*` for service calls and `CJ_*` for data types.
+The callback symbols starting with `fe_cart_` and the low-level
+`fe_*` helpers belong to the C binding. Other languages can expose
+their own names for the same operations. The command-line launcher
+is `computerjack`.
+}
+
 @section[Core contract]{
 A cartridge describes what it needs. The host chooses which resources
 to grant. Only the host can publish a name, delegate access or revoke a
@@ -58,7 +71,7 @@ read the @ref[device/report]{device report}.
 A linked requirement names a check. The check covers its stated inputs
 and outcomes. Examples, design targets and implementation notes explain
 how to use the system. They add no conformance obligations. Source paths
-are relative to the computer directory.
+are relative to `computer/`.
 }
 
 @include[interface.fdoc]
@@ -119,6 +132,8 @@ open_notes :: proc(open: cj_open_Proc) -> CJ_Handle {
 @include[stream.fdoc]
 @include[callbacks.fdoc]
 
+@include[profiles.fdoc]
+
 @section[Conformance]{
 Guest tests run the same cartridge as native code and as a portable module.
 The host grants access to a document, schedules the instances and revokes
@@ -126,28 +141,32 @@ access between ticks. Only the host can change these grants. Each cart
 checks the results of its own calls. The runner also compares the number
 of calls and every command byte across targets.
 
-Run this command from the computer directory.
+Build the desktop dependencies before running the guest suite.
 
 @code{
+node build.ts desktop
 node tools/verify/spec/run.ts
 }
 
 The @ref[revocation]{revocation} and @ref[concurrent-edits]{concurrent edit}
-cases interleave independent callers in a fixed order. The @ref[project-views]{project views} case checks that two readers observe
-a host rewire and that revoking one leaves the other connected. The checkpoint case
-changes the writer locally. The audio test sends an impulse through the
-Delay processor. The media test checks a VP8 round trip. The graphics
+cases interleave independent callers in a fixed order.
+The @ref[project-views]{project views} case checks that two readers observe
+a host rewire and that revoking one leaves the other connected.
+The @ref[remote-execution]{execution case} changes the writer locally to
+exercise checkpoint restoration. The audio test sends an impulse through
+the Delay processor. The media test checks a VP8 round trip. The graphics
 test reads back an uploaded image using the native driver and, when
 enabled, Chrome WebGPU.
 
 Checks with a slash in the name use an external runner. List them by
-running the first command below. Pass a name to run one check. The
-admission check needs a matching World player. Run the output probe
+running the first command below. Pass a name to run one check.
+Commands marked PATH_TO_PLAYER need a matching World player. Run the output probe
 on a machine with a playback device and no period override.
 
 @code{
 node tools/verify/spec/checks.ts
 node tools/verify/spec/checks.ts network/documents
+node tools/verify/spec/checks.ts comparison/profiles
 node tools/verify/spec/checks.ts network/admission PATH_TO_PLAYER
 node tools/verify/spec/checks.ts device/output
 }
@@ -166,9 +185,26 @@ node tools/verify/lua/sdk.mjs
 }
 }
 
+@include[decisions.fdoc]
+
 @section[References]{
 These systems illustrate individual design choices. A ComputerJack host can
 implement the rules above without using any of them.
+
+@source[https://tutorials.renoise.com/pattern-matrix/]{Renoise pattern matrix}
+
+An order places a pattern in time. Editing a shared pattern changes
+each placement that refers to it.
+
+@source[https://github.com/kmatheussen/radium/blob/HEAD/common/nsmtracker.h]{Radium tracker structures}
+
+Separating the editor's position from the score lets each reader
+choose which part of a shared pattern to display.
+
+@source[https://msp.ucsd.edu/Pd_documentation/2.theory.of.operation.htm]{Pure Data scheduling}
+
+A control event can change what a processor does on its next block.
+A stream of audio samples has a different timing contract.
 
 @source[https://9p.io/sys/doc/names.html]{The Use of Name Spaces in Plan 9}
 

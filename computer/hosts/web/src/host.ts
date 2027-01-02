@@ -72,6 +72,7 @@ interface Slot {
   cursorChanged?: () => void;
   nested?: Nested;
   checkpoint?: number[];
+  panel?: { start(): void; visible: boolean };
   controls?: number[];
   projectValues?: number[];
   restoringControls?: boolean;
@@ -205,7 +206,8 @@ const SPEAKER_PIN = 4,
   PROJECTOR_PIN = IMAGE_PIN + 1;
 const BENTO_PIN = 7,
   BENTO_OUT = 1 << 22,
-  PROJECT_FIELDS = 1 << 23;
+  PROJECT_FIELDS = 1 << 23,
+  PARKABLE = 1 << 24;
 const IMAGE_OUT = 1 << 8;
 const MATERIAL_PIN = 15;
 const layout = (app: App | null) =>
@@ -1841,7 +1843,8 @@ async function desktop(
   const screen = 1;
   function detachScreen() {
     if (!projected && !paneImports) return;
-    for (const s of slots) if (s.worker) closeSlot(s.port, false, false);
+    for (const s of slots)
+      if (s.worker || s.panel) closeSlot(s.port, false, false);
     if (imports) imports.clear();
     else gpu?.unbindImportedSurface(screen);
     attenuation = 0xffffffff;
@@ -2090,7 +2093,7 @@ async function desktop(
   function collect(mix: Mixer, muted: boolean) {
     const speaker = sockets.find((j) => j.pin === SPEAKER_PIN);
     for (const s of slots) {
-      if (s.paused || !s.worker) continue;
+      if (s.paused || (!s.worker && !s.panel)) continue;
       s.nested?.collect(mix, muted || patchMuted);
       if (!s.app || s.app.surface || !(s.app.flags & (AUDIO_OUT | AUDIO_SINK)))
         continue;
@@ -2816,6 +2819,7 @@ async function desktop(
     if (!s) return;
     clearTimeout(s.watchdog);
     s.watchdog = 0;
+    s.panel = undefined;
     const oldHandle = s.handle;
     s.fields = undefined;
     const oldEpoch = s.epoch;
@@ -3040,20 +3044,55 @@ async function desktop(
       childImports && gpu
         ? gpu.createCompositorTarget(childImports)
         : display.createChildTarget();
-    s.worker = new Worker(
+    const launchPanel = () =>
+      startChild(s, app, compositor, childAliases, childImports, panelState);
+    if (
+      wall &&
+      app.flags & PARKABLE &&
+      app.flags & PROJECT_FIELDS &&
+      app.flags & (AUDIO_OUT | AUDIO_SINK) &&
+      !app.surface &&
+      !app.pack_path &&
+      !compositor
+    )
+      s.panel = { start: launchPanel, visible: false };
+    else launchPanel();
+    pendingImportUpdates.push({
+      port,
+      handle,
+      epoch,
+      w: 0,
+      h: 0,
+      present: true,
+    });
+    emitSlotState(s);
+  }
+
+  function startChild(
+    s: Slot,
+    app: App,
+    compositor: boolean,
+    childAliases: Map<string, string>,
+    childImports: Map<number, Shared> | undefined,
+    panelState?: Bytes,
+  ) {
+    const { port, instanceId: instId } = s;
+    const childWorker = (s.worker = new Worker(
       new URL(import.meta.env.DEV ? "src/worker.ts" : "worker.js", assetBase),
       {
         type: "module",
       },
-    );
+    ));
 
     const curRev = s.revSeq;
     s.worker.onerror = (e) => {
+      if (s.worker !== childWorker) return;
       if (s.instanceId !== instId || s.revSeq !== curRev) return;
       console.warn("Stitch child slot", port, "error:", e.message);
       closeSlot(port, false, true);
     };
     s.worker.onmessage = async ({ data }: MessageEvent<Response>) => {
+      if (s.worker !== childWorker) return;
       if (stopped || !data || typeof data !== "object") return;
       if (
         data.session >>> 0 !== sessionId ||
@@ -3139,7 +3178,7 @@ async function desktop(
           }
           s.nested = nested;
         }
-        s.processor = data.processor;
+        s.processor ??= data.processor;
         s.processorData = data.processorData;
         // Control changes republish the graph. Share the immutable bank with
         // the isolated mixer and its helpers instead of cloning it per knob.
@@ -3176,7 +3215,7 @@ async function desktop(
         s.dtUnits = data.dtUnits || 5;
         s.bootReady = true;
         s.state = s.paused ? STITCH_PORT_PAUSED : STITCH_PORT_LIVE;
-        s.pendingEvents.push({
+        s.pendingEvents.unshift({
           type: "viewport",
           w: s.w,
           h: s.h,
@@ -3464,7 +3503,9 @@ async function desktop(
         library: library(childAliases),
         invite: roomInvite,
         localProfile,
-        panelState,
+        parkable: !!s.panel,
+        panelState:
+          s.panel && s.checkpoint ? Uint8Array.from(s.checkpoint) : panelState,
         bentoInput:
           !app.surface &&
           !s.owner &&
@@ -3495,19 +3536,76 @@ async function desktop(
       },
       BOOT_WATCHDOG_MS,
     );
-    pendingImportUpdates.push({
-      port,
-      handle,
-      epoch,
-      w: 0,
-      h: 0,
-      present: true,
-    });
-    emitSlotState(s);
+  }
+
+  // Each worker reserves independent Wasm address spaces for firmware and guest.
+  // Keep the surface, DSP instance and lease alive when a panel yields its worker.
+  const panelConcurrency = Math.min(
+    16,
+    Math.max(4, navigator.hardwareConcurrency || 4),
+  );
+  function schedulePanels() {
+    const queuedPanels: Slot[] = [],
+      idle: Slot[] = [];
+    let free = panelConcurrency;
+    for (const s of slots) {
+      if (!s.panel) continue;
+      if (!s.worker) {
+        if (
+          !s.paused &&
+          (!s.publishedLive || s.pendingEvents.length || s.panel.visible)
+        )
+          queuedPanels.push(s);
+        continue;
+      }
+      free--;
+      if (
+        s.bootReady &&
+        s.publishedLive &&
+        !s.inFlight &&
+        !s.heldMods &&
+        !s.pendingEvents.length &&
+        s.checkpoint?.length &&
+        s.controls &&
+        s.move === null
+      )
+        idle.push(s);
+    }
+    if (!queuedPanels.length) return;
+    const priority = (s: Slot) =>
+      s.pendingEvents.length
+        ? 3
+        : !s.publishedLive
+          ? 2
+          : s.panel?.visible
+            ? 1
+            : 0;
+    queuedPanels.sort((a, b) => priority(b) - priority(a));
+    idle.sort((a, b) => priority(b) - priority(a));
+    for (const s of queuedPanels) {
+      if (!free) {
+        const victim = idle.pop();
+        if (!victim || priority(victim) >= priority(s)) break;
+        victim.worker!.terminate();
+        victim.worker = null;
+        victim.bootReady = false;
+        victim.accMs = 0;
+        clearTimeout(victim.watchdog);
+        victim.watchdog = 0;
+      } else free--;
+      s.panel!.start();
+    }
   }
 
   function applyStageBOutputs(frame: Frame) {
     if (!stageBActive) return;
+    if (frame.drawOps != null) {
+      for (const s of slots) if (s.panel) s.panel.visible = false;
+      for (const c of frame.composites ?? []) {
+        const s = findSlotByHandle(c.handle, c.epoch);
+        if (s?.panel && c.imported) s.panel.visible = true;
+      }
+    }
     for (const ev of frame.worldEvents) {
       if (ev.eventId !== RESTORE_ASSET || ev.data.byteLength <= 4) continue;
       const epoch = new DataView(ev.data.buffer, ev.data.byteOffset).getUint32(
@@ -3569,7 +3667,10 @@ async function desktop(
           const s = findSlotByHandle(c.handle, c.arg0);
           if (s && s.paused) {
             s.paused = false;
-            s.state = s.bootReady ? STITCH_PORT_LIVE : STITCH_PORT_BOOTING;
+            s.state =
+              s.bootReady || (s.panel && s.publishedLive)
+                ? STITCH_PORT_LIVE
+                : STITCH_PORT_BOOTING;
             emitSlotState(s);
           }
         } else if (c.op === STITCH_CTL_RESTART) {
@@ -3913,6 +4014,7 @@ async function desktop(
 
   function advance(delta: number) {
     if (stageBActive) {
+      schedulePanels();
       if (!parentPane) syncPatch();
       for (let i = 0; i < slots.length; i++) {
         const s = slots[i];

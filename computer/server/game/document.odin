@@ -31,39 +31,37 @@ payload_path :: proc(action:u32)->string { return action==STUDIO_ACTION ? STUDIO
 
 FIELD_PATH :: "mnt/net/finish"
 DOC_FIELD :: 0x46475550
-DOC_FETCH :: 0x46475244
+DOC_FETCH :: 0x46474154
 Field_Upload :: struct { generation:u64, bytes:[dynamic]byte }
 
 // Pipeline independent rows of the same transfer. One page of payload per
 // batch bounds scratch space, while the file grant governs the total size.
-transfer_field :: proc(c: ^Client, action: u32, tick: u64, data: []byte) -> bool {
+upload_field :: proc(c: ^Client, data: []byte) -> bool {
     ROW :: len(n.Digest)
     requests, replies: [4096 / ROW]n.Message
     for base := 0; base < len(data); base += len(requests)*ROW {
         count := min(len(requests), (len(data)-base+ROW-1)/ROW)
         for i in 0..<count {
             off := base + i*ROW
-            m := n.Message{kind=.Read, action=action, player=c.seat, sequence=tick, subject=u32(off)}
-            if action == DOC_FIELD { m.argument = u32(copy(m.digest[:],data[off:])) }
+            m := n.Message{kind=.Read, action=DOC_FIELD, player=c.seat, subject=u32(off)}
+            m.argument = u32(copy(m.digest[:],data[off:]))
             requests[i] = m
         }
         if !q.exchange(&c.socket, requests[:count], replies[:count]) { return false }
         for &ack,i in replies[:count] {
             req := requests[i]
             if ack.status != .OK || ack.kind != .Read || ack.subject != req.subject + req.argument { return false }
-            if action == DOC_FETCH {
-                if ack.argument != u32(len(data)) { return false }
-                copy(data[int(req.subject):],ack.digest[:])
-            }
+
         }
     }
     return true
 }
 
 fetch_field :: proc(c:^Client,tick:u64,nbytes:u32) -> ([]byte,bool) {
-    data:=make([]byte,int(nbytes))
-    if !transfer_field(c,DOC_FETCH,tick,data) { delete(data); return nil,false }
-    return data,true
+    header:=q.request(&c.socket,{kind=.Read,player=c.seat,action=DOC_FETCH,sequence=tick,argument=nbytes})
+    if header.status!=.OK || header.kind!=.Read || header.action!=DOC_FETCH ||
+       header.sequence!=tick || header.argument!=nbytes || nbytes==0 { return nil,false }
+    return read_attachment(c,header,context.allocator)
 }
 
 DOC_NOTE :: 0x464e4f54
@@ -107,10 +105,11 @@ document_request :: proc(s:^Authority,peer:^n.Peer,m:n.Message,attachment:^[]byt
     }
     if m.action==DOC_FETCH {
         data:=s.fields[m.sequence]
-        if int(m.subject)>=len(data) { return denied }
-        reply:=n.Message{kind=.Read,argument=u32(len(data)),subject=m.subject}
-        copy(reply.digest[:],data[m.subject:])
-        return reply
+        // Each peer replays the same immutable payload. Return one attachment
+        // so a large score does not stall the room for hundreds of round trips.
+        if attachment==nil || m.subject!=0 || len(data)==0 || len(data)!=int(m.argument) {return denied}
+        attachment^=data
+        return {kind=.Read,action=DOC_FETCH,sequence=m.sequence,argument=m.argument,digest=a.digest(data)}
     }
     if m.action==DOC_SAVE {
         if s.receipts==nil { return denied }
@@ -154,6 +153,10 @@ read_mount :: proc(c:^Client,subject:u32,heap:mem.Allocator)->([]byte,bool) {
     header:=q.request(&c.socket,{kind=.Read,player=c.seat,action=DOC_MOUNT,subject=subject})
     if header.status!=.OK || header.kind!=.Read || header.action!=DOC_MOUNT ||
        header.subject!=subject || header.argument==0 {return nil,false}
+    return read_attachment(c,header,heap)
+}
+
+read_attachment :: proc(c:^Client,header:n.Message,heap:mem.Allocator)->([]byte,bool) {
     data:=make([]byte,int(header.argument),heap)
     if !q.read_exact(&c.socket,data) || a.digest(data)!=header.digest {
         delete(data,heap)

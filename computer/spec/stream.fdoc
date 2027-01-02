@@ -34,6 +34,8 @@ Op  Name     Arguments                          Result
 Bytes occupy the remaining body. Names are ASCII with a single line
 feed after each. The root lists clock, hello and notes in that order.
 Open accepts these exact names with or without one leading slash.
+An omitted rights word is Invalid. An empty name after a complete
+rights word is Denied. A name includes every remaining byte, even a zero.
 Use @ref[abi/rights]{Read, Write and Observe} and the 24-byte
 @ref[abi/stat]{document status} layout. Each open gets an independent
 observation cursor at the current revision. Its nonzero number belongs
@@ -54,7 +56,8 @@ Clock contains the notes revision as a u64 and has that same revision.
 It measures commits, not wall time. Identical saves leave both unchanged.
 
 @require[network/documents]{
-The document service returns up to count bytes. Reading at the end succeeds.
+The document service returns up to count bytes. A nonzero count before
+the end must return at least one byte on success. Reading at the end succeeds.
 A save replaces all bytes of notes. Check a nonzero expected revision
 before comparing bytes. A changed check returns one once per observed
 revision change and zero thereafter. Several edits may coalesce.
@@ -85,6 +88,49 @@ Client -> Service : Changed through B
 Service --> Client : One
 }
 
+@require[comparison/profiles]{
+Each probe service must return the specified status and result for the
+same private fixture requests. A malformed tick must return Invalid
+without a tick number. A rejected route must leave the connection
+and revision unchanged. Editing one instance must leave its sibling
+unchanged, including when both share a definition.
+}
+
+The Go and Limbo services and an adapter for the production host
+also accept a private test mode. The comparison exercises document
+grants, ticks, live audio negotiation and edits through two views
+of a child project. Its additional operations belong only to the
+test fixture. The comparison does not execute a guest binary or
+render a room.
+
+@code{
+node tools/verify/spec/compare.ts
+node tools/verify/spec/compare.ts --bench
+node tools/verify/spec/compare.ts --limbo --bench
+}
+
+@section[Programs and execution engines]{
+A client can be a program compiled for a virtual machine. The host gives
+the program a private stream connected to a fresh service. The program
+sends requests and receives replies. A second service can run the same
+program unchanged when its execution environment supplies the same
+stream. The bytecode format and the service protocol are independent.
+
+For a portable execution claim, record the digest of the program, the
+execution engine, the service implementation and the observed exchanges.
+Changing the service must not require recompiling the client. Test the
+result of each exchange, including refused operations. Report shared
+components explicitly. A Limbo program run by a Dis interpreter against
+a Go service tests that pairing. It does not show that Go itself
+decodes Dis instructions.
+
+A host can also supply a virtual machine for a guest written for another
+instruction set. Report such a combination separately from the service
+alone. Attribute guest instructions, input construction, resource
+decisions, command validation and presentation to the components that
+perform them. A recorded reply cannot substitute for executing the guest.
+}
+
 To check another implementation, give the client a path to the service
 executable. The client starts a new process for each test stream.
 
@@ -94,6 +140,8 @@ node tools/verify/spec/stream/client.mjs ./my-service
 
 @code[files]{
 tools/verify/spec/stream/service.c
+tools/verify/spec/probe/protocol.txt
+tools/verify/spec/blackbox.mjs
 tools/verify/spec/stream/client.mjs
 }
 }

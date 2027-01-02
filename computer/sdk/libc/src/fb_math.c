@@ -185,9 +185,19 @@ static double trig64(double x, int cosine) {
     double q, r, term, sum;
     int i, odd, k;
     if (!isfinite(x)) return x - x;
-    q = fabs(x) < M_PI_4 ? 0 : quarters(fabs(x));
-    i = (int)(q + 0.5);
-    r = fabs(x) < M_PI_4 ? fabs(x) : (q - i) * M_PI_2;
+    /* Split pi/2 into pieces of at most 33 bits. Below 2^19 the quadrant
+       fits in 19 bits, so each product is exact even near a zero. */
+    if (fabs(x) < 0x1p19) {
+        i = (int)(fabs(x) * M_2_PI + 0.5);
+        r = fabs(x) - i * 0x1.921fb544p+0;
+        r -= i * 0x1.0b4611a6p-34;
+        r -= i * 0x1.3198a2ep-69;
+        r -= i * 0x1.b839a24p-104;
+    } else {
+        q = quarters(fabs(x));
+        i = (int)(q + 0.5);
+        r = (q - i) * M_PI_2;
+    }
     i += cosine;
     odd = !(i & 1);
     term = odd ? r : 1.0;

@@ -5,9 +5,8 @@ export XDG_RUNTIME_DIR="$TMPDIR/xdg" FONTCONFIG_FILE="$SDK/fonts.conf"
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 echo '<fontconfig></fontconfig>' > "$FONTCONFIG_FILE"
 export WINEPREFIX="$TMPDIR/wine" WINEDEBUG=-all
-mkdir -p "$SDK/bin/x64" target/migration/wasm/bin
+mkdir -p "$SDK/bin/x64"
 cp "$SDK"/dx*.dll "$SDK/bin/x64/"
-cp "$SDK"/*140*.dll target/migration/wasm/bin/
 # MS headers use inconsistent casing even within a single SDK. Let Clang
 # resolve includes as on Windows, without modifying the source headers.
 python3 - <<'PY'

@@ -1,6 +1,11 @@
 {
   "title": "ComputerJack programmer's manual",
   "toc": [
+    {
+      "id": "names-in-this-manual",
+      "title": "Names in this manual",
+      "depth": 1
+    },
     { "id": "core-contract", "title": "Core contract", "depth": 1 },
     { "id": "programs-and-hosts", "title": "Programs and hosts", "depth": 1 },
     {
@@ -22,6 +27,11 @@
       "depth": 1
     },
     { "id": "calls", "title": "Calls", "depth": 1 },
+    {
+      "id": "guest-request-encoding",
+      "title": "Guest request encoding",
+      "depth": 1
+    },
     { "id": "errors", "title": "Errors", "depth": 1 },
     { "id": "data-layouts", "title": "Data layouts", "depth": 1 },
     { "id": "writing-a-cartridge", "title": "Writing a cartridge", "depth": 1 },
@@ -106,6 +116,11 @@
       "depth": 1
     },
     {
+      "id": "composing-a-child-surface",
+      "title": "Composing a child surface",
+      "depth": 1
+    },
+    {
       "id": "pattern-and-the-score",
       "title": "Pattern and the score",
       "depth": 1
@@ -161,418 +176,767 @@
       "depth": 1
     },
     {
+      "id": "programs-and-execution-engines",
+      "title": "Programs and execution engines",
+      "depth": 2
+    },
+    {
       "id": "writing-a-lua-cartridge",
       "title": "Writing a Lua cartridge",
       "depth": 1
     },
+    {
+      "id": "conformance-profiles",
+      "title": "Conformance profiles",
+      "depth": 1
+    },
     { "id": "conformance", "title": "Conformance", "depth": 1 },
+    { "id": "design-decisions", "title": "Design decisions", "depth": 1 },
     { "id": "references", "title": "References", "depth": 1 }
   ],
   "anchors": [
     {
       "id": "abi/rights",
+      "kind": "def",
       "file": "spec/resources.fdoc",
       "line": 22,
       "backlinks": [
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 33 },
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 41 },
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 49 },
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 65 },
-        { "kind": "ref", "file": "spec/stream.fdoc", "line": 37 }
+        {
+          "kind": "ref",
+          "file": "spec/interface.fdoc",
+          "from": "",
+          "line": 33
+        },
+        {
+          "kind": "ref",
+          "file": "spec/interface.fdoc",
+          "from": "",
+          "line": 41
+        },
+        {
+          "kind": "ref",
+          "file": "spec/interface.fdoc",
+          "from": "",
+          "line": 49
+        },
+        {
+          "kind": "ref",
+          "file": "spec/interface.fdoc",
+          "from": "",
+          "line": 65
+        },
+        { "kind": "ref", "file": "spec/stream.fdoc", "from": "", "line": 39 },
+        {
+          "kind": "ref",
+          "file": "spec/decisions.fdoc",
+          "from": "why/host-grants",
+          "line": 10
+        }
       ]
     },
     {
       "id": "revocation",
+      "kind": "require",
       "file": "spec/resources.fdoc",
       "line": 60,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 135 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 19 },
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 151 },
+        {
+          "kind": "ref",
+          "file": "spec/decisions.fdoc",
+          "from": "why/host-grants",
+          "line": 11
+        }
+      ]
     },
     {
       "id": "concurrent-edits",
+      "kind": "require",
       "file": "spec/resources.fdoc",
       "line": 84,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 135 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 19 },
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 151 }
+      ]
     },
     {
       "id": "document-pages",
+      "kind": "require",
       "file": "spec/resources.fdoc",
       "line": 92,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 19 }
+      ]
     },
     {
       "id": "document-observers",
+      "kind": "require",
       "file": "spec/resources.fdoc",
       "line": 136,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 19 }
+      ]
     },
     {
       "id": "abi/handle",
+      "kind": "def",
       "file": "spec/interface.fdoc",
-      "line": 107,
-      "backlinks": [{ "kind": "ref", "file": "spec/surfaces.fdoc", "line": 39 }]
+      "line": 143,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/surfaces.fdoc", "from": "", "line": 39 }
+      ]
     },
     {
       "id": "abi/stat",
+      "kind": "def",
       "file": "spec/interface.fdoc",
-      "line": 116,
+      "line": 152,
       "backlinks": [
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 28 },
-        { "kind": "ref", "file": "spec/stream.fdoc", "line": 38 }
+        {
+          "kind": "ref",
+          "file": "spec/interface.fdoc",
+          "from": "",
+          "line": 28
+        },
+        { "kind": "ref", "file": "spec/stream.fdoc", "from": "", "line": 40 }
       ]
     },
     {
       "id": "abi/page",
+      "kind": "def",
       "file": "spec/interface.fdoc",
-      "line": 128,
+      "line": 164,
       "backlinks": [
-        { "kind": "ref", "file": "spec/resources.fdoc", "line": 101 },
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 41 }
+        {
+          "kind": "ref",
+          "file": "spec/resources.fdoc",
+          "from": "",
+          "line": 101
+        },
+        { "kind": "ref", "file": "spec/interface.fdoc", "from": "", "line": 41 }
       ]
     },
     {
       "id": "abi/kind",
+      "kind": "def",
       "file": "spec/interface.fdoc",
-      "line": 137,
+      "line": 173,
       "backlinks": [
-        { "kind": "ref", "file": "spec/services.fdoc", "line": 158 }
+        {
+          "kind": "ref",
+          "file": "spec/services.fdoc",
+          "from": "abi/stream-kind",
+          "line": 158
+        }
       ]
     },
     {
       "id": "abi/gpu-cmd",
+      "kind": "def",
       "file": "spec/interface.fdoc",
-      "line": 153,
+      "line": 189,
       "backlinks": [
-        { "kind": "ref", "file": "spec/execution.fdoc", "line": 113 },
-        { "kind": "ref", "file": "spec/services.fdoc", "line": 47 },
-        { "kind": "ref", "file": "spec/surfaces.fdoc", "line": 41 }
+        {
+          "kind": "ref",
+          "file": "spec/execution.fdoc",
+          "from": "",
+          "line": 125
+        },
+        { "kind": "ref", "file": "spec/services.fdoc", "from": "", "line": 47 },
+        { "kind": "ref", "file": "spec/surfaces.fdoc", "from": "", "line": 41 }
       ]
     },
     {
       "id": "cart/frame",
+      "kind": "def",
       "file": "spec/execution.fdoc",
-      "line": 2,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 47 }]
+      "line": 13,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 60 },
+        { "kind": "ref", "file": "spec/stitch.fdoc", "from": "", "line": 216 }
+      ]
     },
     {
       "id": "tick-input",
+      "kind": "require",
       "file": "spec/execution.fdoc",
-      "line": 80,
-      "backlinks": [{ "kind": "ref", "file": "spec/games.fdoc", "line": 17 }]
+      "line": 91,
+      "backlinks": [
+        {
+          "kind": "ref",
+          "file": "spec/games.fdoc",
+          "from": "engine/steps",
+          "line": 17
+        },
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 21 }
+      ]
     },
     {
       "id": "frame-output",
+      "kind": "require",
       "file": "spec/execution.fdoc",
-      "line": 117,
-      "backlinks": []
+      "line": 129,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 21 }
+      ]
     },
     {
       "id": "filesystem",
+      "kind": "require",
       "file": "spec/services.fdoc",
       "line": 2,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 19 }
+      ]
     },
     {
       "id": "graphics",
+      "kind": "require",
       "file": "spec/services.fdoc",
       "line": 39,
-      "backlinks": [{ "kind": "ref", "file": "spec/surfaces.fdoc", "line": 63 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/surfaces.fdoc", "from": "", "line": 63 },
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 23 },
+        {
+          "kind": "ref",
+          "file": "spec/decisions.fdoc",
+          "from": "why/borrowed-images",
+          "line": 44
+        }
+      ]
     },
     {
       "id": "remote-execution",
+      "kind": "require",
       "file": "spec/services.fdoc",
       "line": 73,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 21 },
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 155 }
+      ]
     },
     {
       "id": "room/execution",
+      "kind": "require",
       "file": "spec/services.fdoc",
       "line": 80,
-      "backlinks": [{ "kind": "ref", "file": "spec/remote.fdoc", "line": 110 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/remote.fdoc", "from": "", "line": 110 },
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 33 }
+      ]
     },
     {
       "id": "dsp",
+      "kind": "require",
       "file": "spec/services.fdoc",
       "line": 100,
-      "backlinks": [{ "kind": "ref", "file": "spec/signals.fdoc", "line": 81 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/signals.fdoc", "from": "", "line": 81 },
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 25 }
+      ]
     },
     {
       "id": "media",
+      "kind": "require",
       "file": "spec/services.fdoc",
       "line": 132,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 27 },
+        {
+          "kind": "ref",
+          "file": "spec/decisions.fdoc",
+          "from": "why/typed-cables",
+          "line": 34
+        }
+      ]
     },
     {
       "id": "abi/stream-direction",
+      "kind": "def",
       "file": "spec/services.fdoc",
       "line": 149,
       "backlinks": []
     },
     {
       "id": "abi/stream-kind",
+      "kind": "def",
       "file": "spec/services.fdoc",
       "line": 157,
       "backlinks": []
     },
     {
       "id": "abi/stream-profile",
+      "kind": "def",
       "file": "spec/services.fdoc",
       "line": 165,
       "backlinks": [
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 75 }
+        { "kind": "ref", "file": "spec/interface.fdoc", "from": "", "line": 75 }
       ]
     },
     {
       "id": "abi/endpoint",
+      "kind": "def",
       "file": "spec/services.fdoc",
       "line": 177,
       "backlinks": [
-        { "kind": "ref", "file": "spec/interface.fdoc", "line": 74 }
+        {
+          "kind": "ref",
+          "file": "spec/interface.fdoc",
+          "from": "",
+          "line": 74
+        },
+        {
+          "kind": "ref",
+          "file": "spec/interface.fdoc",
+          "from": "",
+          "line": 103
+        }
       ]
     },
     {
       "id": "audio/note",
+      "kind": "def",
       "file": "spec/signals.fdoc",
       "line": 20,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 48 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 61 }
+      ]
     },
     {
       "id": "device/report",
+      "kind": "def",
       "file": "spec/devices.fdoc",
       "line": 19,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 56 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 69 }
+      ]
     },
     {
       "id": "browser/devices",
+      "kind": "require",
       "file": "spec/devices.fdoc",
       "line": 57,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 25 }
+      ]
     },
     {
       "id": "device/output",
+      "kind": "require",
       "file": "spec/devices.fdoc",
       "line": 92,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 25 }
+      ]
     },
     {
       "id": "graphics/surface",
+      "kind": "def",
       "file": "spec/surfaces.fdoc",
       "line": 29,
       "backlinks": [
-        { "kind": "ref", "file": "spec/spec.fdoc", "line": 49 },
-        { "kind": "ref", "file": "spec/services.fdoc", "line": 61 }
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 62 },
+        { "kind": "ref", "file": "spec/services.fdoc", "from": "", "line": 61 },
+        {
+          "kind": "ref",
+          "file": "spec/decisions.fdoc",
+          "from": "why/borrowed-images",
+          "line": 42
+        }
       ]
     },
     {
       "id": "surface-hit",
+      "kind": "require",
       "file": "spec/surfaces.fdoc",
       "line": 85,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 23 }
+      ]
     },
     {
       "id": "room/identity",
+      "kind": "def",
       "file": "spec/identity.fdoc",
       "line": 7,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 53 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 66 }
+      ]
     },
     {
       "id": "network/admission",
+      "kind": "require",
       "file": "spec/identity.fdoc",
       "line": 42,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 33 }
+      ]
     },
     {
       "id": "room/record",
+      "kind": "def",
       "file": "spec/network.fdoc",
       "line": 38,
       "backlinks": [
-        { "kind": "ref", "file": "spec/spec.fdoc", "line": 54 },
-        { "kind": "ref", "file": "spec/services.fdoc", "line": 95 }
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 67 },
+        { "kind": "ref", "file": "spec/services.fdoc", "from": "", "line": 95 }
       ]
     },
     {
       "id": "network/journal",
+      "kind": "require",
       "file": "spec/network.fdoc",
       "line": 66,
-      "backlinks": [{ "kind": "ref", "file": "spec/network.fdoc", "line": 116 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/network.fdoc", "from": "", "line": 116 },
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 33 }
+      ]
     },
     {
       "id": "room/baseline",
+      "kind": "def",
       "file": "spec/network.fdoc",
       "line": 99,
-      "backlinks": [{ "kind": "ref", "file": "spec/games.fdoc", "line": 70 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/games.fdoc", "from": "", "line": 70 }
+      ]
     },
     {
       "id": "network/formats",
+      "kind": "require",
       "file": "spec/remote.fdoc",
       "line": 85,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 27 }
+      ]
+    },
+    {
+      "id": "project/instance",
+      "kind": "def",
+      "file": "spec/stitch.fdoc",
+      "line": 16,
+      "backlinks": [
+        {
+          "kind": "transclude",
+          "file": "spec/decisions.fdoc",
+          "from": "why/one-performance",
+          "line": 18
+        }
+      ]
     },
     {
       "id": "stitch/boundary",
+      "kind": "require",
       "file": "spec/stitch.fdoc",
-      "line": 27,
-      "backlinks": []
+      "line": 33,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 29 }
+      ]
     },
     {
       "id": "stitch/inspection",
+      "kind": "require",
       "file": "spec/stitch.fdoc",
-      "line": 45,
-      "backlinks": []
+      "line": 51,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 29 }
+      ]
     },
     {
       "id": "stitch/replacement",
+      "kind": "require",
       "file": "spec/stitch.fdoc",
-      "line": 57,
-      "backlinks": []
+      "line": 63,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 29 }
+      ]
     },
     {
       "id": "project-views",
+      "kind": "require",
       "file": "spec/stitch.fdoc",
-      "line": 109,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 136 }]
+      "line": 115,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 29 },
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 153 }
+      ]
+    },
+    {
+      "id": "stitch/composition",
+      "kind": "require",
+      "file": "spec/stitch.fdoc",
+      "line": 219,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 29 }
+      ]
     },
     {
       "id": "pattern/view",
+      "kind": "require",
       "file": "spec/pattern.fdoc",
       "line": 3,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 31 }
+      ]
     },
     {
       "id": "pattern/identity",
+      "kind": "require",
       "file": "spec/pattern.fdoc",
       "line": 21,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 31 }
+      ]
     },
     {
       "id": "pattern/editor",
+      "kind": "require",
       "file": "spec/pattern.fdoc",
       "line": 38,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 31 },
+        {
+          "kind": "ref",
+          "file": "spec/decisions.fdoc",
+          "from": "why/one-performance",
+          "line": 24
+        }
+      ]
     },
     {
       "id": "pattern/instruments",
+      "kind": "require",
       "file": "spec/pattern.fdoc",
       "line": 46,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 31 }
+      ]
     },
     {
       "id": "pattern/performance",
+      "kind": "require",
       "file": "spec/pattern.fdoc",
       "line": 62,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 31 }
+      ]
     },
     {
       "id": "pattern/pcm",
+      "kind": "require",
       "file": "spec/pattern.fdoc",
       "line": 70,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 31 }
+      ]
     },
     {
       "id": "pattern/tracks",
+      "kind": "require",
       "file": "spec/pattern.fdoc",
       "line": 108,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 31 }
+      ]
     },
     {
       "id": "pattern/import",
+      "kind": "require",
       "file": "spec/pattern.fdoc",
       "line": 128,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 31 }
+      ]
     },
     {
       "id": "pattern/reveal",
+      "kind": "require",
       "file": "spec/pattern.fdoc",
       "line": 139,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 31 },
+        {
+          "kind": "ref",
+          "file": "spec/decisions.fdoc",
+          "from": "why/one-performance",
+          "line": 23
+        }
+      ]
     },
     {
       "id": "workshop/start",
+      "kind": "require",
       "file": "spec/workshop.fdoc",
       "line": 5,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 35 }
+      ]
     },
     {
       "id": "workshop/device",
+      "kind": "require",
       "file": "spec/workshop.fdoc",
       "line": 17,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 35 }
+      ]
     },
     {
       "id": "workshop/drop",
+      "kind": "require",
       "file": "spec/workshop.fdoc",
       "line": 30,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 35 }
+      ]
     },
     {
       "id": "workshop/reset",
+      "kind": "require",
       "file": "spec/workshop.fdoc",
       "line": 49,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 35 }
+      ]
     },
     {
       "id": "room/performances",
+      "kind": "require",
       "file": "spec/workshop.fdoc",
       "line": 65,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 35 }
+      ]
     },
     {
       "id": "engine/steps",
+      "kind": "def",
       "file": "spec/games.fdoc",
       "line": 16,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 50 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 63 }
+      ]
     },
     {
       "id": "engine/pick",
+      "kind": "def",
       "file": "spec/games.fdoc",
       "line": 104,
       "backlinks": [
-        { "kind": "ref", "file": "spec/surfaces.fdoc", "line": 106 }
+        { "kind": "ref", "file": "spec/surfaces.fdoc", "from": "", "line": 106 }
       ]
     },
     {
       "id": "replay/workshop",
+      "kind": "require",
       "file": "spec/games.fdoc",
       "line": 126,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 35 }
+      ]
     },
     {
       "id": "service/names",
+      "kind": "def",
       "file": "spec/providers.fdoc",
       "line": 6,
       "backlinks": []
     },
     {
       "id": "host/resources",
+      "kind": "require",
       "file": "spec/providers.fdoc",
       "line": 31,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 19 }
+      ]
     },
     {
       "id": "host/routes",
+      "kind": "require",
       "file": "spec/providers.fdoc",
       "line": 59,
-      "backlinks": []
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 29 },
+        {
+          "kind": "ref",
+          "file": "spec/decisions.fdoc",
+          "from": "why/typed-cables",
+          "line": 33
+        }
+      ]
     },
     {
       "id": "service/stream",
+      "kind": "def",
       "file": "spec/stream.fdoc",
       "line": 8,
       "backlinks": [
-        { "kind": "ref", "file": "spec/spec.fdoc", "line": 55 },
-        { "kind": "ref", "file": "spec/network.fdoc", "line": 25 }
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 68 },
+        {
+          "kind": "ref",
+          "file": "spec/interface.fdoc",
+          "from": "",
+          "line": 113
+        },
+        { "kind": "ref", "file": "spec/network.fdoc", "from": "", "line": 25 }
       ]
     },
     {
       "id": "network/documents",
+      "kind": "require",
       "file": "spec/stream.fdoc",
-      "line": 56,
-      "backlinks": []
+      "line": 58,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 37 }
+      ]
+    },
+    {
+      "id": "comparison/profiles",
+      "kind": "require",
+      "file": "spec/stream.fdoc",
+      "line": 91,
+      "backlinks": [
+        { "kind": "ref", "file": "spec/profiles.fdoc", "from": "", "line": 39 }
+      ]
     },
     {
       "id": "library/lua",
+      "kind": "def",
       "file": "spec/callbacks.fdoc",
       "line": 2,
-      "backlinks": [{ "kind": "ref", "file": "spec/spec.fdoc", "line": 50 }]
+      "backlinks": [
+        { "kind": "ref", "file": "spec/spec.fdoc", "from": "", "line": 63 }
+      ]
+    },
+    {
+      "id": "why/host-grants",
+      "kind": "decision",
+      "file": "spec/decisions.fdoc",
+      "line": 6,
+      "backlinks": []
+    },
+    {
+      "id": "why/one-performance",
+      "kind": "decision",
+      "file": "spec/decisions.fdoc",
+      "line": 17,
+      "backlinks": []
+    },
+    {
+      "id": "why/typed-cables",
+      "kind": "decision",
+      "file": "spec/decisions.fdoc",
+      "line": 29,
+      "backlinks": []
+    },
+    {
+      "id": "why/borrowed-images",
+      "kind": "decision",
+      "file": "spec/decisions.fdoc",
+      "line": 39,
+      "backlinks": []
     }
   ],
   "abi": {
@@ -839,9 +1203,25 @@
     {
       "kind": "tag",
       "name": "section",
-      "args": "Core contract",
+      "args": "Names in this manual",
       "file": "spec/spec.fdoc",
       "line": 10,
+      "sectionId": "names-in-this-manual",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nComputerJack is the platform. A cartridge is a program. A host runs it.\nStitch composes running programs into projects. Pattern edits a score.\nPattern.app is a desktop application that can open an editor and a\nperformance together. World hosts shared rooms, including the Workshop.\n\nThe C SDK uses `cj_*` for service calls and `CJ_*` for data types.\nThe callback symbols starting with `fe_cart_` and the low-level\n`fe_*` helpers belong to the C binding. Other languages can expose\ntheir own names for the same operations. The command-line launcher\nis `computerjack`.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Core contract",
+      "file": "spec/spec.fdoc",
+      "line": 23,
       "sectionId": "core-contract",
       "depth": 1,
       "children": [
@@ -854,7 +1234,7 @@
           "name": "code",
           "args": "",
           "file": "spec/spec.fdoc",
-          "line": 15,
+          "line": 28,
           "children": [
             {
               "kind": "text",
@@ -1169,7 +1549,7 @@
       "children": [
         {
           "kind": "text",
-          "text": "\nA connection carries data from an output to a compatible input. The host\nchecks access at both ends and verifies that the input accepts the output's\ndata type before it connects them. A failed request leaves existing\nconnections unchanged.\n\nCheck the direction, kind, lifetime and grants of both endpoints before\ninterpreting the format fields. A matching format grants no access.\nExpose any conversion as a node. If no representation is compatible,\nreport Unsupported and keep the old route.\n\nResolve these checks when establishing a route. The host can then pass\nimages or sample buffers directly until an endpoint, grant or device\nchanges. Retiring a route prevents new submissions through it. A profile\ndefines which accepted buffers may drain. Reusing memory cannot restore\naccess to a retired route.\n\nStitch prefers a common device, then a shared region, then a common\nstream format. A host may select a different path with the same observable\nresults.\n\nDevice identifiers have meaning only within the host that issued them.\nTwo machines reporting the same number cannot assume they share a device.\n\nFor example, a camera and a projector on the same graphics device can pass\nan image directly. A remote projector may need a stream. Disconnecting the\ncamera stops delivery in either case. The receiver must distinguish a\ndisconnected input from a camera still producing the same frame.\n\n"
+          "text": "\nA connection carries data from an output to a compatible input. The host\nchecks access at both ends and verifies that the input accepts the output's\ndata type before it connects them. A failed request leaves existing\nconnections unchanged.\n\nCheck the direction, kind, lifetime and grants of both endpoints before\ninterpreting the format fields. A matching format grants no access.\nA change of signal type requires a node. For example, an oscilloscope\nturns audio into an image. Encoding the same audio for transport preserves\nits type. The host can negotiate PCM or Opus without a project edit.\nIf no representation is compatible,\nreport Unsupported and keep the old route.\n\nResolve these checks when establishing a route. The host can then pass\nimages or sample buffers directly until an endpoint, grant or device\nchanges. Retiring a route prevents new submissions through it. A profile\ndefines which accepted buffers may drain. Reusing memory cannot restore\naccess to a retired route.\n\nStitch prefers a common device, then a shared region, then a common\nstream format. A host may select a different path with the same observable\nresults.\n\nDevice identifiers have meaning only within the host that issued them.\nTwo machines reporting the same number cannot assume they share a device.\n\nFor example, a camera and a projector on the same graphics device can pass\nan image directly. A remote projector may need a stream. Disconnecting the\ncamera stops delivery in either case. The receiver must distinguish a\ndisconnected input from a camera still producing the same frame.\n\n"
         },
         {
           "kind": "tag",
@@ -1177,7 +1557,7 @@
           "args": "One camera can feed a nearby projector and a remote display through different paths.",
           "mermaid": "flowchart LR\n  n0[\"Camera\"]\n  n1[\"Projector\"]\n  n2[\"Remote display\"]\n  n0 -->|\"Shared image\"| n1\n  n0 -->|\"Video stream\"| n2\n",
           "file": "spec/connections.fdoc",
-          "line": 30,
+          "line": 33,
           "children": [
             {
               "kind": "text",
@@ -1196,7 +1576,7 @@
       "name": "section",
       "args": "Profiles and bindings",
       "file": "spec/spec.fdoc",
-      "line": 41,
+      "line": 54,
       "sectionId": "profiles-and-bindings",
       "depth": 1,
       "children": [
@@ -1209,7 +1589,7 @@
           "name": "ref",
           "args": "cart/frame",
           "file": "spec/spec.fdoc",
-          "line": 47,
+          "line": 60,
           "children": [{ "kind": "text", "text": "one tick" }]
         },
         {
@@ -1221,7 +1601,7 @@
           "name": "ref",
           "args": "audio/note",
           "file": "spec/spec.fdoc",
-          "line": 48,
+          "line": 61,
           "children": [{ "kind": "text", "text": "note signals" }]
         },
         { "kind": "text", "text": ".\nFor a drawing tool, see " },
@@ -1230,7 +1610,7 @@
           "name": "ref",
           "args": "graphics/surface",
           "file": "spec/spec.fdoc",
-          "line": 49,
+          "line": 62,
           "children": [{ "kind": "text", "text": "retained surfaces" }]
         },
         { "kind": "text", "text": ".\nThe " },
@@ -1239,7 +1619,7 @@
           "name": "ref",
           "args": "engine/steps",
           "file": "spec/spec.fdoc",
-          "line": 50,
+          "line": 63,
           "children": [{ "kind": "text", "text": "room clock" }]
         },
         { "kind": "text", "text": " and " },
@@ -1248,7 +1628,7 @@
           "name": "ref",
           "args": "library/lua",
           "file": "spec/spec.fdoc",
-          "line": 50,
+          "line": 63,
           "children": [{ "kind": "text", "text": "Lua callbacks" }]
         },
         {
@@ -1260,7 +1640,7 @@
           "name": "ref",
           "args": "room/identity",
           "file": "spec/spec.fdoc",
-          "line": 53,
+          "line": 66,
           "children": [{ "kind": "text", "text": "admission" }]
         },
         { "kind": "text", "text": " and the\n" },
@@ -1269,7 +1649,7 @@
           "name": "ref",
           "args": "room/record",
           "file": "spec/spec.fdoc",
-          "line": 54,
+          "line": 67,
           "children": [{ "kind": "text", "text": "journal" }]
         },
         {
@@ -1281,7 +1661,7 @@
           "name": "ref",
           "args": "service/stream",
           "file": "spec/spec.fdoc",
-          "line": 55,
+          "line": 68,
           "children": [{ "kind": "text", "text": "three-document experiment" }]
         },
         { "kind": "text", "text": ". For hardware,\nread the " },
@@ -1290,12 +1670,12 @@
           "name": "ref",
           "args": "device/report",
           "file": "spec/spec.fdoc",
-          "line": 56,
+          "line": 69,
           "children": [{ "kind": "text", "text": "device report" }]
         },
         {
           "kind": "text",
-          "text": ".\n\nA linked requirement names a check. The check covers its stated inputs\nand outcomes. Examples, design targets and implementation notes explain\nhow to use the system. They add no conformance obligations. Source paths\nare relative to the computer directory.\n"
+          "text": ".\n\nA linked requirement names a check. The check covers its stated inputs\nand outcomes. Examples, design targets and implementation notes explain\nhow to use the system. They add no conformance obligations. Source paths\nare relative to `computer/`.\n"
         }
       ]
     },
@@ -1520,9 +1900,63 @@
     {
       "kind": "tag",
       "name": "section",
-      "args": "Errors",
+      "args": "Guest request encoding",
       "file": "spec/interface.fdoc",
       "line": 81,
+      "sectionId": "guest-request-encoding",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA host implementing the C binding receives the service selector\n`FE_SYS_CJ` (12). The guest passes separate request and reply buffers.\nAll fields are little-endian. The first 20 bytes hold the operation\n(u32 at 0), open slot (u32 at 4), generation (u32 at 8) and argument\n(u64 at 12). The rest is the body. Zero unused fields. Open, List and\nNegotiate use a zero handle. Names omit the C string terminator.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "code",
+          "args": "",
+          "file": "spec/interface.fdoc",
+          "line": 89,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nOp  Call          Argument    Body                     Result\n 1  Open          rights      name                     CJ_Handle\n 2  Stat          0           empty                    CJ_Stat\n 3  Read          offset      empty                    bytes\n 4  Write         revision    replacement bytes        0\n 5  Changed       0           empty                    0 or 1\n 6  Close         0           empty                    0\n 7  List          0           name                     names\n 8  Negotiate     0           offer then request       CJ_Stream_Profile\n 9  ReadVersion   offset      empty                    CJ_Page then bytes\n10  WritePart     revision    offset, total, fragment  0\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\nNegotiate takes two " },
+        {
+          "kind": "tag",
+          "name": "ref",
+          "args": "abi/endpoint",
+          "file": "spec/interface.fdoc",
+          "line": 103,
+          "children": [{ "kind": "text", "text": "endpoint records" }]
+        },
+        {
+          "kind": "text",
+          "text": ". The first\ntwo words in a WritePart body are u32 byte counts. Send contiguous\nfragments for one open in a single callback. Start at offset zero,\nretain the expected revision and total size and send no intervening\noperation. An error discards the pending replacement.\n\nA byte result returns its length. Changed returns its value directly.\nEven a call without data supplies one byte of reply capacity. The host\nencodes a service error by subtracting 32 from its negative status.\nFor example, a stale grant returns -36 on the transport and -4 to\nthe cartridge. The "
+        },
+        {
+          "kind": "tag",
+          "name": "ref",
+          "args": "service/stream",
+          "file": "spec/interface.fdoc",
+          "line": 113,
+          "children": [{ "kind": "text", "text": "document experiment" }]
+        },
+        {
+          "kind": "text",
+          "text": " has its\nown framing and operation numbers.\n"
+        }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Errors",
+      "file": "spec/interface.fdoc",
+      "line": 117,
       "sectionId": "errors",
       "depth": 1,
       "children": [
@@ -1535,7 +1969,7 @@
           "name": "code",
           "args": "",
           "file": "spec/interface.fdoc",
-          "line": 86,
+          "line": 122,
           "children": [
             {
               "kind": "text",
@@ -1555,7 +1989,7 @@
       "name": "section",
       "args": "Data layouts",
       "file": "spec/interface.fdoc",
-      "line": 101,
+      "line": 137,
       "sectionId": "data-layouts",
       "depth": 1,
       "children": [
@@ -1568,7 +2002,7 @@
           "name": "def",
           "args": "abi/handle",
           "file": "spec/interface.fdoc",
-          "line": 107,
+          "line": 143,
           "children": [
             {
               "kind": "text",
@@ -1579,7 +2013,7 @@
               "name": "struct",
               "args": "CJ_Handle align=4 size=8",
               "file": "spec/interface.fdoc",
-              "line": 110,
+              "line": 146,
               "children": [
                 {
                   "kind": "text",
@@ -1596,7 +2030,7 @@
           "name": "def",
           "args": "abi/stat",
           "file": "spec/interface.fdoc",
-          "line": 116,
+          "line": 152,
           "children": [
             {
               "kind": "text",
@@ -1607,7 +2041,7 @@
               "name": "struct",
               "args": "CJ_Stat align=8 size=24",
               "file": "spec/interface.fdoc",
-              "line": 119,
+              "line": 155,
               "children": [
                 {
                   "kind": "text",
@@ -1624,7 +2058,7 @@
           "name": "def",
           "args": "abi/page",
           "file": "spec/interface.fdoc",
-          "line": 128,
+          "line": 164,
           "children": [
             {
               "kind": "text",
@@ -1635,7 +2069,7 @@
               "name": "struct",
               "args": "CJ_Page align=8 size=16",
               "file": "spec/interface.fdoc",
-              "line": 131,
+              "line": 167,
               "children": [
                 {
                   "kind": "text",
@@ -1652,7 +2086,7 @@
           "name": "def",
           "args": "abi/kind",
           "file": "spec/interface.fdoc",
-          "line": 137,
+          "line": 173,
           "children": [
             {
               "kind": "text",
@@ -1663,7 +2097,7 @@
               "name": "enum",
               "args": "CJ_Kind u16",
               "file": "spec/interface.fdoc",
-              "line": 140,
+              "line": 176,
               "children": [
                 {
                   "kind": "text",
@@ -1680,7 +2114,7 @@
           "name": "def",
           "args": "abi/gpu-cmd",
           "file": "spec/interface.fdoc",
-          "line": 153,
+          "line": 189,
           "children": [
             {
               "kind": "text",
@@ -1691,7 +2125,7 @@
               "name": "struct",
               "args": "CJ_Cmd_Header align=4 size=8",
               "file": "spec/interface.fdoc",
-              "line": 158,
+              "line": 194,
               "children": [
                 {
                   "kind": "text",
@@ -1716,13 +2150,16 @@
       "sectionId": "writing-a-cartridge",
       "depth": 1,
       "children": [
-        { "kind": "text", "text": "\n" },
+        {
+          "kind": "text",
+          "text": "\nWebAssembly (Wasm) is the portable cartridge format. A host admits the\nmodule against its resource limits and grants before initialization.\nA trusted native build may implement the same cartridge. It must obey\nthe same grants, input contract and command validation. A host must\nreject a malformed submission before any of its commands take effect.\nValidation may run in native code or in a VM.\n\nConformance evidence for portable execution must identify the Wasm\nbytes actually executed. A linked build or experimental execution\nformat cannot supply that evidence.\n\n"
+        },
         {
           "kind": "tag",
           "name": "def",
           "args": "cart/frame",
           "file": "spec/execution.fdoc",
-          "line": 2,
+          "line": 13,
           "children": [
             {
               "kind": "text",
@@ -1739,11 +2176,11 @@
           "name": "code",
           "args": "c",
           "file": "spec/execution.fdoc",
-          "line": 13,
+          "line": 24,
           "children": [
             {
               "kind": "text",
-              "text": "\n#include \"fe_posix.h\"\n\nfb_i32 fe_cart_init(fe_host_h host) {\n    return FE_OK;\n}\n\nfb_i32 fe_cart_tick(fe_host_h host, const fb_u8 *rx, fb_u32 n,\n                    fb_u8 *out, fb_u32 cap) {\n    fe_tick_in_t tick;\n    if (n == FE_TICK_BYTES)\n        return fe_tick_decode(rx, n, &tick);\n    return fe_rx_validate(rx, n, &tick, 0) < 0 ? FE_ERR_INVALID : 0;\n}\n\nvoid fe_cart_destroy(void) {}\n"
+              "text": "\n#include \"cj.h\"\n\nint32_t fe_cart_init(fe_host_h host) {\n    return FE_OK;\n}\n\nint32_t fe_cart_tick(fe_host_h host, const uint8_t *rx, uint32_t n,\n                     uint8_t *out, uint32_t cap) {\n    fe_tick_in_t tick;\n    if (n == FE_TICK_BYTES)\n        return fe_tick_decode(rx, n, &tick);\n    return fe_rx_validate(rx, n, &tick, 0) < 0 ? FE_ERR_INVALID : 0;\n}\n\nvoid fe_cart_destroy(void) {}\n"
             }
           ]
         },
@@ -1756,7 +2193,7 @@
           "name": "code",
           "args": "files",
           "file": "spec/execution.fdoc",
-          "line": 48,
+          "line": 59,
           "children": [
             {
               "kind": "text",
@@ -1773,7 +2210,7 @@
       "name": "section",
       "args": "Tick and event records",
       "file": "spec/execution.fdoc",
-      "line": 54,
+      "line": 65,
       "sectionId": "tick-and-event-records",
       "depth": 1,
       "children": [
@@ -1786,7 +2223,7 @@
           "name": "code",
           "args": "",
           "file": "spec/execution.fdoc",
-          "line": 59,
+          "line": 70,
           "children": [
             {
               "kind": "text",
@@ -1803,24 +2240,24 @@
           "name": "require",
           "args": "tick-input",
           "file": "spec/execution.fdoc",
-          "line": 80,
+          "line": 91,
           "children": [
             {
               "kind": "text",
-              "text": "\nThe tick decoder accepts durations from 1 through 30. It rejects mismatched tick numbers,\na truncated event area, duplicate adjacent sequence numbers, nonzero\nevent padding or an event past the tick. A sequence may wrap from\n4,294,967,295 to 1. At duration 1 the latest valid event is at 3,334\nmicroseconds.\n"
+              "text": "\nThe tick decoder accepts durations from 1 through 30. It rejects mismatched tick numbers,\ntext events with Unicode controls (U+0000–U+001F and U+007F–U+009F),\na truncated event area, duplicate adjacent sequence numbers, nonzero\nevent padding or an event past the tick. A sequence may wrap from\n4,294,967,295 to 1. At duration 1 the latest valid event is at 3,334\nmicroseconds.\n"
             }
           ]
         },
         {
           "kind": "text",
-          "text": "\n\nEach event starts on a 16-byte boundary. Its header holds a 16-bit tag,\n16 zero bits, payload byte count, microseconds into the tick and sequence\nnumber. Pad the payload with zeros to the next 16-byte boundary. The last\nvalid time is the ceiling of duration times 1,000,000 divided by 300.\nSequence numbers are nonzero. Subtract the previous number modulo 2^32.\nThe difference must be between 1 and 2,147,483,647 inclusive.\n\nFor example, a text event (tag 2) carries 1 to 64 bytes of UTF-8 without\ncontrol characters. A pointer event (tag 3) carries six binary32 values\nfor x, y, movement x and y, and wheel x and y. Two words follow for\nthe current buttons and the event kind. Kinds 0 through 4 mean move,\ndown, up, wheel and leave. Distinguish a down event from motion with\na held button. Both can carry the same button mask.\n\n"
+          "text": "\n\nEach event starts on a 16-byte boundary. Its header holds a 16-bit tag,\n16 zero bits, payload byte count, microseconds into the tick and sequence\nnumber. Pad the payload with zeros to the next 16-byte boundary. The last\nvalid time is the ceiling of duration times 1,000,000 divided by 300.\nSequence numbers are nonzero. Subtract the previous number modulo 2^32.\nThe difference must be between 1 and 2,147,483,647 inclusive.\n\nFor example, a text event (tag 2) carries 1 to 64 bytes of UTF-8 without\ncontrol characters. A pointer event (tag 3) carries six finite binary32 values\nfor x, y, movement x and y, and wheel x and y. Two words follow for\nthe current buttons and the event kind. Kinds 0 through 4 mean move,\ndown, up, wheel and leave. Distinguish a down event from motion with\na held button. Both can carry the same button mask.\n\n"
         },
         {
           "kind": "tag",
           "name": "code",
           "args": "files",
           "file": "spec/execution.fdoc",
-          "line": 102,
+          "line": 114,
           "children": [
             {
               "kind": "text",
@@ -1837,7 +2274,7 @@
       "name": "section",
       "args": "Returning commands",
       "file": "spec/execution.fdoc",
-      "line": 110,
+      "line": 122,
       "sectionId": "returning-commands",
       "depth": 1,
       "children": [
@@ -1850,7 +2287,7 @@
           "name": "ref",
           "args": "abi/gpu-cmd",
           "file": "spec/execution.fdoc",
-          "line": 113,
+          "line": 125,
           "children": [{ "kind": "text", "text": "eight-byte header" }]
         },
         {
@@ -1862,7 +2299,7 @@
           "name": "require",
           "args": "frame-output",
           "file": "spec/execution.fdoc",
-          "line": 117,
+          "line": 129,
           "children": [
             {
               "kind": "text",
@@ -1879,7 +2316,7 @@
           "name": "code",
           "args": "files",
           "file": "spec/execution.fdoc",
-          "line": 129,
+          "line": 141,
           "children": [
             {
               "kind": "text",
@@ -3216,15 +3653,29 @@
       "children": [
         {
           "kind": "text",
-          "text": "\nCreating a second instance can start a second performance. Attaching a\nsecond view must leave the first performance running. A file, title or\narrangement cannot identify an instance. Two copies can share all three.\n\nA project definition describes a graph. Each node names either a cartridge\nor another definition. Each connection names a source node and output, and\na destination node and input. A definition can give a public name to a port\nof one of its children. The parent can wire that port without reaching into\nthe child.\n\nAn instance is one running occurrence of a definition. It owns its children,\nconnections and playback state. A view attaches to a particular instance.\nOpening, folding or closing a view must leave the instance running. The owner\nstops the instance and invalidates its bindings when the performance ends.\n\n"
+          "text": "\nCreating a second instance can start a second performance. Attaching a\nsecond view must leave the first performance running. A file, title or\narrangement cannot identify an instance. Two copies can share all three.\n\nA project definition describes a graph. Each node names either a cartridge\nor another definition. Each connection names a source node and output, and\na destination node and input. A definition can give a public name to a port\nof one of its children. The parent can wire that port without reaching into\nthe child.\n\nThe tree shows ownership and lifetime. Cables show the flow of signals.\nFor example, two song projects can belong to the same desktop while only\none feeds its speakers. Moving a view changes neither relationship.\n\n"
         },
+        {
+          "kind": "tag",
+          "name": "def",
+          "args": "project/instance",
+          "file": "spec/stitch.fdoc",
+          "line": 16,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nAn instance is one running occurrence of a definition. It owns its children,\nconnections and playback state. A view attaches to a particular instance.\nOpening, folding or closing a view must leave the instance running. The owner\nstops the instance and invalidates its bindings when the performance ends.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
         {
           "kind": "tag",
           "name": "pic",
           "args": "The wall and Pattern edit one performance. The second copy has its own output.",
           "mermaid": "flowchart LR\n  n0[\"Wall display\"]\n  n1[\"Song A\"]\n  n2[\"Pattern\"]\n  n3[\"Speakers\"]\n  n4[\"Song B\"]\n  n5[\"Recorder\"]\n  n0 -->|\"Edit\"| n1\n  n2 -->|\"Edit\"| n1\n  n1 -->|\"Audio\"| n3\n  n4 -->|\"Audio\"| n5\n",
           "file": "spec/stitch.fdoc",
-          "line": 17,
+          "line": 23,
           "children": [
             {
               "kind": "text",
@@ -3242,7 +3693,7 @@
       "name": "section",
       "args": "Entering a child project",
       "file": "spec/stitch.fdoc",
-      "line": 25,
+      "line": 31,
       "sectionId": "entering-a-child-project",
       "depth": 1,
       "children": [
@@ -3252,7 +3703,7 @@
           "name": "require",
           "args": "stitch/boundary",
           "file": "spec/stitch.fdoc",
-          "line": 27,
+          "line": 33,
           "children": [
             {
               "kind": "text",
@@ -3266,7 +3717,7 @@
           "name": "require",
           "args": "stitch/inspection",
           "file": "spec/stitch.fdoc",
-          "line": 45,
+          "line": 51,
           "children": [
             {
               "kind": "text",
@@ -3280,7 +3731,7 @@
           "name": "require",
           "args": "stitch/replacement",
           "file": "spec/stitch.fdoc",
-          "line": 57,
+          "line": 63,
           "children": [
             {
               "kind": "text",
@@ -3297,7 +3748,7 @@
       "name": "section",
       "args": "Authoring a graph",
       "file": "spec/stitch.fdoc",
-      "line": 65,
+      "line": 71,
       "sectionId": "authoring-a-graph",
       "depth": 1,
       "children": [
@@ -3313,7 +3764,7 @@
       "name": "section",
       "args": "Inspecting a project",
       "file": "spec/stitch.fdoc",
-      "line": 86,
+      "line": 92,
       "sectionId": "inspecting-a-project",
       "depth": 1,
       "children": [
@@ -3329,7 +3780,7 @@
       "name": "section",
       "args": "Editing a running project",
       "file": "spec/stitch.fdoc",
-      "line": 101,
+      "line": 107,
       "sectionId": "editing-a-running-project",
       "depth": 1,
       "children": [
@@ -3342,7 +3793,7 @@
           "name": "require",
           "args": "project-views",
           "file": "spec/stitch.fdoc",
-          "line": 109,
+          "line": 115,
           "children": [
             {
               "kind": "text",
@@ -3362,7 +3813,7 @@
       "name": "section",
       "args": "Reading the running graph",
       "file": "spec/stitch.fdoc",
-      "line": 124,
+      "line": 130,
       "sectionId": "reading-the-running-graph",
       "depth": 1,
       "children": [
@@ -3375,7 +3826,7 @@
           "name": "code",
           "args": "",
           "file": "spec/stitch.fdoc",
-          "line": 135,
+          "line": 141,
           "children": [
             {
               "kind": "text",
@@ -3392,7 +3843,7 @@
           "name": "code",
           "args": "",
           "file": "spec/stitch.fdoc",
-          "line": 152,
+          "line": 158,
           "children": [
             {
               "kind": "text",
@@ -3402,14 +3853,14 @@
         },
         {
           "kind": "text",
-          "text": "\n\nA stale revision returns Stale. Refresh the graph before proposing\nanother edit. Shared Workshop document edits go through the room\nauthority. The graph revision, a score revision and a playback position\nmeasure different things.\n\nThe transport shown next to a port describes a negotiated route.\nOne output can have several routes and the current index shows the\nfirst matching transport. A route count does not establish that a\nprocessor produced samples or a device presented them.\n\nIn Resources the operator can patch the mixer to the room or the mounted\nroom feed to the speakers. A cable gesture uses the same revision and\nConnect rights as the corresponding command. A drag begun on an older\nrevision must not publish to a replacement endpoint. Disconnecting through\nanother authorized name for the same endpoint removes that cable. Neither\nthe cable nor its saved project grants access to a new listener.\n\n"
+          "text": "\n\nA stale desktop command returns Stale. A conditional document write\nuses Conflict for an outdated revision. Refresh the graph before proposing\nanother edit. Shared Workshop document edits go through the room\nauthority. The graph revision, a score revision and a playback position\nmeasure different things.\n\nThe transport shown next to a port describes a negotiated route.\nOne output can have several routes and the current index shows the\nfirst matching transport. A route count does not establish that a\nprocessor produced samples or a device presented them.\n\nIn Resources the operator can patch the mixer to the room or the mounted\nroom feed to the speakers. A cable gesture uses the same revision and\nConnect rights as the corresponding command. A drag begun on an older\nrevision must not publish to a replacement endpoint. Disconnecting through\nanother authorized name for the same endpoint removes that cable. Neither\nthe cable nor its saved project grants access to a new listener.\n\n"
         },
         {
           "kind": "tag",
           "name": "code",
           "args": "",
           "file": "spec/stitch.fdoc",
-          "line": 173,
+          "line": 180,
           "children": [
             {
               "kind": "text",
@@ -3423,7 +3874,7 @@
           "name": "code",
           "args": "files",
           "file": "spec/stitch.fdoc",
-          "line": 178,
+          "line": 185,
           "children": [
             {
               "kind": "text",
@@ -3440,7 +3891,7 @@
       "name": "section",
       "args": "Showing an image in a room",
       "file": "spec/stitch.fdoc",
-      "line": 186,
+      "line": 193,
       "sectionId": "showing-an-image-in-a-room",
       "depth": 1,
       "children": [
@@ -3448,6 +3899,50 @@
           "kind": "text",
           "text": "\nA material can name a published image. The name selects a producer in the\nrunning project. Each viewer resolves that name to a local image. A saved\nroom must never contain a device handle. A producer can keep drawing while\nthe desktop is hidden. Resizing a preview must leave the published image's\nlogical dimensions unchanged.\n\nFor example, an arcade cabinet can display one cartridge on its glass.\nThe same output can feed a projector. Both views follow the same board.\nOnly the cabinet needs to accept input.\n\nAn interactive panel uses the material's texture coordinates. The top left\nof the image is (0, 0) and the bottom right is (1, 1). Focusing a flat panel\naligns the view with these axes. A press one quarter across and halfway down\na 960 by 540 image must reach the publisher at (240, 270), even when the\nglass is tilted. A press outside the image must never reach the desktop\nbehind it. Leaving focus returns control to the room without resetting\nthe cartridge.\n"
         }
+      ]
+    },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
+      "args": "Composing a child surface",
+      "file": "spec/stitch.fdoc",
+      "line": 213,
+      "sectionId": "composing-a-child-surface",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nStitch owns placement and focus. The host grants each child its own\nsurface and validates its commands. A child receives its viewport and\nlocal input through "
+        },
+        {
+          "kind": "tag",
+          "name": "ref",
+          "args": "cart/frame",
+          "file": "spec/stitch.fdoc",
+          "line": 216,
+          "children": [
+            { "kind": "text", "text": "the ordinary cartridge interface" }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": ".\nOpening a window does not grant access to the parent's other surfaces.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "stitch/composition",
+          "file": "spec/stitch.fdoc",
+          "line": 219,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nRun the same Wasm desktop and child modules on two hosts on one device.\nEach desktop requests a child from its catalog. A press on a child\ncontrol must visibly change its drawing. Releasing the press and\nclicking outside the pane must preserve that selection. Compare routed\ninput, drawing commands and presented pixels for the same test sequence.\nReject incomplete and oversized submissions before presentation.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n" }
       ]
     },
     { "kind": "text", "text": "\n" },
@@ -3806,7 +4301,7 @@
         },
         {
           "kind": "text",
-          "text": "\n\nA second viewer finds A by the occurrence shown in Pattern. That viewer\ninserts Delay on the first track. A parameter edit must reach the same\noccurrence on both viewers and a later attachment. Revoking Pattern's\naccess leaves both songs running. Clearing the root detaches the new\nview. A fresh connection must see the empty workspace and its devices.\n\nThe device check uses a native player to pull the camera cord while a\nbrowser watches its moved card. The image disappears. Reconnecting a\ncompatible camera restores the signal at the same location.\n\nThe check uses software output. It does not measure physical playback.\n"
+          "text": "\n\nA second viewer finds A by the occurrence shown in Pattern. That viewer\ninserts Delay on the first track. A parameter edit must reach the same\noccurrence on both viewers and a later attachment. Revoking Pattern's\naccess leaves both songs running. Clearing the root detaches the new\nview. A fresh connection must see the empty workspace and its devices.\n\nThe device check uses a native player to pull the camera cord while a\nbrowser watches its moved card. The image disappears. Reconnecting a\ncompatible camera restores the signal at the same location.\n\nThe attached editor observes the shared transport. Control of that\ntransport from the attached editor remains a design goal.\n\nThe check uses software output. It does not measure physical playback.\n"
         }
       ]
     },
@@ -4046,7 +4541,7 @@
       "name": "section",
       "args": "Examples and implementation notes",
       "file": "spec/spec.fdoc",
-      "line": 78,
+      "line": 91,
       "sectionId": "examples-and-implementation-notes",
       "depth": 1,
       "children": [
@@ -4062,7 +4557,7 @@
       "name": "section",
       "args": "Opening a resource",
       "file": "spec/spec.fdoc",
-      "line": 83,
+      "line": 96,
       "sectionId": "opening-a-resource",
       "depth": 1,
       "children": [
@@ -4076,7 +4571,7 @@
           "args": "The second open succeeds. The handle still cannot be used to write.",
           "mermaid": "sequenceDiagram\n  participant n0 as Editor\n  participant n1 as Host\n  n0->>n1: Open read + write\n  n1-->>n0: Open failed\n  n0->>n1: Open for reading\n  n1-->>n0: Handle A\n  n0->>n1: Read from A\n  n1-->>n0: \"hello\"\n  n0->>n1: Write to A\n  n1-->>n0: Permission denied\n",
           "file": "spec/spec.fdoc",
-          "line": 92,
+          "line": 105,
           "children": [
             {
               "kind": "text",
@@ -4094,7 +4589,7 @@
           "name": "code",
           "args": "odin",
           "file": "spec/spec.fdoc",
-          "line": 106,
+          "line": 119,
           "children": [
             {
               "kind": "text",
@@ -4288,14 +4783,14 @@
         },
         {
           "kind": "text",
-          "text": "\n\nBytes occupy the remaining body. Names are ASCII with a single line\nfeed after each. The root lists clock, hello and notes in that order.\nOpen accepts these exact names with or without one leading slash.\nUse "
+          "text": "\n\nBytes occupy the remaining body. Names are ASCII with a single line\nfeed after each. The root lists clock, hello and notes in that order.\nOpen accepts these exact names with or without one leading slash.\nAn omitted rights word is Invalid. An empty name after a complete\nrights word is Denied. A name includes every remaining byte, even a zero.\nUse "
         },
         {
           "kind": "tag",
           "name": "ref",
           "args": "abi/rights",
           "file": "spec/stream.fdoc",
-          "line": 37,
+          "line": 39,
           "children": [{ "kind": "text", "text": "Read, Write and Observe" }]
         },
         { "kind": "text", "text": " and the 24-byte\n" },
@@ -4304,7 +4799,7 @@
           "name": "ref",
           "args": "abi/stat",
           "file": "spec/stream.fdoc",
-          "line": 38,
+          "line": 40,
           "children": [{ "kind": "text", "text": "document status" }]
         },
         {
@@ -4316,11 +4811,11 @@
           "name": "require",
           "args": "network/documents",
           "file": "spec/stream.fdoc",
-          "line": 56,
+          "line": 58,
           "children": [
             {
               "kind": "text",
-              "text": "\nThe document service returns up to count bytes. Reading at the end succeeds.\nA save replaces all bytes of notes. Check a nonzero expected revision\nbefore comparing bytes. A changed check returns one once per observed\nrevision change and zero thereafter. Several edits may coalesce.\nAn error must leave all opens and both revisions unchanged.\n"
+              "text": "\nThe document service returns up to count bytes. A nonzero count before\nthe end must return at least one byte on success. Reading at the end succeeds.\nA save replaces all bytes of notes. Check a nonzero expected revision\nbefore comparing bytes. A changed check returns one once per observed\nrevision change and zero thereafter. Several edits may coalesce.\nAn error must leave all opens and both revisions unchanged.\n"
             }
           ]
         },
@@ -4333,7 +4828,7 @@
           "name": "code",
           "args": "",
           "file": "spec/stream.fdoc",
-          "line": 71,
+          "line": 74,
           "children": [
             {
               "kind": "text",
@@ -4348,7 +4843,7 @@
           "args": "A writer and an observer share one stream.",
           "mermaid": "sequenceDiagram\n  participant n0 as Client\n  participant n1 as Service\n  n0->>n1: Open notes for writing\n  n1-->>n0: A\n  n0->>n1: Open clock for reading and observation\n  n1-->>n0: B\n  n0->>n1: Replace notes through A at revision one\n  n1-->>n0: Saved\n  n0->>n1: Changed through B\n  n1-->>n0: One\n",
           "file": "spec/stream.fdoc",
-          "line": 77,
+          "line": 80,
           "children": [
             {
               "kind": "text",
@@ -4356,6 +4851,53 @@
             }
           ],
           "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 280.687 440\" width=\"280.687\" height=\"440\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"seq-arrow\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" />\n  </marker>\n  <marker id=\"seq-arrow-open\" markerWidth=\"8\" markerHeight=\"5\" refX=\"8\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polyline points=\"0 0, 8 2.5, 0 5\" fill=\"none\" stroke=\"var(--_arrow)\" stroke-width=\"1\" />\n  </marker>\n</defs>\n<line class=\"lifeline\" data-actor=\"n0\" x1=\"70\" y1=\"70\" x2=\"70\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<line class=\"lifeline\" data-actor=\"n1\" x1=\"210\" y1=\"70\" x2=\"210\" y2=\"410\" stroke=\"var(--_line)\" stroke-width=\"0.75\" stroke-dasharray=\"6 4\" />\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Open notes for writing\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"90\" x2=\"210\" y2=\"90\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"80\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Open notes for writing</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"A\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"130\" x2=\"70\" y2=\"130\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"120\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">A</text>\n</g>\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Open clock for reading and observation\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"170\" x2=\"210\" y2=\"170\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"160\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Open clock for reading and observation</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"B\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"210\" x2=\"70\" y2=\"210\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"200\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">B</text>\n</g>\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Replace notes through A at revision one\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"250\" x2=\"210\" y2=\"250\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"240\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Replace notes through A at revision one</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"Saved\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"290\" x2=\"70\" y2=\"290\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"280\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Saved</text>\n</g>\n<g class=\"message\" data-from=\"n0\" data-to=\"n1\" data-label=\"Changed through B\" data-line-style=\"solid\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"70\" y1=\"330\" x2=\"210\" y2=\"330\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"320\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">Changed through B</text>\n</g>\n<g class=\"message\" data-from=\"n1\" data-to=\"n0\" data-label=\"One\" data-line-style=\"dashed\" data-arrow-head=\"filled\" data-self=\"false\">\n  <line x1=\"210\" y1=\"370\" x2=\"70\" y2=\"370\" stroke=\"var(--_line)\" stroke-width=\"1\" stroke-dasharray=\"6 4\" marker-end=\"url(#seq-arrow)\" />\n  <text x=\"140\" y=\"360\" font-size=\"11\" text-anchor=\"middle\" font-weight=\"400\" fill=\"var(--_text-muted)\" dy=\"3.8499999999999996\">One</text>\n</g>\n<g class=\"actor\" data-id=\"n0\" data-label=\"Client\" data-type=\"participant\">\n  <rect x=\"30\" y=\"30\" width=\"80\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"70\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Client</text>\n</g>\n<g class=\"actor\" data-id=\"n1\" data-label=\"Service\" data-type=\"participant\">\n  <rect x=\"169.313\" y=\"30\" width=\"81.374\" height=\"40\" rx=\"4\" ry=\"4\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"1\" />\n  <text x=\"210\" y=\"50\" font-size=\"13\" text-anchor=\"middle\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Service</text>\n</g>\n</svg>"
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "require",
+          "args": "comparison/profiles",
+          "file": "spec/stream.fdoc",
+          "line": 91,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nEach probe service must return the specified status and result for the\nsame private fixture requests. A malformed tick must return Invalid\nwithout a tick number. A rejected route must leave the connection\nand revision unchanged. Editing one instance must leave its sibling\nunchanged, including when both share a definition.\n"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nThe Go and Limbo services and an adapter for the production host\nalso accept a private test mode. The comparison exercises document\ngrants, ticks, live audio negotiation and edits through two views\nof a child project. Its additional operations belong only to the\ntest fixture. The comparison does not execute a guest binary or\nrender a room.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "code",
+          "args": "",
+          "file": "spec/stream.fdoc",
+          "line": 106,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nnode tools/verify/spec/compare.ts\nnode tools/verify/spec/compare.ts --bench\nnode tools/verify/spec/compare.ts --limbo --bench\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "section",
+          "args": "Programs and execution engines",
+          "file": "spec/stream.fdoc",
+          "line": 112,
+          "sectionId": "programs-and-execution-engines",
+          "depth": 2,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nA client can be a program compiled for a virtual machine. The host gives\nthe program a private stream connected to a fresh service. The program\nsends requests and receives replies. A second service can run the same\nprogram unchanged when its execution environment supplies the same\nstream. The bytecode format and the service protocol are independent.\n\nFor a portable execution claim, record the digest of the program, the\nexecution engine, the service implementation and the observed exchanges.\nChanging the service must not require recompiling the client. Test the\nresult of each exchange, including refused operations. Report shared\ncomponents explicitly. A Limbo program run by a Dis interpreter against\na Go service tests that pairing. It does not show that Go itself\ndecodes Dis instructions.\n\nA host can also supply a virtual machine for a guest written for another\ninstruction set. Report such a combination separately from the service\nalone. Attribute guest instructions, input construction, resource\ndecisions, command validation and presentation to the components that\nperform them. A recorded reply cannot substitute for executing the guest.\n"
+            }
+          ]
         },
         {
           "kind": "text",
@@ -4366,7 +4908,7 @@
           "name": "code",
           "args": "",
           "file": "spec/stream.fdoc",
-          "line": 91,
+          "line": 137,
           "children": [
             {
               "kind": "text",
@@ -4380,11 +4922,11 @@
           "name": "code",
           "args": "files",
           "file": "spec/stream.fdoc",
-          "line": 95,
+          "line": 141,
           "children": [
             {
               "kind": "text",
-              "text": "\ntools/verify/spec/stream/service.c\ntools/verify/spec/stream/client.mjs\n"
+              "text": "\ntools/verify/spec/stream/service.c\ntools/verify/spec/probe/protocol.txt\ntools/verify/spec/blackbox.mjs\ntools/verify/spec/stream/client.mjs\n"
             }
           ]
         },
@@ -4475,24 +5017,521 @@
     {
       "kind": "tag",
       "name": "section",
+      "args": "Conformance profiles",
+      "file": "spec/profiles.fdoc",
+      "line": 1,
+      "sectionId": "conformance-profiles",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nA profile groups requirements that can be tested together. A report\nidentifies the source digest of this manual, the executable digest,\nplatform, test inputs and evidence. The digest covers the sorted\nSHA-256 file listing of the manual sources, relative to computer/.\n\nCount each named requirement once. A profile passes only if every\nmember passes on the same build. A missing result is unverified. A\nfailed check stays visible. Report the fraction of checks demonstrated\nseparately from the set of complete profiles. The fraction gives each\ncheck equal weight and says nothing about the cost of implementing it.\n\nDocuments covers the ordered service on a private byte stream. Comparison\nadds the private fixture operations. Passing either does not establish\nthat a host can execute a guest. A guest case can exercise code inside the\ncartridge, including its SDK, without exercising the entire host service.\nA window demonstration should state which commands and devices it used.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Core",
+          "file": "spec/profiles.fdoc",
+          "line": 19,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "revocation",
+              "file": "spec/profiles.fdoc",
+              "line": 19,
+              "children": [{ "kind": "text", "text": "revocation" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "concurrent-edits",
+              "file": "spec/profiles.fdoc",
+              "line": 19,
+              "children": [{ "kind": "text", "text": "concurrent-edits" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "document-pages",
+              "file": "spec/profiles.fdoc",
+              "line": 19,
+              "children": [{ "kind": "text", "text": "document-pages" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "document-observers",
+              "file": "spec/profiles.fdoc",
+              "line": 19,
+              "children": [{ "kind": "text", "text": "document-observers" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "filesystem",
+              "file": "spec/profiles.fdoc",
+              "line": 19,
+              "children": [{ "kind": "text", "text": "filesystem" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "host/resources",
+              "file": "spec/profiles.fdoc",
+              "line": 19,
+              "children": [{ "kind": "text", "text": "host/resources" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Execution",
+          "file": "spec/profiles.fdoc",
+          "line": 21,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "tick-input",
+              "file": "spec/profiles.fdoc",
+              "line": 21,
+              "children": [{ "kind": "text", "text": "tick-input" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "frame-output",
+              "file": "spec/profiles.fdoc",
+              "line": 21,
+              "children": [{ "kind": "text", "text": "frame-output" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "remote-execution",
+              "file": "spec/profiles.fdoc",
+              "line": 21,
+              "children": [{ "kind": "text", "text": "remote-execution" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Graphics",
+          "file": "spec/profiles.fdoc",
+          "line": 23,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "graphics",
+              "file": "spec/profiles.fdoc",
+              "line": 23,
+              "children": [{ "kind": "text", "text": "graphics" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "surface-hit",
+              "file": "spec/profiles.fdoc",
+              "line": 23,
+              "children": [{ "kind": "text", "text": "surface-hit" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Audio",
+          "file": "spec/profiles.fdoc",
+          "line": 25,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "dsp",
+              "file": "spec/profiles.fdoc",
+              "line": 25,
+              "children": [{ "kind": "text", "text": "dsp" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "browser/devices",
+              "file": "spec/profiles.fdoc",
+              "line": 25,
+              "children": [{ "kind": "text", "text": "browser/devices" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "device/output",
+              "file": "spec/profiles.fdoc",
+              "line": 25,
+              "children": [{ "kind": "text", "text": "device/output" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Media",
+          "file": "spec/profiles.fdoc",
+          "line": 27,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "media",
+              "file": "spec/profiles.fdoc",
+              "line": 27,
+              "children": [{ "kind": "text", "text": "media" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "network/formats",
+              "file": "spec/profiles.fdoc",
+              "line": 27,
+              "children": [{ "kind": "text", "text": "network/formats" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Stitch",
+          "file": "spec/profiles.fdoc",
+          "line": 29,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "stitch/composition",
+              "file": "spec/profiles.fdoc",
+              "line": 29,
+              "children": [{ "kind": "text", "text": "stitch/composition" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "project-views",
+              "file": "spec/profiles.fdoc",
+              "line": 29,
+              "children": [{ "kind": "text", "text": "project-views" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "stitch/boundary",
+              "file": "spec/profiles.fdoc",
+              "line": 29,
+              "children": [{ "kind": "text", "text": "stitch/boundary" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "stitch/inspection",
+              "file": "spec/profiles.fdoc",
+              "line": 29,
+              "children": [{ "kind": "text", "text": "stitch/inspection" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "stitch/replacement",
+              "file": "spec/profiles.fdoc",
+              "line": 29,
+              "children": [{ "kind": "text", "text": "stitch/replacement" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "host/routes",
+              "file": "spec/profiles.fdoc",
+              "line": 29,
+              "children": [{ "kind": "text", "text": "host/routes" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Pattern",
+          "file": "spec/profiles.fdoc",
+          "line": 31,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/view",
+              "file": "spec/profiles.fdoc",
+              "line": 31,
+              "children": [{ "kind": "text", "text": "pattern/view" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/identity",
+              "file": "spec/profiles.fdoc",
+              "line": 31,
+              "children": [{ "kind": "text", "text": "pattern/identity" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/editor",
+              "file": "spec/profiles.fdoc",
+              "line": 31,
+              "children": [{ "kind": "text", "text": "pattern/editor" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/instruments",
+              "file": "spec/profiles.fdoc",
+              "line": 31,
+              "children": [{ "kind": "text", "text": "pattern/instruments" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/performance",
+              "file": "spec/profiles.fdoc",
+              "line": 31,
+              "children": [{ "kind": "text", "text": "pattern/performance" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/pcm",
+              "file": "spec/profiles.fdoc",
+              "line": 31,
+              "children": [{ "kind": "text", "text": "pattern/pcm" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/tracks",
+              "file": "spec/profiles.fdoc",
+              "line": 31,
+              "children": [{ "kind": "text", "text": "pattern/tracks" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/import",
+              "file": "spec/profiles.fdoc",
+              "line": 31,
+              "children": [{ "kind": "text", "text": "pattern/import" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/reveal",
+              "file": "spec/profiles.fdoc",
+              "line": 31,
+              "children": [{ "kind": "text", "text": "pattern/reveal" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Network",
+          "file": "spec/profiles.fdoc",
+          "line": 33,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "network/admission",
+              "file": "spec/profiles.fdoc",
+              "line": 33,
+              "children": [{ "kind": "text", "text": "network/admission" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "network/journal",
+              "file": "spec/profiles.fdoc",
+              "line": 33,
+              "children": [{ "kind": "text", "text": "network/journal" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "room/execution",
+              "file": "spec/profiles.fdoc",
+              "line": 33,
+              "children": [{ "kind": "text", "text": "room/execution" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "World",
+          "file": "spec/profiles.fdoc",
+          "line": 35,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "workshop/start",
+              "file": "spec/profiles.fdoc",
+              "line": 35,
+              "children": [{ "kind": "text", "text": "workshop/start" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "workshop/device",
+              "file": "spec/profiles.fdoc",
+              "line": 35,
+              "children": [{ "kind": "text", "text": "workshop/device" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "workshop/drop",
+              "file": "spec/profiles.fdoc",
+              "line": 35,
+              "children": [{ "kind": "text", "text": "workshop/drop" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "workshop/reset",
+              "file": "spec/profiles.fdoc",
+              "line": 35,
+              "children": [{ "kind": "text", "text": "workshop/reset" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "room/performances",
+              "file": "spec/profiles.fdoc",
+              "line": 35,
+              "children": [{ "kind": "text", "text": "room/performances" }]
+            },
+            { "kind": "text", "text": ", " },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "replay/workshop",
+              "file": "spec/profiles.fdoc",
+              "line": 35,
+              "children": [{ "kind": "text", "text": "replay/workshop" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Documents",
+          "file": "spec/profiles.fdoc",
+          "line": 37,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "network/documents",
+              "file": "spec/profiles.fdoc",
+              "line": 37,
+              "children": [{ "kind": "text", "text": "network/documents" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "profile",
+          "args": "Comparison",
+          "file": "spec/profiles.fdoc",
+          "line": 39,
+          "children": [
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "comparison/profiles",
+              "file": "spec/profiles.fdoc",
+              "line": 39,
+              "children": [{ "kind": "text", "text": "comparison/profiles" }]
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n" }
+      ]
+    },
+    { "kind": "text", "text": "\n" },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
       "args": "Conformance",
       "file": "spec/spec.fdoc",
-      "line": 122,
+      "line": 137,
       "sectionId": "conformance",
       "depth": 1,
       "children": [
         {
           "kind": "text",
-          "text": "\nGuest tests run the same cartridge as native code and as a portable module.\nThe host grants access to a document, schedules the instances and revokes\naccess between ticks. Only the host can change these grants. Each cart\nchecks the results of its own calls. The runner also compares the number\nof calls and every command byte across targets.\n\nRun this command from the computer directory.\n\n"
+          "text": "\nGuest tests run the same cartridge as native code and as a portable module.\nThe host grants access to a document, schedules the instances and revokes\naccess between ticks. Only the host can change these grants. Each cart\nchecks the results of its own calls. The runner also compares the number\nof calls and every command byte across targets.\n\nBuild the desktop dependencies before running the guest suite.\n\n"
         },
         {
           "kind": "tag",
           "name": "code",
           "args": "",
           "file": "spec/spec.fdoc",
-          "line": 131,
+          "line": 146,
           "children": [
-            { "kind": "text", "text": "\nnode tools/verify/spec/run.ts\n" }
+            {
+              "kind": "text",
+              "text": "\nnode build.ts desktop\nnode tools/verify/spec/run.ts\n"
+            }
           ]
         },
         { "kind": "text", "text": "\n\nThe " },
@@ -4501,7 +5540,7 @@
           "name": "ref",
           "args": "revocation",
           "file": "spec/spec.fdoc",
-          "line": 135,
+          "line": 151,
           "children": [{ "kind": "text", "text": "revocation" }]
         },
         { "kind": "text", "text": " and " },
@@ -4510,35 +5549,47 @@
           "name": "ref",
           "args": "concurrent-edits",
           "file": "spec/spec.fdoc",
-          "line": 135,
+          "line": 151,
           "children": [{ "kind": "text", "text": "concurrent edit" }]
         },
         {
           "kind": "text",
-          "text": "\ncases interleave independent callers in a fixed order. The "
+          "text": "\ncases interleave independent callers in a fixed order.\nThe "
         },
         {
           "kind": "tag",
           "name": "ref",
           "args": "project-views",
           "file": "spec/spec.fdoc",
-          "line": 136,
+          "line": 153,
           "children": [{ "kind": "text", "text": "project views" }]
         },
         {
           "kind": "text",
-          "text": " case checks that two readers observe\na host rewire and that revoking one leaves the other connected. The checkpoint case\nchanges the writer locally. The audio test sends an impulse through the\nDelay processor. The media test checks a VP8 round trip. The graphics\ntest reads back an uploaded image using the native driver and, when\nenabled, Chrome WebGPU.\n\nChecks with a slash in the name use an external runner. List them by\nrunning the first command below. Pass a name to run one check. The\nadmission check needs a matching World player. Run the output probe\non a machine with a playback device and no period override.\n\n"
+          "text": " case checks that two readers observe\na host rewire and that revoking one leaves the other connected.\nThe "
+        },
+        {
+          "kind": "tag",
+          "name": "ref",
+          "args": "remote-execution",
+          "file": "spec/spec.fdoc",
+          "line": 155,
+          "children": [{ "kind": "text", "text": "execution case" }]
+        },
+        {
+          "kind": "text",
+          "text": " changes the writer locally to\nexercise checkpoint restoration. The audio test sends an impulse through\nthe Delay processor. The media test checks a VP8 round trip. The graphics\ntest reads back an uploaded image using the native driver and, when\nenabled, Chrome WebGPU.\n\nChecks with a slash in the name use an external runner. List them by\nrunning the first command below. Pass a name to run one check.\nCommands marked PATH_TO_PLAYER need a matching World player. Run the output probe\non a machine with a playback device and no period override.\n\n"
         },
         {
           "kind": "tag",
           "name": "code",
           "args": "",
           "file": "spec/spec.fdoc",
-          "line": 148,
+          "line": 166,
           "children": [
             {
               "kind": "text",
-              "text": "\nnode tools/verify/spec/checks.ts\nnode tools/verify/spec/checks.ts network/documents\nnode tools/verify/spec/checks.ts network/admission PATH_TO_PLAYER\nnode tools/verify/spec/checks.ts device/output\n"
+              "text": "\nnode tools/verify/spec/checks.ts\nnode tools/verify/spec/checks.ts network/documents\nnode tools/verify/spec/checks.ts comparison/profiles\nnode tools/verify/spec/checks.ts network/admission PATH_TO_PLAYER\nnode tools/verify/spec/checks.ts device/output\n"
             }
           ]
         },
@@ -4551,7 +5602,7 @@
           "name": "code",
           "args": "",
           "file": "spec/spec.fdoc",
-          "line": 161,
+          "line": 180,
           "children": [
             {
               "kind": "text",
@@ -4566,9 +5617,186 @@
     {
       "kind": "tag",
       "name": "section",
+      "args": "Design decisions",
+      "file": "spec/decisions.fdoc",
+      "line": 1,
+      "sectionId": "design-decisions",
+      "depth": 1,
+      "children": [
+        {
+          "kind": "text",
+          "text": "\nThese notes explain choices behind the linked rules. The historical\nreferences identify design discussions in the Footbag archive at\ncommit `52108ca34887`. Each rule stands on its own.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "decision",
+          "args": "why/host-grants",
+          "file": "spec/decisions.fdoc",
+          "line": 6,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nA text editor needs its document even when there is no simulated\nmotherboard. Making access depend on a boot sequence would exclude\nthat host. Instead, a program declares its needs and the host grants\nspecific "
+            },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "abi/rights",
+              "file": "spec/decisions.fdoc",
+              "line": 10,
+              "children": [{ "kind": "text", "text": "rights" }]
+            },
+            {
+              "kind": "text",
+              "text": ". An editor can run directly or\ninside a simulated machine. Both must enforce "
+            },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "revocation",
+              "file": "spec/decisions.fdoc",
+              "line": 11,
+              "children": [{ "kind": "text", "text": "revocation" }]
+            },
+            {
+              "kind": "text",
+              "text": ".\n\nEarlier discussions include RFD 0006 on namespaces, 0017 on admission,\n0026 on sharing names and 0028 on programs and simulated machines.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "decision",
+          "args": "why/one-performance",
+          "file": "spec/decisions.fdoc",
+          "line": 17,
+          "children": [
+            { "kind": "text", "text": "\n" },
+            {
+              "kind": "tag",
+              "name": "transcluded",
+              "args": "project/instance",
+              "file": "spec/decisions.fdoc",
+              "line": 18,
+              "children": [
+                {
+                  "kind": "text",
+                  "text": "\nAn instance is one running occurrence of a definition. It owns its children,\nconnections and playback state. A view attaches to a particular instance.\nOpening, folding or closing a view must leave the instance running. The owner\nstops the instance and invalidates its bindings when the performance ends.\n"
+                }
+              ]
+            },
+            {
+              "kind": "text",
+              "text": "\n\nA producer can open the same score twice to try two different mixes.\nA filename cannot tell the editor which one to follow. A saved definition\ncannot tell it about an effect inserted during playback. This is why\n"
+            },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/reveal",
+              "file": "spec/decisions.fdoc",
+              "line": 23,
+              "children": [{ "kind": "text", "text": "Reveal" }]
+            },
+            { "kind": "text", "text": " follows an occurrence and why\n" },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "pattern/editor",
+              "file": "spec/decisions.fdoc",
+              "line": 24,
+              "children": [{ "kind": "text", "text": "Pattern" }]
+            },
+            {
+              "kind": "text",
+              "text": " can attach without starting another clock.\n\nThis extends the separation of windows and running programs in RFD 0019.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "decision",
+          "args": "why/typed-cables",
+          "file": "spec/decisions.fdoc",
+          "line": 29,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nConnecting an oscillator to an oscilloscope should survive moving the\noscilloscope to another machine. Adding a codec to the project would\nmake that move a shared edit. The project therefore owns the signal\ntype and "
+            },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "host/routes",
+              "file": "spec/decisions.fdoc",
+              "line": 33,
+              "children": [{ "kind": "text", "text": "routing" }]
+            },
+            { "kind": "text", "text": ". The hosts choose a compatible\n" },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "media",
+              "file": "spec/decisions.fdoc",
+              "line": 34,
+              "children": [{ "kind": "text", "text": "encoding" }]
+            },
+            {
+              "kind": "text",
+              "text": " for each connection.\n\nThe separation between logical pins and physical wires comes from RFD 0020.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "decision",
+          "args": "why/borrowed-images",
+          "file": "spec/decisions.fdoc",
+          "line": 39,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nA camera can supply a preview and a projector without making two copies\nof every frame. The producer owns the image. The compositor draws from\na "
+            },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "graphics/surface",
+              "file": "spec/decisions.fdoc",
+              "line": 42,
+              "children": [{ "kind": "text", "text": "surface" }]
+            },
+            {
+              "kind": "text",
+              "text": " while the grant is live. Changing\nthe backing storage cannot authorize a new consumer. The\n"
+            },
+            {
+              "kind": "tag",
+              "name": "ref",
+              "args": "graphics",
+              "file": "spec/decisions.fdoc",
+              "line": 44,
+              "children": [{ "kind": "text", "text": "graphics checks" }]
+            },
+            {
+              "kind": "text",
+              "text": " cover the commands that refer to resources.\n\nRFD 0019 described borrowed surfaces. RFD 0029 separated the program's\nchoice of draw commands from the host's choice of storage.\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n" }
+      ]
+    },
+    { "kind": "text", "text": "\n" },
+    { "kind": "text", "text": "\n\n" },
+    {
+      "kind": "tag",
+      "name": "section",
       "args": "References",
       "file": "spec/spec.fdoc",
-      "line": 169,
+      "line": 190,
       "sectionId": "references",
       "depth": 1,
       "children": [
@@ -4579,9 +5807,45 @@
         {
           "kind": "tag",
           "name": "source",
+          "args": "https://tutorials.renoise.com/pattern-matrix/",
+          "file": "spec/spec.fdoc",
+          "line": 194,
+          "children": [{ "kind": "text", "text": "Renoise pattern matrix" }]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nAn order places a pattern in time. Editing a shared pattern changes\neach placement that refers to it.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "source",
+          "args": "https://github.com/kmatheussen/radium/blob/HEAD/common/nsmtracker.h",
+          "file": "spec/spec.fdoc",
+          "line": 199,
+          "children": [{ "kind": "text", "text": "Radium tracker structures" }]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nSeparating the editor's position from the score lets each reader\nchoose which part of a shared pattern to display.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "source",
+          "args": "https://msp.ucsd.edu/Pd_documentation/2.theory.of.operation.htm",
+          "file": "spec/spec.fdoc",
+          "line": 204,
+          "children": [{ "kind": "text", "text": "Pure Data scheduling" }]
+        },
+        {
+          "kind": "text",
+          "text": "\n\nA control event can change what a processor does on its next block.\nA stream of audio samples has a different timing contract.\n\n"
+        },
+        {
+          "kind": "tag",
+          "name": "source",
           "args": "https://9p.io/sys/doc/names.html",
           "file": "spec/spec.fdoc",
-          "line": 173,
+          "line": 209,
           "children": [
             { "kind": "text", "text": "The Use of Name Spaces in Plan 9" }
           ]
@@ -4595,7 +5859,7 @@
           "name": "source",
           "args": "https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1",
           "file": "spec/spec.fdoc",
-          "line": 179,
+          "line": 215,
           "children": [{ "kind": "text", "text": "HTTP conditional requests" }]
         },
         {
@@ -4607,7 +5871,7 @@
           "name": "source",
           "args": "https://www.w3.org/TR/webgpu/#dom-gpuadapter-requestdevice",
           "file": "spec/spec.fdoc",
-          "line": 184,
+          "line": 220,
           "children": [{ "kind": "text", "text": "WebGPU device requests" }]
         },
         {
@@ -4619,7 +5883,7 @@
           "name": "source",
           "args": "https://github.com/inferno-os/inferno-os/blob/36616fe590c21a8d04981dcce15db66639f7bbd7/man/2/alphabet-intro",
           "file": "spec/spec.fdoc",
-          "line": 189,
+          "line": 225,
           "children": [{ "kind": "text", "text": "Inferno Alphabet" }]
         },
         {
@@ -4631,7 +5895,7 @@
           "name": "source",
           "args": "https://github.com/inferno-os/inferno-os/blob/36616fe590c21a8d04981dcce15db66639f7bbd7/man/2/spree",
           "file": "spec/spec.fdoc",
-          "line": 195,
+          "line": 231,
           "children": [{ "kind": "text", "text": "Inferno Spree" }]
         },
         {
@@ -4643,7 +5907,7 @@
           "name": "source",
           "args": "https://github.com/plan9foundation/plan9/blob/main/sys/man/5/walk",
           "file": "spec/spec.fdoc",
-          "line": 200,
+          "line": 236,
           "children": [{ "kind": "text", "text": "Plan 9 walk" }]
         },
         {
@@ -4655,7 +5919,7 @@
           "name": "source",
           "args": "https://github.com/9mirrors/plan9front/blob/front/sys/man/3/audio",
           "file": "spec/spec.fdoc",
-          "line": 205,
+          "line": 241,
           "children": [{ "kind": "text", "text": "9front audio device" }]
         },
         {
@@ -4667,7 +5931,7 @@
           "name": "source",
           "args": "https://9p.io/magic/man2html/1/cpu",
           "file": "spec/spec.fdoc",
-          "line": 210,
+          "line": 246,
           "children": [{ "kind": "text", "text": "Plan 9 cpu" }]
         },
         {
@@ -4679,7 +5943,7 @@
           "name": "source",
           "args": "https://9p.io/magic/man2html/5/intro",
           "file": "spec/spec.fdoc",
-          "line": 215,
+          "line": 251,
           "children": [{ "kind": "text", "text": "Plan 9 file protocol" }]
         },
         {
@@ -4691,7 +5955,7 @@
           "name": "source",
           "args": "https://inferno-os.org/inferno/man/3/audio.html",
           "file": "spec/spec.fdoc",
-          "line": 221,
+          "line": 257,
           "children": [{ "kind": "text", "text": "Inferno audio" }]
         },
         {
@@ -4703,7 +5967,7 @@
           "name": "source",
           "args": "https://docs.pipewire.org/page_objects_design.html",
           "file": "spec/spec.fdoc",
-          "line": 226,
+          "line": 262,
           "children": [{ "kind": "text", "text": "PipeWire objects" }]
         },
         {
@@ -4715,7 +5979,7 @@
           "name": "source",
           "args": "https://www.rfc-editor.org/rfc/rfc9221.html",
           "file": "spec/spec.fdoc",
-          "line": 231,
+          "line": 267,
           "children": [{ "kind": "text", "text": "QUIC datagrams" }]
         },
         {
@@ -4727,7 +5991,7 @@
           "name": "source",
           "args": "https://github.com/inferno-os/inferno-os/blob/36616fe590c21a8d04981dcce15db66639f7bbd7/man/2/draw-rect",
           "file": "spec/spec.fdoc",
-          "line": 236,
+          "line": 272,
           "children": [{ "kind": "text", "text": "Inferno rectangles" }]
         },
         {
@@ -4738,6 +6002,51 @@
     },
     { "kind": "text", "text": "\n" }
   ],
+  "specDigest": "3a744ff9d3321f8306b104db32afcbc3bc5766d5b98fa3dd004ca1228a4f3a6e",
+  "profiles": {
+    "Core": [
+      "revocation",
+      "concurrent-edits",
+      "document-pages",
+      "document-observers",
+      "filesystem",
+      "host/resources"
+    ],
+    "Execution": ["tick-input", "frame-output", "remote-execution"],
+    "Graphics": ["graphics", "surface-hit"],
+    "Audio": ["dsp", "browser/devices", "device/output"],
+    "Media": ["media", "network/formats"],
+    "Stitch": [
+      "stitch/composition",
+      "project-views",
+      "stitch/boundary",
+      "stitch/inspection",
+      "stitch/replacement",
+      "host/routes"
+    ],
+    "Pattern": [
+      "pattern/view",
+      "pattern/identity",
+      "pattern/editor",
+      "pattern/instruments",
+      "pattern/performance",
+      "pattern/pcm",
+      "pattern/tracks",
+      "pattern/import",
+      "pattern/reveal"
+    ],
+    "Network": ["network/admission", "network/journal", "room/execution"],
+    "World": [
+      "workshop/start",
+      "workshop/device",
+      "workshop/drop",
+      "workshop/reset",
+      "room/performances",
+      "replay/workshop"
+    ],
+    "Documents": ["network/documents"],
+    "Comparison": ["comparison/profiles"]
+  },
   "carts": [
     {
       "id": "revocation",
@@ -4757,7 +6066,7 @@
     },
     {
       "id": "tick-input",
-      "source": "static const int actors[] = { Owner };\n\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    /* Construct the bytes independently of the encoder. */\n    uint8_t rx[144] = {0};\n    fe_tick_in_t tick;\n    uint32_t dropped = 0;\n    fb_wr_u32(rx, 42);\n    fb_wr_u32(rx + 4, 100);\n    fb_wr_u32(rx + 12, 1);\n    fb_wr_u32(rx + 16, 1);\n    fb_wr_u32(rx + 28, 42);\n    fb_wr_u32(rx + 72, 64);\n    fb_wr_u32(rx + 76, 3);\n    for (unsigned at = 80; at < sizeof rx; at += 32) {\n        fb_wr_u16(rx + at, 2);\n        fb_wr_u32(rx + at + 4, 1);\n        fb_wr_u32(rx + at + 8, 3334);\n        fb_wr_u32(rx + at + 12, at == 80 ? 0xffffffffu : 1);\n        rx[at + 16] = 'A';\n    }\n    CHECK(fe_rx_validate(rx, sizeof rx, &tick, &dropped) == 2);\n    CHECK(tick.tick == 42 && tick.time_units_300 == 100 && dropped == 3);\n    fb_wr_u32(rx + 124, 0xffffffffu);\n    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);\n    fb_wr_u32(rx + 124, 1);\n    fb_wr_u32(rx + 120, 3335);\n    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);\n    fb_wr_u32(rx + 120, 3334);\n    rx[143] = 1;\n    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);\n    rx[143] = 0;\n    CHECK(fe_rx_validate(rx, sizeof rx - 1, 0, 0) == FE_ERR_INVALID);\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_OK);\n    rx[12] = 0;\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_ERR_INVALID);\n    rx[12] = 30;\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_OK);\n    rx[12] = 31;\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_ERR_INVALID);\n    rx[12] = 1;\n    rx[28] = 41;\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_ERR_INVALID);\n    return 0;\n}"
+      "source": "static const int actors[] = { Owner };\n\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    /* Construct the bytes independently of the encoder. */\n    uint8_t rx[144] = {0};\n    fe_tick_in_t tick;\n    uint32_t dropped = 0;\n    fb_wr_u32(rx, 42);\n    fb_wr_u32(rx + 4, 100);\n    fb_wr_u32(rx + 12, 1);\n    fb_wr_u32(rx + 16, 1);\n    fb_wr_u32(rx + 28, 42);\n    fb_wr_u32(rx + 72, 64);\n    fb_wr_u32(rx + 76, 3);\n    for (unsigned at = 80; at < sizeof rx; at += 32) {\n        fb_wr_u16(rx + at, 2);\n        fb_wr_u32(rx + at + 4, 1);\n        fb_wr_u32(rx + at + 8, 3334);\n        fb_wr_u32(rx + at + 12, at == 80 ? 0xffffffffu : 1);\n        rx[at + 16] = 'A';\n    }\n    CHECK(fe_rx_validate(rx, sizeof rx, &tick, &dropped) == 2);\n    CHECK(tick.tick == 42 && tick.time_units_300 == 100 && dropped == 3);\n    fb_wr_u32(rx + 84, 2);\n    rx[96] = 0xc2;\n    rx[97] = 0x80;\n    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);\n    rx[97] = 0x9f;\n    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);\n    rx[97] = 0xa0;\n    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == 2);\n    fb_wr_u32(rx + 124, 0xffffffffu);\n    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);\n    fb_wr_u32(rx + 124, 1);\n    fb_wr_u32(rx + 120, 3335);\n    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);\n    fb_wr_u32(rx + 120, 3334);\n    rx[143] = 1;\n    CHECK(fe_rx_validate(rx, sizeof rx, 0, 0) == FE_ERR_INVALID);\n    rx[143] = 0;\n    CHECK(fe_rx_validate(rx, sizeof rx - 1, 0, 0) == FE_ERR_INVALID);\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_OK);\n    rx[12] = 0;\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_ERR_INVALID);\n    rx[12] = 30;\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_OK);\n    rx[12] = 31;\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_ERR_INVALID);\n    rx[12] = 1;\n    rx[28] = 41;\n    CHECK(fe_tick_decode(rx, 72, &tick) == FE_ERR_INVALID);\n    return 0;\n}"
     },
     {
       "id": "frame-output",
@@ -4831,12 +6140,17 @@
     {
       "id": "stitch/inspection",
       "file": "tools/verify/network/two-songs.ts",
-      "command": "node tools/verify/spec/checks.ts stitch/inspection"
+      "command": "node tools/verify/spec/checks.ts stitch/inspection PATH_TO_PLAYER"
     },
     {
       "id": "stitch/replacement",
       "file": "shared/documents/links_test.odin",
       "command": "node tools/verify/spec/checks.ts stitch/replacement"
+    },
+    {
+      "id": "stitch/composition",
+      "file": "tools/verify/spec/stitch/pane.ts",
+      "command": "node tools/verify/spec/checks.ts stitch/composition"
     },
     {
       "id": "pattern/view",
@@ -4876,32 +6190,32 @@
     {
       "id": "pattern/import",
       "file": "tools/verify/network/two-songs.ts",
-      "command": "node tools/verify/spec/checks.ts pattern/import"
+      "command": "node tools/verify/spec/checks.ts pattern/import PATH_TO_PLAYER"
     },
     {
       "id": "pattern/reveal",
       "file": "tools/verify/network/two-songs.ts",
-      "command": "node tools/verify/spec/checks.ts pattern/reveal"
+      "command": "node tools/verify/spec/checks.ts pattern/reveal PATH_TO_PLAYER"
     },
     {
       "id": "workshop/start",
       "file": "tools/verify/network/two-songs.ts",
-      "command": "node tools/verify/spec/checks.ts workshop/start"
+      "command": "node tools/verify/spec/checks.ts workshop/start PATH_TO_PLAYER"
     },
     {
       "id": "workshop/device",
       "file": "tools/verify/network/workstation.mjs",
-      "command": "node tools/verify/spec/checks.ts workshop/device"
+      "command": "node tools/verify/spec/checks.ts workshop/device PATH_TO_PLAYER"
     },
     {
       "id": "workshop/drop",
       "file": "tools/verify/network/two-songs.ts",
-      "command": "node tools/verify/spec/checks.ts workshop/drop"
+      "command": "node tools/verify/spec/checks.ts workshop/drop PATH_TO_PLAYER"
     },
     {
       "id": "workshop/reset",
       "file": "tools/verify/network/two-songs.ts",
-      "command": "node tools/verify/spec/checks.ts workshop/reset"
+      "command": "node tools/verify/spec/checks.ts workshop/reset PATH_TO_PLAYER"
     },
     {
       "id": "room/performances",
@@ -4927,6 +6241,22 @@
       "id": "network/documents",
       "file": "tools/verify/spec/stream/client.mjs",
       "command": "node tools/verify/spec/checks.ts network/documents"
+    },
+    {
+      "id": "comparison/profiles",
+      "file": "tools/verify/spec/compare.ts",
+      "command": "node tools/verify/spec/checks.ts comparison/profiles"
     }
-  ]
+  ],
+  "decisions": {
+    "abi/rights": ["why/host-grants"],
+    "revocation": ["why/host-grants"],
+    "graphics": ["why/borrowed-images"],
+    "media": ["why/typed-cables"],
+    "graphics/surface": ["why/borrowed-images"],
+    "project/instance": ["why/one-performance"],
+    "pattern/editor": ["why/one-performance"],
+    "pattern/reveal": ["why/one-performance"],
+    "host/routes": ["why/typed-cables"]
+  }
 }

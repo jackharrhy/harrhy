@@ -1,6 +1,6 @@
 ---
 name: harrhy-vision
-description: Canonical product vision, target topology, one-way stack rules, pruning rules, and anti-slop standards for the Harrhy monorepo. Read before adding features, refactoring apps, pruning code or docs, or proposing new workspaces.
+description: Product vision, topology and pruning for Harrhy web apps, services, infrastructure and new workspaces. Standalone ComputerJack and World work uses computer/AGENTS.md.
 ---
 
 # Harrhy Vision & Pruning Guide

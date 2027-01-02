@@ -28,7 +28,7 @@ Canvas :: struct {
     retained: Retained,
     storage: [5]w.Buffer,
     fixed: [3]^Immutable,
-    glyphs: [32]Uniform,
+    glyphs: [dynamic]Uniform,
     surfaces: [dynamic]Uniform,
     filters: [2]w.BindGroup,
 }
@@ -48,6 +48,7 @@ close_canvas :: proc(c: ^Canvas) {
     for b in c.storage { if b != nil { w.BufferRelease(b) } }
     for it in c.fixed {release_immutable(it)}
     for f in c.filters { if f != nil { w.BindGroupRelease(f) } }
+    delete(c.glyphs)
     delete(c.surfaces)
     close_retained(&c.retained)
     g.release_layers(&c.layers)
@@ -74,6 +75,7 @@ update_canvas :: proc(c: ^Canvas, d: ^Device, p: ^Programs, s: ^g.Scene, world: 
         }
     }
     if !g.retain(l,s,world) { return false }
+    if int(l.batches)>len(c.glyphs) && resize(&c.glyphs,int(l.batches))!=nil {return false}
     if s.slug.geom_dirty != 0 || s.slug.draw_dirty != 0 {
         if !require(d,p,.Slug) { return false }
         if c.fixed[0]==nil || s.slug.geom_dirty==2 {

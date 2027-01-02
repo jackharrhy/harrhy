@@ -14,6 +14,7 @@ Backlink_Kind :: enum {
 
 Backlink :: struct {
 	kind: Backlink_Kind,
+	from: string,
 	span: Span,
 }
 
@@ -128,6 +129,38 @@ clone_node :: proc(n: Node) -> Node {
 	return out
 }
 
+// Decisions explain an existing contract. A rationale cannot introduce
+// another interface or a test obligation of its own.
+@(private)
+validate_decision :: proc(r: ^Resolved, n: Node) {
+	linked := false
+	for c in n.children {
+		if c.kind != .Tag {
+			continue
+		}
+		if c.name != "ref" && c.name != "transclude" {
+			append(&r.errors, Parse_Error{span = c.span, message = "use prose and links inside @decision"})
+			continue
+		}
+		for label in c.children {
+			if label.kind == .Tag {
+				append(&r.errors, Parse_Error{span = label.span, message = "expected plain link text"})
+			}
+		}
+		if target, ok := r.anchors[strings.trim_space(c.args)]; ok && target.node.name != "decision" && c.name == "ref" {
+			linked = true
+		}
+	}
+	if !linked {
+		append(&r.errors, Parse_Error{span = n.span, message = "@decision requires a reference to its contract"})
+	}
+}
+
+@(private)
+is_anchor :: proc(name: string) -> bool {
+	return name == "def" || name == "require" || name == "decision"
+}
+
 @(private)
 collect_anchors :: proc(r: ^Resolved, nodes: []Node) {
 	for &n in nodes {
@@ -138,7 +171,7 @@ collect_anchors :: proc(r: ^Resolved, nodes: []Node) {
 			raw := plain_text(n.children[:], context.temp_allocator)
 			r.title = strings.trim_space(raw)
 		}
-		if n.name == "def" || n.name == "require" {
+		if is_anchor(n.name) {
 			id := strings.trim_space(n.args)
 			if id == "" {
 				append(&r.errors, Parse_Error{span = n.span, message = "expected an anchor id"})
@@ -154,7 +187,7 @@ collect_anchors :: proc(r: ^Resolved, nodes: []Node) {
 }
 
 @(private)
-expand_nodes :: proc(r: ^Resolved, nodes: []Node, stack: ^[dynamic]string, out: ^[dynamic]Node) {
+expand_nodes :: proc(r: ^Resolved, nodes: []Node, stack: ^[dynamic]string, out: ^[dynamic]Node, owner: string = "") {
 	for n in nodes {
 		if n.kind == .Tag && n.name == "ref" {
 			id := strings.trim_space(n.args)
@@ -167,9 +200,9 @@ expand_nodes :: proc(r: ^Resolved, nodes: []Node, stack: ^[dynamic]string, out: 
 				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("unknown @ref target '%s'", id)})
 				continue
 			}
-			append(&anchor.backlinks, Backlink{kind = .Ref, span = n.span})
+			append(&anchor.backlinks, Backlink{kind = .Ref, span = n.span, from = owner})
 			cloned := Node{kind = .Tag, span = n.span, name = "ref", args = id}
-			expand_nodes(r, n.children[:], stack, &cloned.children)
+			expand_nodes(r, n.children[:], stack, &cloned.children, owner)
 			append(out, cloned)
 			continue
 		}
@@ -195,7 +228,7 @@ expand_nodes :: proc(r: ^Resolved, nodes: []Node, stack: ^[dynamic]string, out: 
 				append(&r.errors, Parse_Error{span = n.span, message = fmt.tprintf("unknown @transclude target '%s'", id)})
 				continue
 			}
-			append(&anchor.backlinks, Backlink{kind = .Transclude, span = n.span})
+			append(&anchor.backlinks, Backlink{kind = .Transclude, span = n.span, from = owner})
 			// Wrap expanded content in a synthetic `transcluded` tag so emitters
 			// can show provenance if desired.
 			wrapper := Node{
@@ -205,7 +238,7 @@ expand_nodes :: proc(r: ^Resolved, nodes: []Node, stack: ^[dynamic]string, out: 
 				args = id,
 			}
 			append(stack, id)
-			expand_nodes(r, anchor.node.children[:], stack, &wrapper.children)
+			expand_nodes(r, anchor.node.children[:], stack, &wrapper.children, id)
 			pop(stack)
 			append(out, wrapper)
 			continue
@@ -220,7 +253,8 @@ expand_nodes :: proc(r: ^Resolved, nodes: []Node, stack: ^[dynamic]string, out: 
 		if n.kind == .Text {
 			cloned.text = strings.clone(n.text)
 		} else {
-			expand_nodes(r, n.children[:], stack, &cloned.children)
+			next := strings.trim_space(n.args) if is_anchor(n.name) else owner
+			expand_nodes(r, n.children[:], stack, &cloned.children, next)
 			if n.name == "pic" || n.name == "sequence" {
 				resolve_diagram(r, &cloned)
 			}
@@ -429,7 +463,7 @@ extract_abi :: proc(r: ^Resolved, nodes: []Node, anchor_id: string, sibling_pros
 		if n.kind != .Tag {
 			continue
 		}
-		if n.name == "transcluded" {
+		if n.name == "transcluded" || n.name == "decision" {
 			continue
 		}
 		if n.name == "def" {
@@ -460,6 +494,12 @@ extract_abi :: proc(r: ^Resolved, nodes: []Node, anchor_id: string, sibling_pros
 resolve :: proc(doc: ^Document) -> Resolved {
 	r: Resolved
 	collect_anchors(&r, doc.nodes[:])
+	for id in r.order {
+		n := r.anchors[id].node
+		if n.name == "decision" {
+			validate_decision(&r, n^)
+		}
+	}
 	stack: [dynamic]string
 	defer delete(stack)
 	expand_nodes(&r, doc.nodes[:], &stack, &r.nodes)

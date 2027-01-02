@@ -3,7 +3,7 @@ package firmware
 
 import "base:runtime"
 import "core:time"
-import e "../edge"
+import e "../wasmtime"
 import f "../../board/firmware_runtime"
 import s "../../board/silicon"
 
@@ -46,27 +46,23 @@ close :: proc(g: ^Guest) {
 
 open :: proc(g: ^Guest, code: []byte, rt: e.Runtime, pages: u32, allowance: u64) -> (error: string) {
     if g.vm.vm != nil || allowance == 0 { return "invalid firmware session" }
-    when !ODIN_TEST && !#config(FIRMWARE_DIAGNOSTICS,false) {
-        if rt.mode != .AOT { return "board firmware requires AOT" }
-    }
     if why := e.open(&g.vm, code, rt, pages, start_cost=allowance); why != "" { return why }
     g.allocator = context.allocator
     defer if error != "" { close(g) }
     e.budget(&g.vm, allowance)
     at, result := e.invoke(&g.vm, "fb_abi_desc_ptr")
     if result.code != 0 { return "descriptor export failed" }
-    if rt.mode == .AOT && e.interpreted(&g.vm) { return "board firmware fell back to interpreter" }
-    mem := e.view(g.vm.memory)
+    mem := e.bytes(&g.vm)
     d, issue := f.decode(mem,int(at))
     if issue != "" { return issue }
-    if e.VMGetFunctionType(g.vm.vm, e.name("tick")) == nil { return "missing tick" }
+    if !e.has_function(&g.vm,"tick") { return "missing tick" }
     g.code, g.runtime, g.pages, g.allowance = code, rt, pages, allowance
     g.descriptor = d
     g.cycle = {rate=allowance,temp=25000}
     f.clear_rings(mem,d)
-    if e.VMGetFunctionType(g.vm.vm,e.name("init")) != nil {
+    if e.has_function(&g.vm,"init") {
         e.budget(&g.vm, allowance)
-        result = e.VMExecute(g.vm.vm,e.name("init"),nil,0,nil,0)
+        result = e.invoke_void(&g.vm,"init")
         if result.code != 0 { return "init failed" }
     }
     return ""
@@ -75,10 +71,9 @@ open :: proc(g: ^Guest, code: []byte, rt: e.Runtime, pages: u32, allowance: u64)
 invoke :: proc "c"(provider: rawptr, frame: u32, allowance: u64, remaining: ^u64) -> bool {
     context = runtime.default_context()
     g := cast(^Guest)provider
-    arg := e.ValueGenI32(i32(frame))
     e.budget(&g.vm, allowance)
     when PROFILE { start := time.tick_now() }
-    g.fault = e.VMExecute(g.vm.vm,e.name("tick"),&arg,1,nil,0)
+    g.fault = e.invoke_void(&g.vm,"tick",frame)
     when PROFILE { g.profile.elapsed += time.tick_since(start) }
     remaining^ = allowance-min(allowance,e.used(&g.vm))
     when PROFILE {
@@ -92,12 +87,12 @@ invoke :: proc "c"(provider: rawptr, frame: u32, allowance: u64, remaining: ^u64
 step :: proc(g: ^Guest, frame, pins: u32, ceiling: u64) -> (output: u32, ok: bool) {
     if g.pending != nil { publish_flash(g,nil) }
     if g.vm.vm == nil || g.cycle.faulted || ceiling < 1000 { return }
-    if g.held || (g.halted && !g.single) { return s.word(e.view(g.vm.memory)[g.descriptor.output:]), true }
+    if g.held || (g.halted && !g.single) { return s.word(e.bytes(&g.vm)[g.descriptor.output:]), true }
     g.single = false
     d := g.descriptor
-    s.write(e.view(g.vm.memory)[d.input:],pins)
+    s.write(e.bytes(&g.vm)[d.input:],pins)
     f.tick(&g.cycle,frame,ceiling,g,invoke)
-    mem := e.view(g.vm.memory)
+    mem := e.bytes(&g.vm)
     if g.fault.code != 0 { s.drain(mem[d.tx:][:d.tx_size],d.wrapping) }
     return s.word(mem[d.output:]), !g.cycle.faulted
 }

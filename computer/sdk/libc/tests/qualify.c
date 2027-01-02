@@ -318,6 +318,9 @@ static int math_tests(void) {
         {0xbf0599b3U, 0x3f5a5f96U, 0x4016cbe4U},
     };
     static const double large[][3] = {
+        {0x1.fffffffffffffp18, 0.16761802716327018, 0.9858520157558605},
+        {0x1p19, 0.1676180272206543, 0.9858520157461037},
+        {0x1.0000000000001p19, 0.16761802733542258, 0.9858520157265904},
         {1e6, -0.34999350217129294, 0.9367521275331447},
         {1e12, -0.6112387023768895, 0.7914463018528903},
         {1e20, -0.6452512852657808, 0.7639704044417283},
@@ -341,6 +344,10 @@ static int math_tests(void) {
         CHECK(fabs(sin(large[i][0]) - large[i][1]) < 1e-15);
         CHECK(fabs(cos(large[i][0]) - large[i][2]) < 1e-15);
     }
+    /* The nearest binary64 values to these multiples retain a nonzero residual. */
+    CHECK(fabs(sin(M_PI) - 1.2246467991473532e-16) < 1e-30);
+    CHECK(fabs(cos(M_PI_2) - 6.123233995736766e-17) < 1e-30);
+    CHECK(fabs(sin(-M_PI) + 1.2246467991473532e-16) < 1e-30);
     CHECK(signbit(sinf(-0.0f)) && !signbit(sinf(0.0f)) && cosf(-0.0f) == 1.0f);
     CHECK(signbit(sin(-0.0)) && !signbit(sin(0.0)) && cos(-0.0) == 1.0);
     CHECK(isnan(sinf(INFINITY)) && isnan(cosf(-INFINITY)) && isnan(sinf(NAN)) && isnan(cosf(NAN)));

@@ -61,7 +61,33 @@ test("Computer serves the draft with the SDK colours and generated ABI", async (
       diagrams,
     );
     assert(manual.carts.length >= 12);
+    const obligations = Object.values(manual.profiles).flat().toSorted();
+    assert.deepEqual(
+      obligations,
+      [...manual.carts, ...manual.cases].map((item) => item.id).toSorted(),
+    );
+    assert.match(manual.specDigest, /^[a-f0-9]{64}$/);
+    for (const profile of Object.keys(manual.profiles))
+      assert(html.includes('id="profile-' + profile + '"'));
+    assert.equal(html.match(/id="project\/instance"/g)?.length, 1);
+    assert(html.includes('href="#project/instance"'));
+    for (const [target, reasons] of Object.entries(manual.decisions)) {
+      assert(html.includes('id="' + target + '"'));
+      for (const id of reasons) {
+        assert(html.includes('id="' + id + '"'));
+        assert(html.includes('href="#' + id + '"'));
+      }
+    }
+    assert(
+      manual.decisions["project/instance"].includes("why/one-performance"),
+    );
     for (const check of manual.cases) {
+      assert.equal(
+        check.command.endsWith(" PATH_TO_PLAYER"),
+        /^tools\/verify\/network\/(two-songs\.ts|workstation\.mjs|hosted\.mjs)$/.test(
+          check.file,
+        ),
+      );
       assert(html.includes('id="' + check.id + '"'));
       assert(html.includes(check.command));
       assert(html.includes(check.file));

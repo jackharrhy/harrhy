@@ -198,6 +198,19 @@ function linkedType(name: string) {
   );
 }
 
+const decisions: Record<string, readonly string[]> = spec.decisions;
+function rationale(id: string) {
+  return decisions[id]?.map((reason) => (
+    <p class="uses">
+      <a href={"#" + reason}>Design decision · {decisionTitle(reason)}</a>
+    </p>
+  ));
+}
+
+function decisionTitle(id: string) {
+  return id.replace(/^why\//, "").replaceAll("-", " ");
+}
+
 function usedBy(name: string) {
   const anchor = types.find((t) => t.name === name)?.anchor;
   const uses = [
@@ -301,6 +314,12 @@ function blocks(
           <section id={node.sectionId}>
             {node.depth === 1 ? <h2>{heading}</h2> : <h3>{heading}</h3>}
             {blocks(node.children, theme)}
+            {node.sectionId === "conformance-profiles" && (
+              <details>
+                <summary>Specification fingerprint</summary>
+                <code>{spec.specDigest}</code>
+              </details>
+            )}
             {node.sectionId === "conformance" &&
               spec.carts.map((cart) => (
                 <div class="cart" id={"cart-" + cart.id}>
@@ -315,14 +334,44 @@ function blocks(
         );
         break;
       }
+      case "profile":
+        out.push(
+          <div id={"profile-" + args}>
+            <strong>{args}</strong>
+            {blocks(node.children, theme)}
+          </div>,
+        );
+        break;
+      case "decision":
+        out.push(
+          <div id={args}>
+            <h3>{decisionTitle(args)}</h3>
+            {blocks(node.children, theme)}
+          </div>,
+        );
+        break;
+      case "transcluded":
+        out.push(
+          <blockquote>
+            {blocks(node.children, theme)}
+            <a href={"#" + args}>Source · {args}</a>
+          </blockquote>,
+        );
+        break;
       case "def":
-        out.push(<div id={args}>{blocks(node.children, theme)}</div>);
+        out.push(
+          <div id={args}>
+            {blocks(node.children, theme)}
+            {rationale(args)}
+          </div>,
+        );
         break;
       case "require": {
         const check = spec.cases.find((entry) => entry.id === args);
         out.push(
           <div class="requirement" id={args}>
             {blocks(node.children, theme)}
+            {rationale(args)}
             {check ? (
               <details>
                 <summary>Run {args}</summary>

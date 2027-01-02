@@ -186,3 +186,33 @@ test_cycle_detection :: proc(t: ^testing.T) {
 	defer destroy_resolved(&res)
 	testing.expect(t, len(res.errors) > 0, "cyclic transclusion should report an error")
 }
+
+@(test)
+test_decisions :: proc(t:^testing.T) {
+    doc, errs := parse("choice.fdoc", `@require[route]{Retain the old edge.}
+@def[term]{A named edge.}
+@decision[why/edges]{See @ref[route]{replacement}. @transclude[term]}`)
+    defer destroy_document(&doc)
+    defer delete(errs)
+    res := resolve(&doc)
+    defer destroy_resolved(&res)
+    testing.expect_value(t,len(res.errors),0)
+    json := emit_json(&res)
+    defer delete(json)
+    testing.expect(t,strings.count(json,`"from":"why/edges"`)==2)
+    testing.expect(t,"why/edges" in res.anchors)
+    for bad in ([]string{
+        `@decision[x]{Orphan.}`,
+        `@decision[x]{@ref[x]{Circular.}}`,
+        `@def[a]{A.} @decision[x]{@ref[a]{@require[b]{Hidden.}}}`,
+        `@decision[x]{@require[y]{Hidden rule.}}`,
+        `@def[x]{First.} @decision[x]{@ref[x]{duplicate}}`,
+    }) {
+        d, errors := parse("bad.fdoc",bad)
+        defer destroy_document(&d)
+        defer delete(errors)
+        result:=resolve(&d)
+        defer destroy_resolved(&result)
+        testing.expect(t,len(result.errors)>0)
+    }
+}

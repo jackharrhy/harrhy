@@ -5,8 +5,7 @@ import le "core:encoding/endian"
 import "core:fmt"
 import "core:slice"
 import a "../../../../core/assets"
-import w "../../../../core/wasm"
-import e "../../../../core/wasm/edge"
+import e "../../../../core/wasm/wasmtime"
 import "../../../../shared/chip"
 
 // A loader belongs to one desktop and borrows the immutable cart files.
@@ -18,7 +17,7 @@ Pool :: struct {
     // Admission belongs to the containing cart. An unknown cart cannot
     // opt in by including the exact bytes of a built-in DSP program.
     native: map[u32]bool,
-    artifacts: [dynamic]e.Artifact,
+    validated: map[a.Digest]bool,
     modules: e.Modules,
 }
 
@@ -28,8 +27,7 @@ loader :: proc(r:^Pool)->chip.Loader {
 
 destroy :: proc(r:^Pool) {
     e.clear_modules(&r.modules)
-    for x in r.artifacts { delete(x.image) }
-    delete(r.artifacts)
+    delete(r.validated)
     delete(r.assets)
     delete(r.sources)
     delete(r.native)
@@ -67,20 +65,16 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
             v.linked=handle
             return uintptr(v)
         }
+        return 0
     }
     code:=source.code
-    found:=false
-    for item in r.artifacts {
-        if string(item.source)==string(code) { found=true; break }
-    }
-    if !found {
+    key:=a.digest(code)
+    if !r.validated[key] {
         m,err:=a.scan(code,.Compile)
-        if err!="" || m.imports!=0 || m.data_at!=0 || m.initial>source.pages { return 0 }
-        image,_,why:=w.compile_local(code)
-        if why!="" { fmt.eprintln("DSP compile",why); return 0 }
-        append(&r.artifacts,e.Artifact{code,image})
+        if err!="" || m.imports!=0 || m.data_at!=0 || m.initial>source.pages {return 0}
+        r.validated[key]=true
     }
-    rt:=e.Runtime{mode=.AOT,builtins=r.artifacts[:],modules=&r.modules}
+    rt:=e.Runtime{modules=&r.modules}
     v:=new(Processor)
     defer if id==0 { processor_close(uintptr(v)) }
     if why:=e.open(&v.vm,code,rt,source.pages,start_cost=DSP_FUEL); why!="" {
@@ -93,7 +87,7 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
     if len(asset)>0 {
         if u64(len(asset))>u64(max(u32)) {return 0}
         dest,rc:=e.invoke(&v.vm,"reserve_asset",u32(len(asset)))
-        bytes:=e.view(v.vm.memory)
+        bytes:=e.bytes(&v.vm)
         if rc.code!=0 || dest==0 || int(dest)>len(bytes)-len(asset) {return 0}
         copy(bytes[dest:],asset)
         // Setup work scales with the immutable data. Keep each pull's fuel unchanged.
@@ -102,7 +96,7 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
         if loaded.code!=0 || accepted!=1 {return 0}
         e.budget(&v.vm,DSP_FUEL)
     }
-    mem:=e.view(v.vm.memory)
+    mem:=e.bytes(&v.vm)
     if res.code!=0 || int(at)+20>len(mem) { return 0 }
     h:[5]u32
     for &word,i in h { word,_=le.get_u32(mem[int(at)+4*i:],.Little) }
@@ -114,10 +108,10 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
     if (magic!=0x32505344 && magic!=0x33505344 && magic!=0x34505344) ||
        v.offset+v.bytes>len(mem) || 4*trace>len(mem) { return 0 }
     ready,warm:=e.invoke(&v.vm,"process",0)
-    if warm.code!=0 || ready!=1 || e.interpreted(&v.vm) { return 0 }
+    if warm.code!=0 || ready!=1 { return 0 }
     if magic==0x34505344 && trace==0 &&
-       e.VMGetFunctionType(v.vm.vm,e.name("process_batch"))!=nil &&
-       e.VMGetFunctionType(v.vm.vm,e.name("reserve_batch"))!=nil {
+       e.has_function(&v.vm,"process_batch") &&
+       e.has_function(&v.vm,"reserve_batch") {
         // Bound scratch per instance, not the number of notes. A wide
         // packet can always run scalar. Keep the same fuel per invocation.
         width:=min(16,128*1024/v.bytes)
@@ -126,7 +120,7 @@ processor_open :: proc "c"(user:uintptr,port,epoch:u32,shape:[^]u32) -> (id:uint
             start,rc:=e.invoke(&v.vm,"reserve_batch",u32(width))
             if rc.code!=0 {return 0}
             if start!=0 {
-                if int(start)>len(e.view(v.vm.memory))-width*v.bytes {return 0}
+                if int(start)>len(e.bytes(&v.vm))-width*v.bytes {return 0}
                 v.tile,v.width=int(start),width
             }
         }
@@ -152,7 +146,7 @@ processor_run :: proc "c"(id:uintptr,ptr:[^]u32,words,frames:u32) -> u32 {
     }
     block:=slice.reinterpret([]byte,ptr[:words])
     at:=v.tile if count>1 else v.offset
-    memory:=e.view(v.vm.memory)[at:][:len(block)]
+    memory:=e.bytes(&v.vm)[at:][:len(block)]
     for i in 0..<count {
         pos:=i*v.bytes
         copy(memory[pos:][:v.output],block[pos:][:v.output])
@@ -163,7 +157,7 @@ processor_run :: proc "c"(id:uintptr,ptr:[^]u32,words,frames:u32) -> u32 {
     if count>1 {ok,res=e.invoke(&v.vm,"process_batch",frames,u32(count))}
     else {ok,res=e.invoke(&v.vm,"process",frames)}
     if res.code!=0 || ok!=1 { v.failed=true; return 0 }
-    data:=e.view(v.vm.memory)[at:][:len(block)]
+    data:=e.bytes(&v.vm)[at:][:len(block)]
     for i in 0..<count {
         pos:=i*v.bytes
         copy(block[pos+20:pos+v.header],data[pos+20:pos+v.header])

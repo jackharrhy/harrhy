@@ -1,6 +1,6 @@
 # Stitch windows and routing
 
-This guide covers current controls. See [Stitch projects and views](../../STITCH.md) for the intended ownership and sharing model.
+This guide covers current controls. See [Stitch projects](../../spec/stitch.fdoc) for ownership, instance identity and sharing.
 
 Run commands from `computer/`. See [Build locally](../../README.md#build-locally) for prerequisites.
 
@@ -104,7 +104,7 @@ The installer pairs an exact portable cart SHA-256 with a local library digest.
 Top-level programs, shared walls and local Stitch panes use the same loader.
 A second instance gets separate library globals. Built-in carts require their
 matching native receipt and library. Missing or damaged installs fail at
-startup. Unrecognized portable images run in WasmEdge AOT. A compiled DSP factory also
+startup. Unrecognized portable images run in Wasmtime. A compiled DSP factory also
 requires its own exact module digest and an admitted parent cart. Rebuild the desktop after changing native
 code. Keep the installation and receipts writable only by trusted users.
 
@@ -160,7 +160,7 @@ cd target/ComputerDesktop
 
 On Windows run `./player.exe`. The export checks the current catalog against
 the portable images, receipts and native libraries. It includes SDL3 and
-WasmEdge, plus DXC on Windows. Use the target's GPU drivers and system runtime.
+Wasmtime, plus DXC on Windows. Use the target's GPU drivers and system runtime.
 Keep this folder private. The optional VCV starter build includes
 `starter.kv3`. To exercise real audio without opening a window, run
 `./player --boot starter.kv3 --headless 30 --test-playback 256`. This plays
@@ -372,6 +372,12 @@ one gesture the same gesture number. Use `edit` for local changes and
 edit serial alone. [Composite](../../carts/composite/main.odin) uses the video
 helper and [Sweep](../../carts/sweep/main.odin) uses the panel helper. Neither
 cart opens a network connection.
+
+A control panel with a separate DSP processor can also declare
+`parkable` if its checkpoint restores all editable controls. On a shared
+wall the browser can stop that panel's UI worker between ticks and resume
+it on demand. The port, last surface and DSP state stay live. Keep time
+and audio processing in the processor. The checkpoint stays in memory.
 
 The local desktop retains checkpoints. On the wall, Stitch predicts edits,
 publishes changed fields and reconciles the room's response. Undo follows

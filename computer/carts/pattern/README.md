@@ -104,4 +104,7 @@ The desktop check covers the three chip views and monitor output. It also
 checks that a compiled sample bank stays unchanged. Pass a bank as the
 optional third argument to use another sample payload. For XM editing, run
 the [mixed Workshop checks](../../hosts/tracker/README.md#collaboration-checks).
-See the [design and timing notes](DESIGN.md) for the import boundaries.
+See the [score contract](../../spec/pattern.fdoc) for import boundaries.
+The [paired comparison](../../tools/song/furnace/verify/compare.mjs) checks
+register and stereo blocks against the earlier sequencer. A match covers
+the tested module subset. It says nothing about unimplemented effects.

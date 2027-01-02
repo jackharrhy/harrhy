@@ -28,9 +28,11 @@ for op in memcpy memmove memset memcmp memchr; do grep -q "^$op:" fb_mem.s; done
 if grep -E '^[[:space:]]*(bl?|b\.[a-z]+|[ct]bn?z)[[:space:]]+.*mem(cpy|move|set|cmp|chr)([^a-z_]|$)' fb_mem.s fb_string.s || grep -q fb_libc_ fb_mem.s; then exit 1; fi
 "$nm" -u fb_mem.o >undefined
 test ! -s undefined
-"$CLANG" "${efi[@]}" -std=c89 -pedantic -Wall -Wextra -Wcast-align -Werror -DFE_EFI -ffreestanding -fno-builtin -nostdinc -I "$sdk" -I "$sdk/efi" -O2 -c "$sdk"/{fe_posix,fb_boot_info,efi/boot_aa64}.c
-lld-link /subsystem:efi_application /machine:arm64 /entry:efi_main /nodefaultlib /opt:ref /out:BOOTAA64.EFI fb_mem.o fe_posix.o fb_boot_info.o boot_aa64.o
-echo "EFI link passed"
+"$CLANG" "${efi[@]}" -std=c89 -pedantic -Wall -Wextra -Wcast-align -Werror -DFE_EFI -ffreestanding -fno-builtin -nostdinc -I "$sdk" -O2 -c "$sdk"/{fe_posix,fb_boot_info}.c
+# Link the SDK against a minimal host. Board firmware lives outside this tree.
+"$CLANG" "${flags[@]}" "${efi[@]}" -I "$sdk" -DFE_EFI -c "$lib/tests/efi_link.c" -o efi_link.o
+lld-link /subsystem:efi_application /machine:arm64 /entry:efi_main /nodefaultlib /opt:ref /out:BOOTAA64.EFI fb_mem.o fe_posix.o fb_boot_info.o efi_link.o
+echo "EFI codec link passed"
 if [[ ${1:-} == --ubsan ]]; then flags+=(-fsanitize=undefined -fsanitize-trap=all); fi
 compile "$((16 + $(getconf LONG_BIT) / 4))" -fPIC -fno-stack-protector -ffunction-sections -fdata-sections
 if [[ $(uname) == Darwin ]]; then
@@ -103,14 +105,14 @@ w.fb_libc_heap_reset();
 assert.equal(w.malloc(64),a);
 console.log("TLSF grew past 256 MiB, preserved blocks after denial and coalesced on free");
 JS
-"$lib/fb_cc.sh"
+bash "$lib/fb_cc.sh"
 core=fe-wasm32/libfb_core.a
 test "$(ls -A fe-wasm32)" = libfb_core.a
 if grep -aEq 'fb_sjlj|exception-handling|simd128' "$core"; then exit 1; fi
 cp "$core" before.a
-"$lib/fb_cc.sh" --board --cuse --sjlj
-"$lib/fb_cc.sh" --efi --cuse
-"$lib/fb_cc.sh" --simd
+bash "$lib/fb_cc.sh" --board --cuse --sjlj
+bash "$lib/fb_cc.sh" --efi --cuse
+bash "$lib/fb_cc.sh" --simd
 cmp "$core" before.a
 grep -aq simd128 fe-wasm32/libfb_simd.a
 if grep -aq fb_sjlj fe-wasm32/libfb_simd.a; then exit 1; fi

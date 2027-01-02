@@ -307,7 +307,8 @@ let outputsBento = false,
   receivesBento = false,
   sentRevision = 0,
   savedDocument = 0;
-let savePatch = false,
+let parkable = false,
+  savePatch = false,
   nextCheckpoint = 0;
 let savedControls: number[] | undefined;
 let pendingPrepare: {
@@ -464,7 +465,8 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
       // remote execution grant never restores a private desktop record.
       savePatch =
         !!data.localProfile && !shared && (stageBParent || !!data.localPanel);
-      const state = savePatch ? data.panelState : undefined;
+      parkable = !!data.parkable;
+      const state = savePatch || parkable ? data.panelState : undefined;
       const mounts = shared
         ? { document: shared.document, preview: shared.preview }
         : {};
@@ -699,6 +701,7 @@ async function receive({ data }: MessageEvent<Lease & Request>) {
           savePatch && outputsBento ? machine!.pickInput(0x31544e42, 2, 1) : 0;
         if (
           (documentRevision && documentRevision !== savedDocument) ||
+          (parkable && changed) ||
           (savePatch && (changed || performance.now() >= nextCheckpoint)) ||
           (changed && controls && controls[0]! & 0x80000000)
         ) {

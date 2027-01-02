@@ -3,6 +3,25 @@ package graphics
 import "core:testing"
 
 @(test)
+retain_large_stitch_draw_list :: proc(t:^testing.T) {
+    layers:Layers
+    defer release_layers(&layers)
+    batches:[65]Slug_Batch
+    ops:[65]Layer_Draw
+    for &batch,i in batches {
+        batch.first_instance=u32(i)
+        batch.instance_count=1
+        ops[i]={.Slug,u32(i)}
+    }
+    frame:=Scene{dirty=true,ops=ops[:],slug={draw_dirty=1,instance_count=65,batches=batches[:]}}
+    assert(retain(&layers,&frame,false))
+    testing.expect_value(t,layers.glyphs[64].first,64)
+    ops[0].index=65
+    testing.expect(t,!retain(&layers,&frame,false))
+    testing.expect_value(t,layers.order[0].index,0)
+}
+
+@(test)
 overlapping_band_ranges :: proc(t: ^testing.T) {
     w: Writes
     defer release_writes(&w)

@@ -9,10 +9,16 @@ a destination node and input. A definition can give a public name to a port
 of one of its children. The parent can wire that port without reaching into
 the child.
 
+The tree shows ownership and lifetime. Cables show the flow of signals.
+For example, two song projects can belong to the same desktop while only
+one feeds its speakers. Moving a view changes neither relationship.
+
+@def[project/instance]{
 An instance is one running occurrence of a definition. It owns its children,
 connections and playback state. A view attaches to a particular instance.
 Opening, folding or closing a view must leave the instance running. The owner
 stops the instance and invalidates its bindings when the performance ends.
+}
 
 @pic[The wall and Pattern edit one performance. The second copy has its own output.]{
 Wall display -> Song A : Edit
@@ -153,7 +159,8 @@ Replace the slot numbers and labels with those from the current graph.
 connect /proc/0/out/out /proc/2/in/in
 }
 
-A stale revision returns Stale. Refresh the graph before proposing
+A stale desktop command returns Stale. A conditional document write
+uses Conflict for an outdated revision. Refresh the graph before proposing
 another edit. Shared Workshop document edits go through the room
 authority. The graph revision, a score revision and a playback position
 measure different things.
@@ -201,4 +208,20 @@ a 960 by 540 image must reach the publisher at (240, 270), even when the
 glass is tilted. A press outside the image must never reach the desktop
 behind it. Leaving focus returns control to the room without resetting
 the cartridge.
+}
+
+@section[Composing a child surface]{
+Stitch owns placement and focus. The host grants each child its own
+surface and validates its commands. A child receives its viewport and
+local input through @ref[cart/frame]{the ordinary cartridge interface}.
+Opening a window does not grant access to the parent's other surfaces.
+
+@require[stitch/composition]{
+Run the same Wasm desktop and child modules on two hosts on one device.
+Each desktop requests a child from its catalog. A press on a child
+control must visibly change its drawing. Releasing the press and
+clicking outside the pane must preserve that selection. Compare routed
+input, drawing commands and presented pixels for the same test sequence.
+Reject incomplete and oversized submissions before presentation.
+}
 }

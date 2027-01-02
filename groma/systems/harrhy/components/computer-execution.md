@@ -18,19 +18,17 @@ groma:
       file: computer/core/wasm/firmware/media.odin
       symbol: builtin_rom
     - scanner: odin
-      file: computer/core/wasm/edge/api.odin
+      file: computer/core/wasm/wasmtime/wasmtime.odin
     - scanner: odin
-      file: computer/core/wasm/edge/instance.odin
+      file: computer/core/wasm/wasmtime/instance.odin
     - scanner: odin
-      file: computer/core/wasm/edge/modules.odin
+      file: computer/core/wasm/wasmtime/modules.odin
     - scanner: odin
       file: computer/hosts/native/odin/linked/game.odin
     - scanner: odin
       file: computer/hosts/native/odin/memory/offer.odin
     - scanner: odin
       file: computer/core/wasm/boot.odin
-    - scanner: odin
-      file: computer/core/wasm/cache.odin
     - scanner: odin
       file: computer/core/wasm/events.odin
     - scanner: odin

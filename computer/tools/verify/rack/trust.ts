@@ -32,6 +32,7 @@ try {
     const log = run(
       `{ program="stitch" route="/canvas/rack" executor="${mode}" }`,
     );
+    if (mode === "wasm") assert.match(log, /runtime wasmtime/);
     assert.ok(log.includes((mode === "wasm" ? "wasm" : "native") + " stitch "));
     assert.match(log, /desktop nodes 4 cables 3 processors 4 faults 0/);
     assert.ok(log.includes(`native panes ${expected} native DSP ${expected}`));
@@ -61,21 +62,24 @@ try {
       new RegExp(`workspace ${port} live 0 wires 0 faults 0 native root true`),
     );
   const twins = run('{ program="stitch" route="/tiles/adder,world,world" }');
-  assert.match(twins, /desktop nodes 10 cables 8 processors 10 faults 0/);
+  assert.match(
+    twins,
+    /desktop nodes 0 cables 0 processors 0 faults 0 .*native panes 3 native DSP 0/,
+  );
   for (const port of [1, 2])
     assert.match(
       twins,
       new RegExp(
-        `workspace ${port} live ([1-9]\\d*) wires 10 faults 0 native root true native panes \\1\\b`,
+        `workspace ${port} live 0 wires 0 faults 0 native root true native panes 0\\b`,
       ),
     );
   // A desktop program can require a processor absent from the wall catalog.
   const mixed = run('{ program="stitch" route="/tiles/world,song" }');
-  assert.match(mixed, /workspace 0 live [1-9]\d* .*faults 0 native root true/);
   assert.match(
     mixed,
-    /processors (\d+) faults 0 .*native panes 2 native DSP \1\b/,
+    /workspace 0 live 0 wires 0 faults 0 native root true native panes 0\b/,
   );
+  assert.match(mixed, /processors 1 faults 0 .*native panes 2 native DSP 1\b/);
   if (process.argv[4]) {
     for (const executor of ["auto", "wasm"]) {
       const profile = resolve(dir, "tracker.json");

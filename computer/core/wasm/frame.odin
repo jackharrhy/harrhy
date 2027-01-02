@@ -5,7 +5,7 @@ import tick_clock "core:time"
 TICK_PROFILE :: #config(PROFILE_TICK,false)
 validate_elapsed: tick_clock.Duration
 
-import e "edge"
+import e "wasmtime"
 import nv "../validator"
 import "../validator/rules"
 validate_native :: nv.validate
@@ -55,12 +55,10 @@ push :: proc(s: ^Session, event: Event) -> i32 {
             return i32(call(s,v,"rx_push_ptr",0,seq,transmute(u32)ev.pos.x,transmute(u32)ev.pos.y,
                 transmute(u32)ev.delta.x,transmute(u32)ev.delta.y,transmute(u32)ev.wheel.x,transmute(u32)ev.wheel.y,ev.buttons,ev.kind,cap))
         }
-        i, f := e.ValueGenI32, e.ValueGenF32
-		args := [?]e.Value{
-			i(0),i(i32(seq)),f(ev.pos.x),f(ev.pos.y),f(ev.delta.x),f(ev.delta.y),
-			f(ev.wheel.x),f(ev.wheel.y),i(i32(ev.buttons)),i(i32(ev.kind)),i(i32(cap)),
-		}
-		rc, trap := e.execute(v,"rx_push_ptr",args[:])
+        args := [?]u32{0,seq,transmute(u32)ev.pos.x,transmute(u32)ev.pos.y,
+            transmute(u32)ev.delta.x,transmute(u32)ev.delta.y,transmute(u32)ev.wheel.x,
+            transmute(u32)ev.wheel.y,ev.buttons,ev.kind,cap}
+        rc, trap := e.invoke_words(v,"rx_push_ptr",0xFC,args[:])
 		if trap.code != 0 { return INVALID }
 		return i32(rc)
 	case Viewport:
@@ -88,13 +86,9 @@ receive :: proc(s: ^Session, input: Input) -> string {
         if call(s,v,"rx_begin",s.tick,s.tick*s.dt,s.dt,input.buttons,input.pressed,input.released,input.modifiers,
             transmute(u32)input.forward,transmute(u32)input.right,transmute(u32)input.yaw,transmute(u32)input.pitch,0) != 0 { return "rx_begin" }
     } else {
-    ival, fval := e.ValueGenI32, e.ValueGenF32
-	args := [?]e.Value{
-		ival(i32(s.tick)), ival(i32(s.tick*s.dt)), ival(i32(s.dt)),
-		ival(i32(input.buttons)), ival(i32(input.pressed)), ival(i32(input.released)), ival(i32(input.modifiers)),
-		fval(input.forward), fval(input.right), fval(input.yaw), fval(input.pitch), ival(0),
-	}
-	rc, trap := e.execute(v,"rx_begin",args[:])
+    args := [?]u32{s.tick,s.tick*s.dt,s.dt,input.buttons,input.pressed,input.released,input.modifiers,
+        transmute(u32)input.forward,transmute(u32)input.right,transmute(u32)input.yaw,transmute(u32)input.pitch,0}
+    rc, trap := e.invoke_words(v,"rx_begin",0x780,args[:])
 	if trap.code != 0 || rc != 0 { return "rx_begin" }
 	}
     s.received = 0
@@ -188,7 +182,7 @@ execute :: proc(s:^Session,cost:u64) -> (commands:[]byte,reason:string) {
 		return nil, fmt.tprintf("invalid TX: n=%d tx=%d cap=%d tick=%d", n, s.tx.size, s.stage_cap, s.tick)
 	}
     if s.linked.init == nil {
-        mem := e.view(g.memory)
+        mem := e.bytes(g)
         if !contains(mem,s.tx.at,n) || !stage_write(s,s.stage,mem[s.tx.at:][:n]) { return nil,"invalid TX" }
     }
     return validate_commands(s,n)

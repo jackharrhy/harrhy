@@ -3,7 +3,7 @@
     id = "instrument"
     title = "Instrument"
     category = "workbench"
-    flags = "controls,movable,registers_out:map"
+    flags = "parkable,controls,movable,registers_out:map"
     default_w = 225
     default_h = 202
     summary = "Select a note-to-sample mapping in the connected bank."

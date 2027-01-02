@@ -7,7 +7,7 @@ import canvas_api "../../../../sdk/odin/canvas"
 import "core:strings"
 import sdl "vendor:sdl3"
 import assets "../../../../core/assets"
-import e "../../../../core/wasm/edge"
+import e "../../../../core/wasm/wasmtime"
 import "core:dynlib"
 import "../installed"
 import "../platform"
@@ -92,7 +92,6 @@ select_executor :: proc(pane:^Pane, app:App, native:bool)->string {
             if fn,ok:=dynlib.symbol_address(lib,"fe_cart_parameter"); ok { pane.parameter=Parameter(fn) }
         }
     }
-    pane.guest.compile_guest=pane.guest.linked.init==nil
     return ""
 }
 
@@ -208,7 +207,7 @@ start :: proc(display: ^Display, gpu: p.Adapter, linked:=w.Linked{}, standalone:
     if bus==nil {d.rack.sound=instruments.create()}
     // A nested desktop must open a fresh module. Honour portable parent
     // execution while allowing a top-level World to resolve local receipts.
-    if !standalone && (bus==nil || display.local_receipts) {
+    if !standalone && !display.system.force_portable && (bus==nil || display.local_receipts) {
         d.root.program.digest=display.compositor.expected
         if why:=installed.authorize(&d.root.program,installed.resources(),"auto","stitch");why!="" {
             destroy(d)
@@ -216,7 +215,6 @@ start :: proc(display: ^Display, gpu: p.Adapter, linked:=w.Linked{}, standalone:
         }
         d.root.guest.linked=d.root.program.executor
     }
-    d.root.guest.compile_guest=d.root.guest.linked.init==nil
     d.rack.focus=max(u32)
 	d.display, d.adapter, d.next = display, gpu, 1
 	stage := w.Desktop{display.pack,u32(len(display.apps))}

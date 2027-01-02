@@ -1,4 +1,4 @@
-// One stable address space per linked session. Only commit the pages the
+// One stable address space per native host session. Only commit the pages the
 // shared FE validator actually uses. All scene addresses remain u32 offsets.
 package validator
 import "rules"

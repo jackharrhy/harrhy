@@ -98,21 +98,14 @@ try {
 
   // Resolve the exact libraries used at link time and remove build-tree paths.
   const paths = run("otool", ["-l", exe], { encoding: "utf8" });
-  const rpath = paths.match(
-    /cmd LC_RPATH\s+cmdsize \d+\s+path (.+?) \(offset/,
-  )[1];
   const sdl = paths.match(/name (\/.*\/libSDL3\.0\.dylib) \(offset/)[1];
-  for (const [file, from] of [
-    ["libwasmedge.0.dylib", join(rpath, "libwasmedge.0.dylib")],
-    ["libSDL3.0.dylib", sdl],
-  ]) {
+  for (const [file, from] of [["libSDL3.0.dylib", sdl]]) {
     const copy = join(frameworks, file);
     copyFileSync(from, copy);
     sign(copy);
   }
   run("install_name_tool", [
-    "-rpath",
-    rpath,
+    "-add_rpath",
     "@executable_path/../Frameworks",
     "-change",
     sdl,

@@ -12,7 +12,7 @@ import "core:encoding/hex"
 import sdl "vendor:sdl3"
 import a "../../../core/assets"
 import w "../../../core/wasm"
-import e "../../../core/wasm/edge"
+import e "../../../core/wasm/wasmtime"
 import kv "../../../core/kv3"
 import "../odin/player"
 import "../odin/platform"
@@ -54,9 +54,9 @@ Unit :: struct {
     window: ^platform.Window,
     program: installed.Program,
     remember: string,
-    pack,compiled,raw_config: []byte,
+    pack,raw_config: []byte,
     mounts: [dynamic]w.Mount,
-    firmware: [2]e.Artifact,
+    modules: e.Modules,
     size: [2]u32,
     adapter: p.Adapter,
     reply: string,
@@ -78,7 +78,7 @@ release_unit :: proc(u:^Unit, idle: ^^p.Host=nil) {
     delete(u.desk.data)
     delete(u.remember)
     delete(u.pack)
-    delete(u.compiled)
+    e.clear_modules(&u.modules)
     delete(u.program.image)
     delete(u.raw_config)
     delete(u.reply)
@@ -154,8 +154,7 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
         }
     }
     u.size=size
-    if string(e.VersionGet()) != "0.18.0" { return "review WasmEdge ABI" }
-    e.LogOff()
+
     cart := selected.image
     image := player.Image{cart,selected.digest,nil}
     desk:=&u.desk
@@ -176,15 +175,8 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
     image.mounts = u.mounts[:]
     DIR :: #config(PLAYER_AOT,"../../../target/migration/wasm/aot") + "/"
     validator := #load(DIR+"validator.input.wasm")
-    code,compiled: []byte
-    if selected.executor.init==nil { code,compiled=installed.compiled_cart(&selected) }
-    u.compiled=compiled
-    u.firmware = {
-        {validator,#load(DIR+"validator.wasm")},
-        {code,compiled},
-    }
     sys := player.System{
-        runtime={mode=.AOT,builtins=u.firmware[:]},
+        runtime={modules=&u.modules},
         validator=validator,
         available=u64(max(0,sdl.GetSystemRAM()))*1024*1024,
     }
@@ -196,7 +188,6 @@ launch :: proc(u:^Unit,limit:u64,description,input_file:string,idle:^^p.Host,sha
     u.window=window
     guest:=&u.guest
     guest.linked=selected.executor
-    guest.compile_guest=selected.executor.init==nil && len(compiled)==0
     app:=&u.app
     when player.PROFILE { phase(&stamp,"files") }
     if !player.open(app,guest,window,idle,shared) { return "GPU open" }
@@ -257,7 +248,7 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, auditio
     defer release_unit(u,idle)
     if why:=launch(u,limit,description,input_file,idle,invitation=invitation); why!="" { return why }
     app,desk,guest,window:=&u.app,&u.desk,u.app.guest,u.window
-    size,selected,adapter,compiled:=u.size,u.program,u.adapter,u.compiled
+    size,selected,adapter:=u.size,u.program,u.adapter
     when player.PROFILE { stamp:=time.tick_now() }
     when player.PROFILE { first := true }
     view := platform.Viewport{size,100}
@@ -279,8 +270,8 @@ run :: proc(limit: u64, description, input_file: string, idle: ^^p.Host, auditio
     p.poll(app.host,2)
     when player.PROFILE { phase(&stamp,"drain") }
     if selected.executor.init==nil {
-        fmt.println("runtime aot")
-        if guest.compile_guest { fmt.println("local code cache","hit" if guest.cache_hit else "compiled") }
+        fmt.println("runtime wasmtime")
+        fmt.println("module", "shared" if guest.cache_hit else "compiled")
     }
     fmt.println("native" if selected.executor.init!=nil else "wasm",selected.id,adapter.backend,"ticks",guest.tick,"frames",app.frames,"mounts",len(u.mounts))
     if limit != 0 {
@@ -335,9 +326,7 @@ start :: proc() {
         if !ok || port<1 || port>65535 {fmt.eprintln("invalid executor port");os.exit(2)}
         DIR :: #config(PLAYER_AOT,"../../../target/migration/wasm/aot") + "/"
         validator:=#load(DIR+"validator.input.wasm")
-        firmware:=[?]e.Artifact{{validator,#load(DIR+"validator.wasm")}}
-        sys:=player.System{runtime={mode=.AOT,builtins=firmware[:]},validator=validator,available=u64(max(0,sdl.GetSystemRAM()))*1024*1024}
-        e.LogOff()
+        sys:=player.System{validator=validator,available=u64(max(0,sdl.GetSystemRAM()))*1024*1024}
         if why:=player.offer(sys,installed.resources(),os.args[2],i32(port),origin,host);why!="" {fmt.eprintln(why);os.exit(1)}
         return
     }

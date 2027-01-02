@@ -1,4 +1,15 @@
 @section[Writing a cartridge]{
+WebAssembly (Wasm) is the portable cartridge format. A host admits the
+module against its resource limits and grants before initialization.
+A trusted native build may implement the same cartridge. It must obey
+the same grants, input contract and command validation. A host must
+reject a malformed submission before any of its commands take effect.
+Validation may run in native code or in a VM.
+
+Conformance evidence for portable execution must identify the Wasm
+bytes actually executed. A linked build or experimental execution
+format cannot supply that evidence.
+
 @def[cart/frame]{
 A cartridge receives a host handle at initialization and again on each
 tick. The host supplies input bytes and writable space for commands.
@@ -11,14 +22,14 @@ It includes the SDK header so the compiler can check the three entry
 points. The first 72 bytes are common to both input forms.
 
 @code[c]{
-#include "fe_posix.h"
+#include "cj.h"
 
-fb_i32 fe_cart_init(fe_host_h host) {
+int32_t fe_cart_init(fe_host_h host) {
     return FE_OK;
 }
 
-fb_i32 fe_cart_tick(fe_host_h host, const fb_u8 *rx, fb_u32 n,
-                    fb_u8 *out, fb_u32 cap) {
+int32_t fe_cart_tick(fe_host_h host, const uint8_t *rx, uint32_t n,
+                     uint8_t *out, uint32_t cap) {
     fe_tick_in_t tick;
     if (n == FE_TICK_BYTES)
         return fe_tick_decode(rx, n, &tick);
@@ -79,6 +90,7 @@ declared event bytes. The current decoder allows up to 15,360 event bytes.
 
 @require[tick-input]{
 The tick decoder accepts durations from 1 through 30. It rejects mismatched tick numbers,
+text events with Unicode controls (U+0000–U+001F and U+007F–U+009F),
 a truncated event area, duplicate adjacent sequence numbers, nonzero
 event padding or an event past the tick. A sequence may wrap from
 4,294,967,295 to 1. At duration 1 the latest valid event is at 3,334
@@ -93,7 +105,7 @@ Sequence numbers are nonzero. Subtract the previous number modulo 2^32.
 The difference must be between 1 and 2,147,483,647 inclusive.
 
 For example, a text event (tag 2) carries 1 to 64 bytes of UTF-8 without
-control characters. A pointer event (tag 3) carries six binary32 values
+control characters. A pointer event (tag 3) carries six finite binary32 values
 for x, y, movement x and y, and wheel x and y. Two words follow for
 the current buttons and the event kind. Kinds 0 through 4 mean move,
 down, up, wheel and leave. Distinguish a down event from motion with

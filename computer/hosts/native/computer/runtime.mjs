@@ -9,14 +9,8 @@ if (process.platform === "linux") {
   const player = join(out, "player");
   const deps = execFileSync("ldd", [player], {
     encoding: "utf8",
-    env: {
-      ...process.env,
-      LD_LIBRARY_PATH: resolve(
-        process.env.EDGE_LIB || "target/migration/wasm/lib64",
-      ),
-    },
   });
-  for (const name of ["libwasmedge.so.0", "libSDL3.so.0"]) {
+  for (const name of ["libSDL3.so.0"]) {
     const dep = deps
       .split("\n")
       .map((line) => line.trim())
@@ -47,10 +41,7 @@ if (process.platform === "win32") {
     encoding: "utf8",
   }).trim();
   copyFileSync(join(odin, "vendor/sdl3/SDL3.dll"), join(out, "SDL3.dll"));
-  copyFileSync(
-    "target/migration/wasm/bin/wasmedge.dll",
-    join(out, "wasmedge.dll"),
-  );
+  copyFileSync("target/migration/wasm/wasmtime.dll", join(out, "wasmtime.dll"));
 }
 const boot = join(out, "boot.kv3");
 if (!existsSync(boot)) copyFileSync("hosts/native/boot.kv3", boot);

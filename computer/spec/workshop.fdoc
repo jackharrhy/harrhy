@@ -82,5 +82,8 @@ The device check uses a native player to pull the camera cord while a
 browser watches its moved card. The image disappears. Reconnecting a
 compatible camera restores the signal at the same location.
 
+The attached editor observes the shared transport. Control of that
+transport from the attached editor remains a design goal.
+
 The check uses software output. It does not measure physical playback.
 }

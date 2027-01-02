@@ -1,0 +1,22 @@
+# Conformance fixture for additional profiles
+
+Start the service with no arguments for the three-document experiment exactly as published. With --probe, accept the same framing, document requests, and these extra opcodes on one private pipe. This switch belongs to verification only. No network access. Use the manual's statuses. All unmarked scalar fields here are little-endian u32. A successful mutation has no result unless stated.
+
+16  Tick     input:bytes (short or extended tick with text or pointer events)  -> tick number, or Invalid
+17  Match    offer:CJ_Endpoint request:CJ_Endpoint  -> CJ_Stream_Profile or Unsupported
+18  Bind     parent:open rights:u16 -> new open
+19  Revoke   open -> none
+20  Attach   instance -> new view
+21  Route    view expected:u64 source -> none
+22  Inspect  view -> revision:u64 source
+23  Detach   view -> none
+
+Only text and pointer events are defined here. The 4109-byte framing limit accommodates at most 4016 aligned event bytes. Pointer components must be finite. Other event tags are outside this comparison. The production tick limit is larger.
+
+For Match exercise live stereo PCM and Opus and reject incompatible endpoints. Reject unknown format bits. Prefer common Opus over PCM. Both packet rates must be 50 or 400. Select the lower rate. Image-only offers and requests are outside this comparison.
+
+In probe mode only, notes additionally allows Delegate. Bind creates a fresh independent open on the same document through a new child binding. Revoke withdraws that binding and descendants. Revoke is performed by the host. Closing any open leaves grants to children alive. Check stale before permissions. Revoked opens can be closed. Denied for a zero or excessive rights mask. The eight-open limit includes child opens.
+
+Two direct opens share a published binding. Revoking it withdraws the name and invalidates both opens. Revoking clock only removes access to that observation. A write to notes must still succeed. Revoking an invalidated grant reports Stale. Revoked opens occupy slots until closed. An empty path with complete rights is Denied.
+
+The Stitch fixture has two instances (1 and 2) of one child definition. Each exposes an audio input feeding a speaker. Source 0 disconnects it, 1 and 2 are distinct stereo outputs, 3 is an image and 4 is a private child node. No other source exists. Each instance starts disconnected at revision one. Use nonzero unique view IDs. A view shows its instance's live connection state. Route requires exact expected revision (including zero), then checks source. A changed route advances revision once. A no-op retains the revision. Detaching twice returns Stale on the second request. Return Conflict for stale revision, Unsupported for incompatible type, Denied for private access, Absent for unknown sources or instances, Stale for dead or unknown views. Invalid for wrong fixed argument sizes. Test this fixture as an observation of the project model, not a public ABI.

@@ -1,6 +1,6 @@
 # Workshop cut replay
 
-Run from Computer on macOS with the system linker and a built baker.
+Run from `computer/` on macOS with the system linker and a built baker.
 
 ```sh
 odin test engine/mesh -vet -strict-style -extra-linker-flags:-fuse-ld=/usr/bin/ld

@@ -1,0 +1,40 @@
+@section[Conformance profiles]{
+A profile groups requirements that can be tested together. A report
+identifies the source digest of this manual, the executable digest,
+platform, test inputs and evidence. The digest covers the sorted
+SHA-256 file listing of the manual sources, relative to computer/.
+
+Count each named requirement once. A profile passes only if every
+member passes on the same build. A missing result is unverified. A
+failed check stays visible. Report the fraction of checks demonstrated
+separately from the set of complete profiles. The fraction gives each
+check equal weight and says nothing about the cost of implementing it.
+
+Documents covers the ordered service on a private byte stream. Comparison
+adds the private fixture operations. Passing either does not establish
+that a host can execute a guest. A guest case can exercise code inside the
+cartridge, including its SDK, without exercising the entire host service.
+A window demonstration should state which commands and devices it used.
+
+@profile[Core]{@ref[revocation]{revocation}, @ref[concurrent-edits]{concurrent-edits}, @ref[document-pages]{document-pages}, @ref[document-observers]{document-observers}, @ref[filesystem]{filesystem}, @ref[host/resources]{host/resources}}
+
+@profile[Execution]{@ref[tick-input]{tick-input}, @ref[frame-output]{frame-output}, @ref[remote-execution]{remote-execution}}
+
+@profile[Graphics]{@ref[graphics]{graphics}, @ref[surface-hit]{surface-hit}}
+
+@profile[Audio]{@ref[dsp]{dsp}, @ref[browser/devices]{browser/devices}, @ref[device/output]{device/output}}
+
+@profile[Media]{@ref[media]{media}, @ref[network/formats]{network/formats}}
+
+@profile[Stitch]{@ref[stitch/composition]{stitch/composition}, @ref[project-views]{project-views}, @ref[stitch/boundary]{stitch/boundary}, @ref[stitch/inspection]{stitch/inspection}, @ref[stitch/replacement]{stitch/replacement}, @ref[host/routes]{host/routes}}
+
+@profile[Pattern]{@ref[pattern/view]{pattern/view}, @ref[pattern/identity]{pattern/identity}, @ref[pattern/editor]{pattern/editor}, @ref[pattern/instruments]{pattern/instruments}, @ref[pattern/performance]{pattern/performance}, @ref[pattern/pcm]{pattern/pcm}, @ref[pattern/tracks]{pattern/tracks}, @ref[pattern/import]{pattern/import}, @ref[pattern/reveal]{pattern/reveal}}
+
+@profile[Network]{@ref[network/admission]{network/admission}, @ref[network/journal]{network/journal}, @ref[room/execution]{room/execution}}
+
+@profile[World]{@ref[workshop/start]{workshop/start}, @ref[workshop/device]{workshop/device}, @ref[workshop/drop]{workshop/drop}, @ref[workshop/reset]{workshop/reset}, @ref[room/performances]{room/performances}, @ref[replay/workshop]{replay/workshop}}
+
+@profile[Documents]{@ref[network/documents]{network/documents}}
+
+@profile[Comparison]{@ref[comparison/profiles]{comparison/profiles}}
+}

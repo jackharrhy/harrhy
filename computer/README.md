@@ -4,7 +4,7 @@
 See [routing and permissions](tools/verify/resources/README.md), [audio checks](tools/verify/rack/README.md) and [tracker conversion](shared/song/README.md#compile-a-tracker-song).
 
 See the [ComputerJack programmer's manual](spec/README.md) for cartridge interfaces, examples and conformance tests.
-For design intent and known gaps, read [Stitch projects and views](STITCH.md).
+See [Design decisions](spec/decisions.fdoc) for the rationale behind grants, project identity, typed cables and image sharing.
 
 ## Build locally
 
@@ -12,7 +12,7 @@ Use Node 24 or later, the repository pnpm version, Odin dev-2026-12a,
 Clang and LLVM tools, CMake, Git, SDL3, OpenSSL and pkg-config. Point
 `WASI_SDK_PATH` at WASI SDK 35.0 (LLVM 23.1.6), or install it under
 `target/wasi-sdk`. The build prepares Dawn,
-WasmEdge, picoquic, picotls, Manifold and Clipper2. Use an x64 Visual Studio
+Wasmtime, picoquic, picotls, Manifold and Clipper2. Use an x64 Visual Studio
 developer shell on Windows and set `OPENSSL_ROOT` and `PKG_CONFIG` if needed.
 Games with recorded sounds also require ffmpeg.
 
@@ -63,7 +63,7 @@ independent of file permissions, timestamps and packaging.
 The Linux builder also produces the portable inputs for all three native
 targets. The `stage` output of `world` keeps the matching generated sources,
 trusted cart images and DSP kernels out of the browser download. Each player
-checks the room archives, compiles its own generic-CPU WasmEdge images and
+checks the room archives, links the target’s pinned Wasmtime library and
 rebuilds the projected DSP kernels before linking. The Nix packages use the
 lossless media path with optional VPX and Opus disabled. These are World
 players. The standalone desktop and signed installers have separate packaging.
@@ -75,7 +75,7 @@ nix build .#mac                          # requires an aarch64-darwin builder
 bash tools/verify/reproduce.sh target/verified/linux native
 ```
 
-The native check rebuilds the libraries, AOT cache and final player in both
+The native check rebuilds the libraries and final player in both
 clones. Linux needs its runtime closure, so the verified path is a Nix GC root.
 Use `nix copy` for another Nix machine. The closure includes the Vulkan loader.
 The host provides the Vulkan driver for its GPU. On non-NixOS Linux, expose
@@ -113,8 +113,7 @@ tar.exe -czf win-dev.tgz ^
   -C "%VCToolsRedistDir%x64\Microsoft.VC145.CRT" msvcp140.dll vcruntime140.dll vcruntime140_1.dll
 ```
 
-The cross build uses Clang and LLD with that SDK. Wine runs the pinned Windows
-WasmEdge compiler because it emits code for the platform it runs on.
+The cross build uses Clang and LLD with that SDK. The player compiles portable modules on the destination CPU.
 For a [remote Mac builder](https://nix.dev/manual/nix/stable/advanced-topics/distributed-builds.html),
 enable sandboxing and disable fallback on the Mac too. Verify the SSH host key
 and restrict builder access to a trusted account. Check with `nix store info

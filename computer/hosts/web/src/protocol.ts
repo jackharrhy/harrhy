@@ -227,6 +227,7 @@ type Power = Offer & {
   dsp?: boolean;
   projectFields?: boolean;
   localPanel?: boolean;
+  parkable?: boolean;
   bentoOutput?: boolean;
   bentoInput?: boolean;
   localProfile?: string;

@@ -133,6 +133,8 @@ emit_json :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 		a := r.anchors[id]
 		strings.write_string(&b, `{"id":`)
 		write_json_str(&b, a.id)
+		strings.write_string(&b, `,"kind":`)
+		write_json_str(&b, a.node.name)
 		strings.write_string(&b, `,"file":`)
 		write_json_str(&b, a.span.file)
 		fmt.sbprintf(&b, `,"line":%d,"backlinks":[`, a.span.line)
@@ -142,6 +144,8 @@ emit_json :: proc(r: ^Resolved, allocator := context.allocator) -> string {
 			write_json_str(&b, "ref" if bl.kind == .Ref else "transclude")
 			strings.write_string(&b, `,"file":`)
 			write_json_str(&b, bl.span.file)
+			strings.write_string(&b, `,"from":`)
+			write_json_str(&b, bl.from)
 			fmt.sbprintf(&b, `,"line":%d}`, bl.span.line)
 		}
 		strings.write_string(&b, `]}`)

@@ -1,31 +1,13 @@
 import { execFileSync as run } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { compile } from "../../core/wasm/aot.mjs";
+import { wasmtimeOdinFlags, wasmtimeSdk } from "../../tools/build/wasmtime.ts";
 
-// Compile the pinned chip locally. Neither the AOT cache nor a local game
-// library belongs in a published World or desktop.
 export function probe(base) {
   const source = join(base, "assets/blendo_core.wasm");
   const rom = join(base, "roms/blendo_test.fb2");
-  const { image } = compile(readFileSync(source));
-  const compiled = join(base, "chip.aot");
-  writeFileSync(compiled, image);
-  const win = process.platform === "win32",
-    mac = process.platform === "darwin";
-  const lib = resolve(
-    "target/migration/wasm",
-    process.platform === "linux" ? "lib64" : "lib",
-  );
+  const win = process.platform === "win32";
   const output = join(base, "verify" + (win ? ".exe" : ""));
-  const flags = win
-    ? '"' + join(lib, "wasmedge.lib") + '"'
-    : (mac ? "-fuse-ld=/usr/bin/ld " : "") +
-      '-L"' +
-      lib +
-      '" -Wl,-rpath,"' +
-      lib +
-      '" -lwasmedge';
+  const flags = wasmtimeOdinFlags();
   run(
     process.env.COMPUTER_ODIN || "odin",
     [
@@ -37,12 +19,12 @@ export function probe(base) {
     ],
     { stdio: "inherit" },
   );
-  run(output, [source, compiled, rom], {
+  run(output, [source, rom], {
     stdio: "inherit",
     env: win
       ? {
           ...process.env,
-          PATH: resolve("target/migration/wasm/bin") + ";" + process.env.PATH,
+          PATH: resolve(wasmtimeSdk(), "lib") + ";" + process.env.PATH,
         }
       : process.env,
   });

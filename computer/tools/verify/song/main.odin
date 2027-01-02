@@ -5,11 +5,11 @@ import "core:math"
 import "core:os"
 import "core:slice"
 import "source:core/assets"
-import "source:core/wasm/edge"
 import "source:hosts/native/odin/processors"
 import "computer:audio"
 import "computer:pins"
 import "shared:chip"
+import "shared:composition"
 
 DECK :: 0
 SCOPE :: 1
@@ -188,13 +188,13 @@ run :: proc(pcm: []f32, linked: bool, data: []byte, sampled := false, replay := 
 	assert(pull(&r,1024) == left*0.5 && chip.lookup(r.c.active,DECK).state != prior)
 	assert(chip.monitor(&r.c,DECK,1,nil) == 0 && cursor(&r) == 0)
 	assert(r.c.frames == u64(r.at/2))
-	fmt.println("linked" if linked else "WasmEdge","frames",r.c.frames,"left",left,"right",right,
+	fmt.println("linked" if linked else "Wasmtime","frames",r.c.frames,"left",left,"right",right,
 	            "pause, resume, two rejected swaps, rewire, stop, restart, loop, half gain passed")
 	return r.at
 }
 
 main :: proc() {
-	edge.LogOff()
+
 	data := read("shared/song/fixture.fsng")
 	defer delete(data)
 	a := make([]f32,2*(DURATION+32000))
@@ -218,14 +218,26 @@ main :: proc() {
 	count := run(a,true,asset,true)
 	assert(run(b,false,asset,true) == count)
 	for x,i in a[:count] { assert(abs(x-b[i]) < 0.00001) }
-	fmt.println("Pattern sampled output matched linked and WasmEdge across",count/2,"frames")
+	fmt.println("Pattern sampled output matched linked and Wasmtime across",count/2,"frames")
 	for path in os.args[1:] {
 		bytes := read(path)
 		defer delete(bytes)
-		payload := make([]byte,72+len(bytes))
+		// The editor expands packed XM cells before publishing the shared score.
+		size := len(bytes)
+		xm := composition.is_xm(bytes)
+		if xm {
+			_, size = composition.scan(bytes)
+			assert(size > 0)
+		}
+		payload := make([]byte,72+size)
 		defer delete(payload)
 		copy(payload,"FGS1")
-		copy(payload[72:],bytes)
+		if xm {
+			_, written := composition.scan(bytes,payload[72:])
+			assert(written == size)
+		} else {
+			copy(payload[72:],bytes)
+		}
 		used := run(a,true,payload,true,true)
 		assert(run(b,false,payload,true,true) == used)
 		peak,err := f32(0),f32(0)
@@ -234,7 +246,7 @@ main :: proc() {
 			assert(!math.is_nan(diff) && !math.is_inf(diff))
 			peak,err = max(peak,abs(x)),max(err,diff)
 		}
-		fmt.println(path,"frames",used/2,"peak",peak,"maximum native/WasmEdge difference",err)
+		fmt.println(path,"frames",used/2,"peak",peak,"maximum native/Wasmtime difference",err)
 		assert(peak>0 && err<0.00001)
 	}
 }

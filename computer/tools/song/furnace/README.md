@@ -1,8 +1,8 @@
 # Furnace → Stitch
 
-For drag and drop on the shared Workshop wall, use the [editable Ensemble project](../../../carts/pattern/README.md). The offline workflow below compiles a reference register performance.
+For drag and drop on the shared Workshop wall, create an [editable song project](../../../carts/pattern/README.md). The offline workflow below compiles a reference register performance.
 
-Run these commands from the APU checkout's `computer/` directory. Use Node 24+,
+Run these commands from the repository's `computer/` directory. Use Node 24+,
 the desktop build prerequisites, a local Furnace CLI with text and VGM
 export, and an installed Chrome for the UI test. The import runs locally.
 It produces a private Stitch browser bundle and a real canvas preset in

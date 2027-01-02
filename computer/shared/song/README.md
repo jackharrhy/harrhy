@@ -82,6 +82,6 @@ that would best match libopenmpt. No gain correction is applied to the output.
 A Renoise reference bounce should use the same length without an effect tail.
 
 After building the desktop, run `node tools/verify/song/run.ts` to exercise
-the production linked and WasmEdge loaders. Run
+the production linked and Wasmtime loaders. Run
 `node tools/verify/song/compare.mjs target/reference.fsng` to compare the
 two portable outputs at unity gain, including short and full DSP blocks.

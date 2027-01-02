@@ -35,10 +35,7 @@ for checkout in a longer-world-build; do
       nix build "${options[@]}" -L --out-link "$link" ".#$selector"
     }
     if [[ "$package" != world ]]; then
-      build "$package.libraries" "$work/$checkout-libraries" &
-      libraries=$!
-      build "$package.aot" "$work/$checkout-aot" || { wait "$libraries" || true; exit 1; }
-      wait "$libraries"
+      build "$package.libraries" "$work/$checkout-libraries"
     fi
     build "$package" "$work/$checkout-result"
     git -C .. diff --exit-code HEAD --

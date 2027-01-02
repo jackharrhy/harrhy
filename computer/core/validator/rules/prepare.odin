@@ -197,7 +197,8 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
     // One ordered draw and at most one composite per validated record.
     // The index, serialized directory and working tables never overlap.
     records := u32(cmd_count)
-    offset := u64(lease.scene_at) + 104 + u64(records)*(8+76) + 32*64 + 64*44 + 16*20 + 16*24
+    offset := u64(lease.scene_at) + 104 + u64(records)*(8+76+64) +
+              u64(lease.prep_sb_route_count)*44 + u64(lease.prep_sb_vp_count)*20 + u64(lease.prep_sb_ctl_count)*24
     end := offset + u64(records)*(size_of(draw_op_t)+size_of(surf_comp_t))
     if end > u64(max(u32)) { return FE_ERR_NOMEM }
     work := u32(offset)
@@ -1369,7 +1370,7 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
                         return FE_ERR_OVERFLOW
                     }
                     if !(((((((sim_last_was_slug != 0 && (sim_frame_batches > 0)) && (clear_flag == 0)) && (sim_last_paper == eff_paper)) && (sim_last_w_mm == vv.w_mm_x10)) && (sim_last_h_mm == vv.h_mm_x10)) && (sim_last_med == vv.medium_id))) {
-                        if ((sim_frame_batches >= MAX_DRAW_BATCHES) || (sim_draw_ops >= lease.budget.max_commands)) {
+                        if sim_draw_ops >= lease.budget.max_commands {
                             return FE_ERR_OVERFLOW
                         }
                         sim_frame_batches += 1
@@ -1401,7 +1402,7 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
                     return FE_ERR_OVERFLOW
                 }
                 if !(((((((sim_last_was_slug != 0 && (sim_frame_batches > 0)) && (clear_flag == 0)) && (sim_last_paper == eff_paper)) && (sim_last_w_mm == sim_w_mm[slab_id])) && (sim_last_h_mm == sim_h_mm[slab_id])) && (sim_last_med == sim_med[slab_id]))) {
-                    if ((sim_frame_batches >= MAX_DRAW_BATCHES) || (sim_draw_ops >= lease.budget.max_commands)) {
+                    if sim_draw_ops >= lease.budget.max_commands {
                         return FE_ERR_OVERFLOW
                     }
                     sim_frame_batches += 1
@@ -1429,7 +1430,7 @@ tx_prepare :: proc "contextless"(lease: ^Inventory, initial_tx_len: u32) -> i32 
     peak[1] = max(peak[1],sim_static_band_pay+sim_frame_band_pay)
     peak[2] = max(peak[2],sim_static_shapes+sim_frame_shapes)
     peak[3],peak[4] = sim_frame_clips,sim_frame_insts
-    if !reserve_slug(lease,peak) { return FE_ERR_NOMEM }
+    if !reserve_slug(lease,peak,sim_frame_batches) { return FE_ERR_NOMEM }
     sim_tex = lease.prepared_tex
     lease.prep_create_count = 0
     for i = 1; (i < lease.slot_count); i += 1 {

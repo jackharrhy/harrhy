@@ -2,7 +2,7 @@ package firmware
 
 import "core:hash"
 import le "core:encoding/endian"
-import e "../edge"
+import e "../wasmtime"
 import s "../../board/silicon"
 
 // Code and the trusted artifact registry live as long as the board.
@@ -34,7 +34,7 @@ debug :: proc(g: ^Guest, packet, reply: []byte) -> int {
         copy(reply[1:5], transmute([]byte)string("FB32"))
         reply[5], reply[6], reply[7] = 1, 0, status(g)
         s.write(reply[8:], u32(len(g.code)))
-        _ = le.put_u16(reply[12:], .Little, u16(min(len(e.view(g.vm.memory))>>16, 65535)))
+        _ = le.put_u16(reply[12:], .Little, u16(min(len(e.bytes(&g.vm))>>16, 65535)))
         s.write(reply[14:], hash.crc32(g.code))
         return 18
     case 0x71, 0x72, 0x73: return flash(g, packet, reply)
@@ -42,7 +42,7 @@ debug :: proc(g: ^Guest, packet, reply: []byte) -> int {
         if len(reply) < 7 { return 0 }
         for &v in reply[1:7] { v = 0 }
         if len(packet) < 7 { return 7 }
-        mem := e.view(g.vm.memory)
+        mem := e.bytes(&g.vm)
         at := int(s.word(packet[1:]))
         n := min(4096, int(le.unchecked_get_u16le(packet[5:])), max(0,len(mem)-at))
         if n > len(reply)-7 { return 0 }
@@ -54,7 +54,7 @@ debug :: proc(g: ^Guest, packet, reply: []byte) -> int {
         if len(reply) < 6 { return 0 }
         for &v in reply[1:6] { v = 0 }
         if len(packet) <= 5 { return 6 }
-        mem := e.view(g.vm.memory)
+        mem := e.bytes(&g.vm)
         at := int(s.word(packet[1:]))
         copy(reply[2:6], packet[1:5])
         if len(packet)-5 <= len(mem)-at {

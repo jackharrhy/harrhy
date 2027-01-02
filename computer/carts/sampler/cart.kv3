@@ -3,7 +3,7 @@
     id = "sampler"
     title = "Sampler"
     category = "workbench"
-    flags = "controls,movable,registers:map,registers:previous,registers_out:voices,send:PCM"
+    flags = "parkable,controls,movable,registers:map,registers:previous,registers_out:voices,send:PCM"
     default_w = 225
     default_h = 202
     summary = "Route an instrument to a score slot, adjust its level and watch the waveform."

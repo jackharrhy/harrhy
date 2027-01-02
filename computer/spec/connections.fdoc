@@ -6,7 +6,10 @@ connections unchanged.
 
 Check the direction, kind, lifetime and grants of both endpoints before
 interpreting the format fields. A matching format grants no access.
-Expose any conversion as a node. If no representation is compatible,
+A change of signal type requires a node. For example, an oscilloscope
+turns audio into an image. Encoding the same audio for transport preserves
+its type. The host can negotiate PCM or Opus without a project edit.
+If no representation is compatible,
 report Unsupported and keep the old route.
 
 Resolve these checks when establishing a route. The host can then pass

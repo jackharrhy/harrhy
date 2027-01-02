@@ -26,7 +26,7 @@ def drive(root, name, x, wasm=False):
         '--cursor-at',f'47={x},544','--button-at','50=1,1','--button-at','54=0,2',
         '--capture-at',f'68={panel}', '--key-at','78=41,1','--key-at','80=41,0',
         '--capture-bgra',track],env=env,text=True)
-    assert ('boot wasm-aot' if wasm else 'boot native') in log
+    assert ('boot wasmtime' if wasm else 'boot native') in log
     assert 'visible 1 faults 0' in log
     data = [path.read_bytes() for path in (panel,track)]
     assert all(len(v)==1600*900*4 for v in data)

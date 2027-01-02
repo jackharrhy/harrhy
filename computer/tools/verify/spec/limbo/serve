@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+root=${INFERNODE_ROOT:-"$PWD/../toolchain/infernode"}
+unset EMU
+case "${DIS_JIT:-0}" in
+    0|1) ;;
+    *) exit 2 ;;
+esac
+program=documents
+case "${1:-}" in
+    "") mode=documents ;;
+    --probe) mode=probe ;;
+    --client) mode=client; program=client ;;
+    --measure) mode=measure ;;
+    --guest) mode=guest ;;
+    *) exit 2 ;;
+esac
+exec "$root/emu/MacOSX/o.emu" -c"${DIS_JIT:-0}" -r"$PWD/runtime" -d "/dis/$program.dis" "$mode"

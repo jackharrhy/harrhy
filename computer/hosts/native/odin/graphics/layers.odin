@@ -1,7 +1,6 @@
 package graphics
 
-// Same limits as the validator's draw and surface tables. Keep only the
-// small draw list across repaints. It has no pointers back into a recording.
+// The retained draw list owns its data across repaints.
 Glyph :: struct {
     uniforms: [20]u32,
     first, count, width, height, clear: u32,
@@ -10,7 +9,7 @@ Glyph :: struct {
 Layers :: struct {
     order: [dynamic]Layer_Draw,
     surfaces: [dynamic]Composite,
-    glyphs: [32]Glyph,
+    glyphs: [dynamic]Glyph,
     ports: [dynamic]i32,
     storage: [5]u32,
     slots: [6]u32,
@@ -43,7 +42,7 @@ valid_updates :: proc(s: ^Slug) -> bool {
 // A partial vector pool update can leave all the previous draw calls live.
 retain :: proc(l: ^Layers, s: ^Scene, world: bool) -> bool {
     g := &s.slug
-    if len(g.batches) > len(l.glyphs) || !valid_updates(g) { return false }
+    if !valid_updates(g) { return false }
     for b in g.batches {
         if b.first_instance > g.instance_count || b.instance_count > g.instance_count-b.first_instance { return false }
     }
@@ -61,6 +60,7 @@ retain :: proc(l: ^Layers, s: ^Scene, world: bool) -> bool {
     l.slots = SLUG_SLOT
     for n,i in slug_sizes(g) { l.storage[i] = max(l.storage[i],u32(n),64) }
     if g.draw_dirty != 0 {
+        if resize(&l.glyphs,len(g.batches))!=nil {return false}
         l.batches = batches
         for &b,i in g.batches {
             glyph := &l.glyphs[i]
@@ -112,6 +112,7 @@ paint :: proc(l: ^Layers, pixels: [2]u32, dpr: u32, imports: [][2]u32) {
 }
 
 release_layers :: proc(l: ^Layers) {
+    delete(l.glyphs)
     delete(l.order)
     delete(l.surfaces)
     delete(l.ports)

@@ -1,0 +1,6 @@
+{
+    id = "orbit"
+    title = "Orbit"
+    profile = "vector_small"
+    uses = ["guest.cj", "host.input", "host.display", "vector"]
+}

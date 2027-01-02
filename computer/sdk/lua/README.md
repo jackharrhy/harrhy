@@ -63,7 +63,7 @@ node tools/verify/lua/play.mjs
 
 Press E at the cabinet. Take turns clicking squares and avoid the red P.
 The physical controls are decorative. The fixture creates a disposable copy
-of World under target so the regular Workshop keeps Ensemble. The launcher
+of World under target so the regular Workshop still starts empty. The launcher
 runs its own authority until you exit.
 
 The cart publishes an ordinary image. A model in the map selects a named

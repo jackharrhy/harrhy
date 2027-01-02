@@ -8,7 +8,7 @@ import "core:time"
 import "core:unicode/utf8"
 import le "core:encoding/endian"
 import a "../assets"
-import e "edge"
+import e "wasmtime"
 import control "../../shared/guest"
 import nv "../validator"
 LINK_VALIDATOR :: #config(LINK_VALIDATOR,false)
@@ -35,7 +35,7 @@ Session :: struct {
     commit: proc(rawptr, ^Session, []byte) -> string,
     linked: Linked,
     initialized: bool,
-    compile_guest, cache_hit: bool,
+    cache_hit: bool,
     rx_bytes: u32,
 	native: nv.State,
 	validator, guest: e.Instance,
@@ -106,7 +106,7 @@ arena :: proc(s: ^Session) -> []byte {
     when LINK_VALIDATOR {
         if len(s.native.reservation) != 0 { return nv.view(s.native) }
     }
-    return e.view(s.validator.memory)
+    return e.bytes(&s.validator)
 }
 
 stage_write :: proc(s: ^Session, at: u32, data: []byte) -> bool {
@@ -114,7 +114,7 @@ stage_write :: proc(s: ^Session, at: u32, data: []byte) -> bool {
 }
 
 write :: proc(i: ^e.Instance, at: u32, data: []byte) -> bool {
-	return write_bytes(e.view(i.memory),at,data)
+	return write_bytes(e.bytes(i),at,data)
 }
 
 write_bytes :: proc(mem: []byte, at: u32, data: []byte) -> bool {
@@ -141,7 +141,7 @@ post :: proc(s: ^Session, rt: e.Runtime, bios, cart: []byte, expected: a.Digest)
 	start := time.tick_now()
 	defer s.times.post = time.tick_since(start)
 	defer e.close(&b)
-	desktop := e.VMGetFunctionType(b.vm,e.name("desktop_executor")) != nil
+	desktop := e.has_function(&b,"desktop_executor")
     isa, abi, board, transport := u32(1),u32(2),u32(6),u32(5)
     if desktop {
         board, transport = 5,2
@@ -178,7 +178,7 @@ post :: proc(s: ^Session, rt: e.Runtime, bios, cart: []byte, expected: a.Digest)
 		}
 	}
 	addr := call(s,&b,"ready")
-	mem := e.view(b.memory)
+	mem := e.bytes(&b)
 	if addr == 0 || !contains(mem,addr,640) { return "BIOS handoff" }
 	h := mem[addr:]
 	if word(h) != 0x31424246 || word(h,8) != 640 || word(h,16) != isa || word(h,20) != abi ||
@@ -264,7 +264,7 @@ boot :: proc(s: ^Session, rt: e.Runtime, offer: Offer, bios, validator, cart: []
 	} else if a.digest(cart) != expected { return "cartridge digest mismatch" }
 	v, g := &s.validator, &s.guest
 	when LINK_VALIDATOR {
-        if s.linked.init != nil && !nv.open(&s.native) { return "validator reservation" }
+        if !nv.open(&s.native) { return "validator reservation" }
     }
     if len(s.native.reservation) == 0 {
         if s.linked.init != nil { return "linked cart requires the native validator" }
@@ -330,34 +330,17 @@ boot :: proc(s: ^Session, rt: e.Runtime, offer: Offer, bios, validator, cart: []
         return s.error
     }
     code := cart[:m.code_end]
-    guest_runtime := rt
-    local: [1]e.Artifact
-    // A projected desktop may also be shipped in the player. Prefer its
-    // byte-matched build artifact before compiling an admitted guest locally.
-    if s.compile_guest && e.has_builtin(rt,code) {
-        s.cache_hit = true
-    } else if s.compile_guest {
-        image,hit,why := compile_local(code)
-        if why != "" { return why }
-        s.cache_hit = hit
-        local[0] = {code,image}
-        guest_runtime = {mode=.AOT,builtins=local[:]}
-    }
-    defer delete(local[0].image)
-    if why := e.open(g,code,guest_runtime,pages,syscall,s); why != "" { return why }
-    // WasmEdge evaluates global initializers during instantiation even for
-    // AOT modules. Only exported calls can indicate interpreter fallback.
-    if guest_runtime.mode == .AOT { e.StatisticsClear(g.stats) }
-	start = time.tick_now()
-	if e.VMGetFunctionType(g.vm,e.name("fe_wasm_growable")) == nil && pages > m.initial {
-		if e.MemoryInstanceGrowPage(g.memory,u64(pages-m.initial)).code != 0 { return "initial growth" }
+    if why := e.open(g,code,rt,pages,syscall,s,start_cost=2_000_000_000); why != "" { return why }
+    s.cache_hit=g.reused
+    start = time.tick_now()
+	if !e.has_function(g,"fe_wasm_growable") && pages > m.initial {
+		if !e.grow(g,pages-m.initial) { return "initial growth" }
 	}
 	if m.exports & 2 != 0 && call(s,g,"fe_wasm_configure",s.ram,tx) != 0 { return "configure" }
 	s.rx = {call(s,g,"fe_wasm_tick_in_ptr"),72}
 	if s.ring { s.rx.size = call(s,g,"fe_wasm_tick_in_cap") }
 	s.tx = {call(s,g,"fe_wasm_cmd_buf_ptr"),call(s,g,"fe_wasm_cmd_buf_cap")}
-    if guest_runtime.mode == .AOT && e.interpreted(g) { return "cart fell back to interpreter" }
-	mem := e.view(g.memory)
+	mem := e.bytes(g)
 	if s.error != "" { return s.error }
 	if s.ring && (s.rx.size < 80 || s.rx.size > 80+15360 || (s.rx.size|s.rx.at)&15 != 0) ||
 	   s.tx.at == 0 || s.tx.at%16 != 0 || s.tx.size == 0 || s.tx.size > tx ||

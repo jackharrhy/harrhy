@@ -56,7 +56,7 @@ are still required for linked native builds.
 
 ## External game builds
 
-Create a Computer source archive from the Harrhy root with
+Create a ComputerJack source archive from the Harrhy root with
 `git archive -o computer.tar HEAD computer`. Extract it outside the repository.
 It includes the engine and its tools, with no World project or repository
 history. Git fills in REVISION. The check compares versions only. Obtain

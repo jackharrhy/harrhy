@@ -44,8 +44,8 @@ This offline comparison tool draws BSP lightmaps with a Bento mesh shader
 through the WebGPU child presenter. It is separate from gameplay and bypasses
 World's lighting and post-processing. No map files are included here.
 
-Install the Computer host dependencies, build the Worldview package as above
-and have Chrome and the native Computer shader library available. From
+Install the ComputerJack host dependencies, build the Worldview package as above
+and have Chrome and the native ComputerJack shader library available. From
 `computer/` on macOS, with the library in `target/tools`, run
 
 ```sh

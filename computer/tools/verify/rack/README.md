@@ -46,7 +46,7 @@ The desktop builds trusted carts for the local architecture. Browser carts
 stay portable. The comparison executable uses the desktop's actual processor
 loader. It defaults to `linked` for the reviewed starter. The `sandbox`
 profile deliberately withholds native admission from those same programs.
-The old `production` argument still selects that metered AOT experiment and
+The old `production` argument still selects that metered Wasmtime backend and
 prints `sandbox` in the log. Each hold run checks the actual backend against
 the requested admission and reports processor counts and packet width.
 
@@ -73,12 +73,37 @@ dispatch respectively. Zero also selects automatic. The lanes field in each
 measurement is the selected dispatch width. A submitter can reclaim a job
 before a helper wakes. Width does not measure simultaneous core utilization.
 
-The o1, o2, o3 and host profiles compile generic O1/2/3 and host O3 respectively.
-Every variant uses fresh process-local images, with no shared cache entry.
-The control profile is restricted to the exact local benchmark modules in
-the generated manifest. It leaves interruption enabled and removes compiler
-cost instrumentation at generic O3 to measure its contribution. Never use
-this control to run a downloaded module.
+## Wasmtime qualification
+
+The host build downloads the pinned Wasmtime C API and verifies its digest.
+The sandbox uses per-instance stores, fuel and epochs. Trusted DSP factories
+must open successfully when selected.
+
+After generating the matched starter above, run from computer/ with fresh
+output directories and a local two-channel test XM.
+
+```sh
+export COMPUTER_AUDIO_LANES=3
+node tools/verify/spec/run.ts
+node tools/verify/rack/build-native.ts
+target/rack/compare linked repeat
+target/rack/compare sandbox repeat
+node build.ts native target/wt-room ../games/world
+export COMPUTER_EXECUTOR=wasmtime
+node tools/verify/rack/workshop.mjs target/wt-room/native/player target/wt-proof
+COMPUTER_WORKSTATION_CAPTURE="$PWD/target/wt-proof/live.png" node tools/verify/network/workstation.mjs target/wt-room/native/player --browser --ensemble "$XM" --native-peer
+```
+
+The Workshop driver times three stationary runs and three sets of 24
+standalone Pattern edits. It checks each edited cell in the final image.
+The separate browser run compares an edited Workshop score with the late
+native participant's checkpoint. Tick time excludes presentation latency.
+
+Each Wasmtime pool compiles portable bytes once per digest. A repeated
+patch creates fresh stores in the same process. Check that instance counts
+rise and cumulative compile time stays flat. The three fixed lanes process
+128 stereo frames at 48 kHz per call. Late counts measure render deadlines
+offline. Compare linked code as a trusted reference. The sandbox meters guest execution.
 
 ## Trust boundary
 

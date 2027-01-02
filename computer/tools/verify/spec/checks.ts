@@ -81,6 +81,8 @@ export const checks = new Map([
   ["network/journal", unit("core/network", "manual_test.odin")],
   ["network/formats", unit("server/game", "media_test.odin")],
   ["network/documents", script("tools/verify/spec/stream/client.mjs")],
+  ["comparison/profiles", script("tools/verify/spec/compare.ts")],
+  ["stitch/composition", script("tools/verify/spec/stitch/pane.ts")],
   ["network/admission", script("tools/verify/network/hosted.mjs")],
   ["room/execution", script("tools/verify/resources/execution.mjs")],
   ["room/performances", wall],
@@ -117,6 +119,14 @@ export const checks = new Map([
   ["replay/workshop", script("tools/verify/csg/replay.ts")],
 ]);
 
+export function needsPlayer(id: string) {
+  return (
+    id === "workshop/device" ||
+    id === "network/admission" ||
+    checks.get(id) === wall
+  );
+}
+
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
@@ -131,11 +141,7 @@ if (
   const check = checks.get(id);
   if (!check) throw Error("Unknown check " + id);
   const [cmd, ...args] = check.argv;
-  if (
-    id === "workshop/device" ||
-    id === "network/admission" ||
-    checks.get(id) === wall
-  ) {
+  if (needsPlayer(id)) {
     if (!player) throw Error("Pass the World player executable after " + id);
     args.push(player);
   }

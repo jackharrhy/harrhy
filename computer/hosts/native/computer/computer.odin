@@ -144,7 +144,7 @@ serve :: proc(dir:string,test:bool, initial:string="", file:string="") -> string
             }
             if u.reply!="" && u.app.frames>0 {
                 if test { p.poll(u.app.host,2) }
-                runtime:="native" if u.program.executor.init!=nil else "aot"
+                runtime:="native" if u.program.executor.init!=nil else "wasmtime"
                 answer(&c,u,fmt.tprintf("OK pid=%d windows=%d executor=%s audio=%d",os.get_pid(),len(c.windows),runtime,platform.playback_device))
             }
         }

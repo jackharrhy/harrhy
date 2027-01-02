@@ -28,7 +28,7 @@ write_block :: proc(data:[]byte) -> bool {
 }
 
 upload_payload :: proc(c:^Client,data:[]byte) -> bool {
-    return transfer_field(c,DOC_FIELD,0,data)
+    return upload_field(c,data)
 }
 
 pane_tick :: proc(c:^Client, next:u64, events:[]byte, probe:bool) -> (n.Message,string) {

@@ -4,12 +4,13 @@ import "core:encoding/endian"
 import a "../../../../core/assets"
 import w "../../../../core/wasm"
 import session "../../../../shared/session"
-import e "../../../../core/wasm/edge"
+import e "../../../../core/wasm/wasmtime"
 import "../memory"
 import p "../presenter"
 
 System :: struct {
 	runtime: e.Runtime,
+	force_portable: bool,
 	validator: []byte,
 	available: u64,
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { documents } from "./documents.ts";
+import { wasmtimeBridge } from "../../build/wasmtime.ts";
 import { checkPicture } from "../../../hosts/web/test/guest.ts";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -17,7 +18,6 @@ mkdirSync(out, { recursive: true });
 const run = (cmd: string, ...args: string[]) =>
   execFileSync(cmd, args, { stdio: "inherit" });
 const odin = process.env.COMPUTER_ODIN || "odin";
-const edge = "target/migration/wasm/lib";
 const dawn = "target/migration/dawn";
 const release = readdirSync(dawn).find((name) => name.startsWith("Dawn-"));
 assert(release, "Build the desktop to provision Dawn");
@@ -26,10 +26,9 @@ const vpx = execFileSync("pkg-config", ["--cflags", "--libs", "vpx"], {
 })
   .trim()
   .split(/\s+/);
+const bridge = wasmtimeBridge();
 const link = [
-  "-L" + edge,
-  "-lwasmedge",
-  "-Wl,-rpath," + process.cwd() + "/" + edge,
+  ...bridge,
   dawn + "/" + release + "/lib/libwebgpu_dawn.a",
   ...(process.platform === "darwin"
     ? [
@@ -340,10 +339,10 @@ for (const file of cases) {
       .replace(/\r?\n$/, "")
       .split(/\r?\n/);
   const native = traceFor("native");
-  const edgeTrace = traceFor("wasmedge");
-  assert.deepEqual(edgeTrace, native);
+  const wt = traceFor("wasmtime");
+  assert.deepEqual(wt, native, id + " Wasmtime");
   if (id === "graphics")
-    console.log("Native Dawn readback for linked and AOT guests");
+    console.log("Native Dawn readback for linked and Wasmtime guests");
   const inputs = {
     id,
     delay:
@@ -360,7 +359,7 @@ for (const file of cases) {
     JSON.stringify(imports),
   );
   const web = await webTrace(inputs, guestCall);
-  const hosts = ["linked", "wasmedge", "node"];
+  const hosts = ["linked", "wasmtime", "node"];
   if (
     [
       "filesystem",
@@ -423,7 +422,7 @@ for (const file of cases) {
   }
   for (const [target, trace] of [
     ["native", native],
-    ["wasmedge", edgeTrace],
+    ["wasmtime", wt],
     ["wasm", web],
   ] as const) {
     writeFileSync(

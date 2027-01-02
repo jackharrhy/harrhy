@@ -1,4 +1,5 @@
 // Produce the SDK declarations and the review page from one specification.
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import {
   closeSync,
@@ -12,7 +13,7 @@ import {
 } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checks } from "./verify/spec/checks.ts";
+import { checks, needsPlayer } from "./verify/spec/checks.ts";
 
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
 const out = "target/spec";
@@ -110,6 +111,16 @@ const header = readFileSync(out + "/computer.h", "utf8");
 if (!check) writeFileSync("sdk/cj.gen.h", header);
 else if (readFileSync("sdk/cj.gen.h", "utf8") !== header)
   throw new Error("Regenerate sdk/cj.gen.h with node tools/spec.ts");
+const hash = (data: string | Buffer) =>
+  createHash("sha256").update(data).digest("hex");
+const specDigest = hash(
+  readdirSync("spec")
+    .filter((f) => f.endsWith(".fdoc"))
+    .toSorted()
+    .map((f) => hash(readFileSync("spec/" + f)) + "  spec/" + f + "\n")
+    .join(""),
+);
+const profiles = new Map<string, string[]>();
 const directory = "tools/verify/spec/carts";
 const files = new Set(readdirSync(directory).filter((f) => f.endsWith(".h")));
 const carts: { id: string; source: string }[] = [];
@@ -122,25 +133,48 @@ const requirements: {
   file?: string;
   line?: number;
   contract: string;
+  decisions: string[];
   check: string;
+  command: string;
   kind: string;
 }[] = [];
+function plain(node: Node): string {
+  return (
+    node.text ??
+    (node.children?.map(plain).join("") ||
+      (node.name === "ref" ? (node.args ?? "") : ""))
+  );
+}
 function collect(children: Node[], section = "") {
   for (const n of children) {
+    if (n.name === "transcluded") continue;
+    if (n.name === "profile") {
+      const key = n.args ?? "";
+      const ids = n.children
+        ?.filter((child) => child.name === "ref")
+        .map((child) => child.args ?? "");
+      if (!/^[A-Z][a-z]*$/.test(key) || profiles.has(key) || !ids?.length)
+        throw Error("Invalid or repeated profile " + key);
+      profiles.set(key, ids);
+    }
     if (n.name === "require") {
       const id = n.args ?? "";
       const external = other.get(id);
-      const contract = n.children
-        ?.map((c) => c.text)
-        .join("")
-        .trim();
+      const contract = n.children?.map(plain).join("").trim();
       if (!section || !contract) throw Error("Missing requirement text " + id);
+      const command = external
+        ? "node tools/verify/spec/checks.ts " +
+          id +
+          (needsPlayer(id) ? " PATH_TO_PLAYER" : "")
+        : "node tools/verify/spec/run.ts";
       requirements.push({
+        command,
         id,
         section,
         file: n.file,
         line: n.line,
         contract,
+        decisions: decisions.get(id) ?? [],
         check: external?.source ?? directory + "/" + id + ".h",
         kind: external ? "external" : "guest",
       });
@@ -151,12 +185,7 @@ function collect(children: Node[], section = "") {
         cases.push({
           id,
           file: external.source,
-          command:
-            "node tools/verify/spec/checks.ts " +
-            id +
-            (id === "network/admission" || id === "room/performances"
-              ? " PATH_TO_PLAYER"
-              : ""),
+          command,
         });
       } else {
         if (!/^[a-z][a-z0-9-]*$/.test(id) || !files.delete(id + ".h"))
@@ -194,7 +223,34 @@ function collect(children: Node[], section = "") {
       collect(n.children, n.name === "section" ? n.args : section);
   }
 }
+const decisions = new Map<string, string[]>();
+const reasons = new Set<string>();
+for (const anchor of doc.anchors)
+  if (anchor.kind === "decision") reasons.add(anchor.id);
+for (const anchor of doc.anchors) {
+  const ids = new Set<string>();
+  for (const link of anchor.backlinks) {
+    if (reasons.has(link.from)) ids.add(link.from);
+  }
+  if (ids.size) decisions.set(anchor.id, [...ids]);
+}
 collect(nodes);
+const remaining = new Set(requirements.map((r) => r.id));
+for (const [name, ids] of profiles) {
+  for (const id of ids)
+    if (!remaining.delete(id))
+      throw Error("Unknown or repeated requirement " + id + " in " + name);
+}
+if (remaining.size)
+  throw Error("Unassigned requirements " + [...remaining].join(", "));
+writeFileSync(
+  out + "/profiles.json",
+  JSON.stringify(
+    { specDigest, profiles: Object.fromEntries(profiles) },
+    null,
+    2,
+  ) + "\n",
+);
 writeFileSync(
   out + "/requirements.json",
   JSON.stringify(requirements, null, 2) + "\n",
@@ -217,7 +273,17 @@ if (
 function renderDiagrams() {
   // The expanded conformance sources can stall a synchronous stdin pipe on macOS.
   const path = out + "/diagram-input.json";
-  writeFileSync(path, JSON.stringify({ ...doc, carts, cases }));
+  writeFileSync(
+    path,
+    JSON.stringify({
+      ...doc,
+      specDigest,
+      profiles: Object.fromEntries(profiles),
+      carts,
+      cases,
+      decisions: Object.fromEntries(decisions),
+    }),
+  );
   const fd = openSync(path, "r");
   try {
     return execFileSync(

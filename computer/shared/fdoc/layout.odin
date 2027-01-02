@@ -441,7 +441,10 @@ layout_nodes :: proc(ly: ^Layouter, nodes: []Node) {
 		case "require":
 			layout_nodes(ly, n.children[:])
 			wrap_paragraph(ly, fmt.tprintf("Conformance check %s", n.args), 9.5, .Regular, content_w(ly), COLOR_MUTED)
-		case "def":
+		case "profile":
+			wrap_paragraph(ly, n.args, 11, .Bold, content_w(ly), COLOR_INK)
+			layout_nodes(ly, n.children[:])
+		case "def", "decision":
 			layout_nodes(ly, n.children[:])
 		case "transcluded":
 			id := strings.trim_space(n.args)

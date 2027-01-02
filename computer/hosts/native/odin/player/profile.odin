@@ -5,7 +5,7 @@ import "core:fmt"
 import "core:os"
 import "core:strings"
 import w "../../../../core/wasm"
-import e "../../../../core/wasm/edge"
+import e "../../../../core/wasm/wasmtime"
 import session "../../../../shared/session"
 import "../processors"
 
@@ -26,7 +26,7 @@ checkpoint :: proc(s:^w.Session,linked:Checkpoint=nil)->[]byte {
     e.budget(&s.guest,processors.DSP_FUEL)
     n,res:=e.invoke(&s.guest,"fe_wasm_checkpoint")
     if res.code!=0 || n==0 || n>s.tx.size { return nil }
-    return e.view(s.guest.memory)[s.tx.at:][:n]
+    return e.bytes(&s.guest)[s.tx.at:][:n]
 }
 
 local_panel :: proc(flags:u32) -> bool {

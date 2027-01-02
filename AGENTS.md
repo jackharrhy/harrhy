@@ -1,6 +1,6 @@
 # Harrhy contributor guidance
 
-Read the [Harrhy vision and pruning guide](.agents/skills/harrhy-vision/SKILL.md) before adding features, refactoring apps, pruning code or docs, or proposing new workspaces. Before editing a workspace, read its README and any local `AGENTS.md`. See the [workspace index](README.md) and the Lean-generated [system topology](formal/TOPOLOGY.md). Live Orb schemas, schedules, and RPC/CLI operation docs are rendered directly in `infra.harrhy.xyz`.
+For web apps, services, infrastructure and new workspace proposals, read the [Harrhy vision and pruning guide](.agents/skills/harrhy-vision/SKILL.md). For ComputerJack and World, follow the [ComputerJack guidance](computer/AGENTS.md). Before editing a workspace, read its README and any local `AGENTS.md`. See the [workspace index](README.md) and the Lean-generated [system topology](formal/TOPOLOGY.md). Live Orb schemas, schedules, and RPC/CLI operation docs are rendered directly in `infra.harrhy.xyz`.
 
 ## One way or the highway
 

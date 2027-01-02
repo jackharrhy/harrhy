@@ -350,11 +350,15 @@ export async function sessionMount(
       header.argument > 0,
     "missing initial room data",
   );
+  return verifiedAttachment(socket, header);
+}
+
+async function verifiedAttachment(socket: Channel, header: Reply) {
   const data = await attachment(socket, header.argument);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
   assert(
     header.bytes.every((x, i) => x === hash[i]),
-    "initial room digest mismatch",
+    "room attachment digest mismatch",
   );
   return data;
 }
@@ -886,13 +890,23 @@ export async function sessionInputs(
     { type: "vfs_mount", path: "mnt/net/input", bytes: command(event) },
   ];
   if (event.action === 15 || event.action === 16) {
-    const bytes = await readRows(
-      socket,
+    const action = 0x46474154;
+    const header = await request(socket, READ, {
       player,
-      0x46475244,
-      event.tick,
-      event.argument,
+      action,
+      seq: event.tick,
+      argument: event.argument,
+    });
+    assert(
+      header.kind === READ &&
+        header.status === OK &&
+        header.action === action &&
+        header.seq === event.tick &&
+        header.argument === event.argument &&
+        header.argument > 0,
+      "invalid journal attachment",
     );
+    const bytes = await verifiedAttachment(socket, header);
     events.push({
       type: "vfs_mount",
       path: event.action === 16 ? "mnt/net/studio" : "mnt/net/finish",

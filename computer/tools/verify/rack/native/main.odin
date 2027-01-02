@@ -4,7 +4,7 @@ package main
 import "core:encoding/json"
 import "core:fmt"
 import "core:math"
-import "../../../../core/wasm/edge"
+import wt "../../../../core/wasm/wasmtime"
 import "core:os"
 import "core:slice"
 import "core:time"
@@ -21,7 +21,6 @@ read :: proc(path:string) -> []byte {
 }
 
 main :: proc() {
-    edge.LogOff()
     g:Graph
     raw:=read("target/rack/matched/graph.json")
     defer delete(raw)
@@ -49,24 +48,26 @@ main :: proc() {
     }
     loader:=processors.loader(&pool)
     switch profile {
-    case "linked","control":
+    case "linked":
         for _,src in pool.sources {
             if !processors.available(src.code) {panic("rebuild the trusted benchmark")}
         }
-        if profile=="linked" {
-            for port in pool.sources {pool.native[port]=true}
-        } else {
-            prepare_images(&pool,3,true,false)
-        }
-    case "sandbox":
+        for port in pool.sources {pool.native[port]=true}
+    case "sandbox","wasmtime":
     case "sandbox-scalar": loader.batch_width=nil
     case "bridges": bridges(&pool,g); return
-    case "o1","o2","o3","host":
-        prepare_images(&pool,3 if profile=="host" else i32(profile[1]-'0'),profile!="host",true)
     case: panic("unknown profile")
     }
     if len(os.args)>2 {
-        if os.args[2]=="hold" {measure(&pool,g,256,1,loader);return}
+        if os.args[2]=="hold" || os.args[2]=="repeat" {
+            measure(&pool,g,256,1,loader)
+            if os.args[2]=="repeat" {
+                compiled:=pool.modules.compile_time
+                measure(&pool,g,256,1,loader)
+                assert(pool.modules.compile_time==compiled,"second patch recompiled its modules")
+            }
+            return
+        }
         if os.args[2]=="performance" {
             assert(len(os.args)>3,"pass local PPQ MIDI or unlooped Live arrangement files")
             for path in os.args[3:] {performance(g,loader,path)}
@@ -113,7 +114,11 @@ measure :: proc(pool:^processors.Pool,g:Graph,count,layers:int,loader:chip.Loade
             append(&links,chip.Cable{x.src+shift,x.output,x.dst+shift,x.input})
         }
     }
+    before:=time.tick_now()
     ok:=chip.bake(&c,nodes[:],links[:],loader)
+    if layers==1 {
+        fmt.println("bake",time.tick_since(before),"modules",wt.module_count(&pool.modules),"instances",wt.module_loads(&pool.modules),"compile",pool.modules.compile_time)
+    }
     assert(ok)
     c.voices.offline=true
     pcm:[256]f32
@@ -130,11 +135,12 @@ measure :: proc(pool:^processors.Pool,g:Graph,count,layers:int,loader:chip.Loade
     for step in c.active.steps {
         proc_state:=(^processors.Processor)(step.state.instance)
         assert((proc_state.linked!=nil)==pool.native[step.node.port],"unexpected DSP backend")
+        assert((proc_state.vm.vm!=nil)!=pool.native[step.node.port],"wrong sandbox executor")
         if proc_state.linked!=nil {linked+=1}
         if step.state.poly {poly+=1}
     }
     if len(c.active.parts)>0 {width=max(width,len(c.active.parts[0].indices))}
-    fmt.println("notes",count,"layers",layers,"linked",linked,"AOT",len(c.active.steps)-linked,"poly",poly,"batch",width)
+    fmt.println("notes",count,"layers",layers,"linked",linked,"wasmtime",len(c.active.steps)-linked,"poly",poly,"batch",width)
     for _ in 0..<3 {
         times,slowest:[224]i64
         late:=0

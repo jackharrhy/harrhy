@@ -8,14 +8,13 @@ import {
 import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { win, mac, odinTarget, target } from "../../../tools/build/target.ts";
-const lib =
-  process.env.EDGE_LIB ||
-  process.cwd() + "/target/migration/wasm/" + (!mac && !win ? "lib64" : "lib");
+import { wasmtimeBridge } from "../../../tools/build/wasmtime.ts";
 const computer = process.argv.indexOf("--computer");
 const plan = computer > 0;
 const player = plan ? computer : process.argv.indexOf("--player");
 const physics = !plan;
 const defines = [];
+const bridge = wasmtimeBridge();
 // Use the local static VP8 library when available. Unpackaged machines
 // still negotiate lossless pixels without a new runtime dependency.
 const video = [];
@@ -82,7 +81,6 @@ if (
   defines.push(
     "-define:BOARD_FIRMWARE=true",
     "-define:BOARD_SOURCES=" + resolve(dir, "firmware"),
-    "-define:BOARD_IMAGES=" + resolve(dir, "compiled"),
   );
 }
 if (gpu && player < 0) defines.push("-define:FIRMWARE_DIAGNOSTICS=true");
@@ -153,7 +151,6 @@ const opts = win
       "-fms-runtime-lib=dll",
       "-D_DLL",
       "-D_MT",
-      lib + "/wasmedge.lib",
       "-ladvapi32",
       "-luser32",
       "-lshell32",
@@ -163,18 +160,7 @@ const opts = win
       "-lwinmm",
       "-lbcrypt",
     ]
-  : [
-      "-L" + lib,
-      "-Wl,-rpath," +
-        (player > 0 && !mac
-          ? "$ORIGIN"
-          : mac && process.env.COMPUTER_RELEASE === "1"
-            ? "@executable_path"
-            : resolve(lib)),
-      "-lwasmedge",
-      "-lm",
-      ...(mac ? [] : ["-lpthread", "-ldl", "-no-pie"]),
-    ];
+  : ["-lm", ...(mac ? [] : ["-lpthread", "-ldl", "-no-pie"])];
 // Link the same dynamic CRT as Dawn and the C libraries. A static CRT
 // default from an object file leaves the imported UCRT functions unresolved.
 if (win) {
@@ -317,6 +303,7 @@ call(process.env.COMPUTER_LINKER || "clang", [
   "-Isdk",
   "sdk/fb_bom.c",
   obj,
+  ...bridge,
   ...support,
   ...video,
   "hosts/native/odin/linked/bridge.c",

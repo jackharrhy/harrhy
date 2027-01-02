@@ -14,7 +14,7 @@ import sdl "vendor:sdl3"
 import a "../../../core/assets"
 import n "../../../core/network"
 import w "../../../core/wasm"
-import e "../../../core/wasm/edge"
+import e "../../../core/wasm/wasmtime"
 import "../odin/audio"
 import "../computer"
 import "../../../server/game"
@@ -218,25 +218,22 @@ trace_step :: proc(data: rawptr, guest: ^w.Session, input: w.Input, cost: u64) -
 }
 
 run :: proc(o: Options) -> string {
-	if string(e.VersionGet()) != "0.18.0" { return "review WasmEdge ABI" }
-	e.LogOff()
+
 	start := time.tick_now()
 	d.trace_boot = !o.pane && os.get_env("COMPUTER_BOOT_TRACE",context.temp_allocator)=="1"
 	phase :: proc(start:time.Tick, name:string) {
 		if d.trace_boot { fmt.println("boot_us",name,i64(time.tick_since(start)/time.Microsecond)) }
 	}
-	builtins: [dynamic]e.Artifact
-	defer delete(builtins)
-	validator := #load(DIR+"validator.input.wasm")
-	append(&builtins,e.Artifact{validator,#load(DIR+"validator.wasm")})
-	append(&builtins,e.Artifact{#load(DIR+"game.input.wasm"),#load(DIR+"game.wasm")})
-	append(&builtins, e.Artifact{#load(DIR+"stitch.input.wasm"),#load(DIR+"stitch.wasm")})
-	sys := player.System{
-		runtime={mode=.AOT,builtins=builtins[:]},
-		validator=validator,
+    sys := player.System{
+        validator=#load(DIR+"validator.input.wasm"),
 		available=u64(max(0,sdl.GetSystemRAM()))*1024*1024,
 	}
-	if value := os.get_env("COMPUTER_MEMORY_BYTES",context.temp_allocator); value != "" {
+	modules:e.Modules
+    defer e.clear_modules(&modules)
+    executor:=os.get_env("COMPUTER_EXECUTOR",context.temp_allocator)
+    sys.force_portable=executor=="wasm" || executor=="wasmtime"
+    sys.runtime.modules=&modules
+    if value := os.get_env("COMPUTER_MEMORY_BYTES",context.temp_allocator); value != "" {
 		n, ok := strconv.parse_uint(value,10)
 		if !ok { return "invalid COMPUTER_MEMORY_BYTES" }
 		sys.available = min(sys.available,u64(n))
@@ -384,7 +381,7 @@ run :: proc(o: Options) -> string {
     }
     defer world.close_workspace()
 	// Only the embedded first-party game has a native entry point.
-	if o.cart == "" && os.get_env("COMPUTER_EXECUTOR",context.temp_allocator) != "wasm" {
+	if o.cart == "" && !sys.force_portable {
 		guest.linked = linked.executor()
 	}
 	defer w.close(&guest)
@@ -433,7 +430,8 @@ run :: proc(o: Options) -> string {
 		fmt.println("pack_total",pack.reads,"pages",pack.bytes,"bytes of",pack.media.length)
 	}
     if o.serve { return game.serve(&guest,&variable,seed,o.marker,image.expected,folder,o.seats,o.limit,world.seat_note,&world.workspace.receipts,o.pane,world.pin_preview(),world.workspace.name) }
-    fmt.println("boot","native" if guest.linked.init != nil else "wasm-aot",path if o.cart == "" else o.cart,o.room,adapter.name,adapter.backend,time.tick_since(start))
+    if sys.force_portable && guest.guest.vm==nil {return "wrong portable executor"}
+    fmt.println("boot","native" if guest.linked.init != nil else "wasmtime",path if o.cart == "" else o.cart,o.room,adapter.name,adapter.backend,time.tick_since(start))
 	if window!=nil && o.join!="" {
         window.user=app
         window.drop_file=proc(user:rawptr,path:string) {
@@ -598,8 +596,12 @@ run :: proc(o: Options) -> string {
 	fmt.println("ticks",guest.tick,"frames",app.frames,"elapsed",time.tick_since(start),
 	            "audio",audio.snapshot(&app.audio).published,"camera",app.stream.submission.has_camera)
 	if d := app.desktop; d != nil {
-        if o.profile { fmt.println("compositor","native" if d.root.guest.linked.init!=nil else "wasm-aot","native_panes",player.native_count(d)) }
-		fmt.println("display",d.root.guest.tick,"visible",d.frame.visible,"faults",d.faults,"links",len(d.links),"processors",len(d.rack.nodes))
+        if o.profile { fmt.println("compositor","native" if d.root.guest.linked.init!=nil else "wasmtime","native_panes",player.native_count(d)) }
+		if sys.force_portable {
+            if d.root.guest.guest.vm==nil || player.native_count(d)!=0 {return "wrong Workshop executor"}
+            fmt.println("wasmtime modules",e.module_count(&modules),"instances",e.module_loads(&modules),"compile",modules.compile_time,"DSP modules",e.module_count(&d.rack.pool.modules))
+        }
+        fmt.println("display",d.root.guest.tick,"visible",d.frame.visible,"faults",d.faults,"links",len(d.links),"processors",len(d.rack.nodes))
 		if o.headless && d.canvas.board!=0 {
             fmt.println("projected PCM peak",d.rack.peak)
             for node in d.rack.nodes {

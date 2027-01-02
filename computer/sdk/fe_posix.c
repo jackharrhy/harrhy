@@ -367,7 +367,11 @@ fb_i32 fe_cmd_push_vector_slab(fe_cmd_ring_t *r, fb_u32 slab_id, fb_u32 action,
     fb_wr_u32(dst + 16U, slab_bytes);
     fb_wr_u32(dst + 20U, draw_instance_count);
     fb_wr_u32(dst + 24U, flags);
+#if defined(__wasm_bulk_memory__)
+    if (slab_bytes) __builtin_memmove(dst + 28U, slab_data, slab_bytes);
+#else
     if (slab_bytes) fb_mem_copy(dst + 28U, slab_data, slab_bytes);
+#endif
     fb_mem_zero(dst + 8U + n, padding(n));
     r->write_pos += 8U + n + padding(n);
     ++r->count;
@@ -2619,6 +2623,8 @@ static int utf8_no_ctrl(const fb_u8 *s, fb_u32 n) {
     if (!utf8(s, n)) return 0;
     for (i = 0U; i < n; ++i) {
         if (s[i] < 0x20U || s[i] == 0x7FU) return 0;
+        /* UTF-8 validation above guarantees a continuation byte after C2. */
+        if (s[i] == 0xC2U && s[i+1] <= 0x9FU) return 0;
     }
     return 1;
 }

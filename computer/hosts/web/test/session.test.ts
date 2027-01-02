@@ -75,12 +75,13 @@ test("verifies the server's initial room attachment before replay", async () => 
   await expect(sessionMount(socket, 2, 1)).rejects.toThrow("digest mismatch");
 });
 
-test("reads the authority map and routes journal rows to the matching document", async () => {
+test("reads the authority map and routes journal attachments to the matching document", async () => {
   const name = "relay_island_with_a_name_spanning_two_rows";
   const data = Uint8Array.from({ length: 4096 + 49 }, (_, i) => i);
   let response: ArrayBuffer;
   const socket = {
-    async read() {
+    async read(length: number) {
+      if (length === data.length) return data.buffer;
       return response;
     },
     async send(bytes: ArrayBuffer) {
@@ -101,10 +102,21 @@ test("reads the authority map and routes journal rows to the matching document",
         }
         const map = action === 0x464d4150;
         if (!map) {
-          expect(action).toBe(0x46475244);
+          expect(action).toBe(0x46474154);
           expect(row.getBigUint64(8, true)).toBe(42n);
+          expect(row.getUint32(28, true)).toBe(data.length);
+          const ticket = new Uint8Array(
+            await crypto.subtle.digest("SHA-256", data),
+          );
+          response = packet(READ, {
+            action,
+            seq: 42,
+            argument: data.length,
+            ticket,
+          });
+          return;
         }
-        const source = map ? new TextEncoder().encode(name) : data;
+        const source = new TextEncoder().encode(name);
         const ticket = source.slice(subject, subject + 32);
         output.set(
           new Uint8Array(

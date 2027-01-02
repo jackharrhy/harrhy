@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
+import { wasmtimeOdinFlags, wasmtimeSdk } from "../../build/wasmtime.ts";
 import { manifest } from "../../build/native.ts";
 
 const stage = mkdtempSync("tools/verify/song/.run-");
@@ -12,17 +13,9 @@ try {
     ["carts/song", "carts/sequencer", "carts/oscilloscope", "carts/speakers"],
     "main",
   );
-  const lib = resolve(
-    "target/migration/wasm/" + (process.platform === "linux" ? "lib64" : "lib"),
-  );
-  const linker =
-    process.platform === "win32"
-      ? "/LIBPATH:" + lib
-      : (process.platform === "darwin" ? "-fuse-ld=/usr/bin/ld " : "") +
-        "-L" +
-        lib +
-        " -Wl,-rpath," +
-        lib;
+  const linker = wasmtimeOdinFlags();
+  if (process.platform === "win32")
+    copyFileSync(wasmtimeSdk() + "/lib/wasmtime.dll", stage + "/wasmtime.dll");
   const exe = stage + "/verify" + (process.platform === "win32" ? ".exe" : "");
   execFileSync(
     process.env.COMPUTER_ODIN ?? "odin",

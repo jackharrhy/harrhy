@@ -60,6 +60,7 @@ describe_properties :: proc(props:[]Property) -> (app:Description, why:string) {
 				flag := strings.trim_space(part)
 				switch strings.trim_space(flag) {
 				case "controls": info.flags |= 1 << 23
+				case "parkable": info.flags |= 1 << 24
 				case "movable": info.flags |= 16
 				case "audio_out": info.flags |= 1 << 19
 				case "audio_sink": info.flags |= 1 << 20

@@ -1,7 +1,7 @@
 package player
 
 import "core:slice"
-import e "../../../../core/wasm/edge"
+import e "../../../../core/wasm/wasmtime"
 import controls "../../../../sdk/odin/controls"
 import "../../../../sdk/odin/pins"
 import "../processors"

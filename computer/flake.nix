@@ -89,7 +89,7 @@
         ./tools/build/native.nix ./tools/build/windows.sh
         ./tools/build/targets.json ./tools/build/target.ts
         ./tools/verify/reproduce.sh ./tools/verify/wasm ./tools/verify/dawn
-        ./core/wasm/aot.mjs ./core/network/socket/prepare.mjs
+        ./core/wasm/artifact.mjs ./core/network/socket/prepare.mjs
         ./core/network/quic/prepare.mjs ./core/network/sources.json
       ]);
       world = pkgs.stdenv.mkDerivation {

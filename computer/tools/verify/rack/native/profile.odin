@@ -7,23 +7,15 @@ import audio "../../../../hosts/native/odin/audio"
 import "core:slice"
 import "core:time"
 import "core:thread"
-import e "../../../../core/wasm/edge"
+import e "../../../../core/wasm/wasmtime"
 import "../../../../hosts/native/odin/processors"
 import "../../../../shared/chip"
-
-foreign import lib {e.Library}
-@(default_calling_convention="c", link_prefix="WasmEdge_")
-foreign lib {
-    ModuleInstanceFindFunction :: proc(module:rawptr,name:e.Name)->rawptr ---
-    VMGetExecutorContext :: proc(vm:rawptr)->rawptr ---
-    ExecutorInvoke :: proc(executor,fn:rawptr,args:[^]e.Value,count:u32,out:^e.Value,n:u32)->e.Result ---
-}
 
 // Isolate one call at a time, without inserting timers into production audio.
 // process(0) does normal setup, configuration and copies but no sample loop.
 bridges :: proc(pool:^processors.Pool,g:Graph) {
     loader:=processors.loader(pool)
-    fmt.println("port, copy, budget, lookup, named0, cached0, packet0, packet128 (ns per call)")
+    fmt.println("port, copy, budget, lookup, named0, packet0, packet128 (ns per call)")
     for &node in slice.reinterpret([]chip.Node,g.nodes) {
         shape:[4]u32
         id:=loader.open(loader.context_data,node.port,node.epoch,raw_data(shape[:]))
@@ -31,19 +23,12 @@ bridges :: proc(pool:^processors.Pool,g:Graph) {
         defer loader.close(id)
         v:=(^processors.Processor)(id)
         vm:=&v.vm
-        m:=e.VMGetActiveModule(vm.vm)
-        executor:=VMGetExecutorContext(vm.vm)
-        label:=e.name("process")
-        fn:=ModuleInstanceFindFunction(m,label)
-        assert(fn!=nil && executor!=nil)
         block:=make([]u32,v.bytes/4)
         defer delete(block)
         copy(block[:5],node.words[:])
         block[6]=0x8000|80<<8|60
         buf:=slice.reinterpret([]byte,block)
-        arg:=e.ValueGenI32(0)
-        out:e.Value
-        ns:[7]i64
+        ns:[6]i64
         for &value,phase in ns {
             times:[5]i64
             for &t in times {
@@ -53,17 +38,16 @@ bridges :: proc(pool:^processors.Pool,g:Graph) {
                 for _ in 0..<N {
                     switch phase {
                     case 0:
-                        copy(e.view(vm.memory)[v.offset:][:v.output],buf[:v.output])
-                        data:=e.view(vm.memory)[v.offset:][:v.bytes]
+                        copy(e.bytes(vm)[v.offset:][:v.output],buf[:v.output])
+                        data:=e.bytes(vm)[v.offset:][:v.bytes]
                         copy(buf[20:v.header],data[20:v.header])
                         copy(buf[v.output:],data[v.output:])
                     case 1: e.budget(vm,processors.DSP_FUEL)
-                    case 2: assert(ModuleInstanceFindFunction(m,label)==fn)
+                    case 2: assert(e.has_function(vm,"process"))
                     case 3:
                         ok,r:=e.invoke(vm,"process",0)
                         assert(ok==1 && r.code==0)
-                    case 4: assert(ExecutorInvoke(executor,fn,&arg,1,&out,1).code==0)
-                    case 5,6: assert(loader.process(id,raw_data(block),u32(len(block)),128 if phase==6 else 0)==1)
+                    case 4,5: assert(loader.process(id,raw_data(block),u32(len(block)),128 if phase==5 else 0)==1)
                     }
                 }
                 t=i64(time.tick_since(start))/N
