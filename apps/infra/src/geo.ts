@@ -1,4 +1,6 @@
+import type { BucketLike } from "@harrhy/orbit/buckets";
 import { openMmdb, type Mmdb } from "./mmdb.ts";
+import { openInfraTelemetryGeoScope } from "./storage/contract.ts";
 
 /**
  * Visitor locations from IP addresses, with DB-IP's free "IP to City Lite"
@@ -56,7 +58,10 @@ async function downloadDbipMmdb(
     }
     if (!res.ok || !res.body) throw new Error(`DB-IP answered ${res.status}`);
 
-    const upload = await bucket.createMultipartUpload(key, {
+    const geoScope = openInfraTelemetryGeoScope(bucket as unknown as BucketLike);
+    const validated = await geoScope.adoptKey(key);
+    const upload = await bucket.createMultipartUpload(validated.r2Key, {
+      httpMetadata: { contentType: "application/octet-stream" },
       customMetadata: { month: m },
     });
     try {

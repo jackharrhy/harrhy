@@ -10,6 +10,7 @@ import {
   cameraLocalDay,
   frameKey,
 } from "../src/orbs/cameras/client.ts";
+import { unsafeStorageDbValue } from "@harrhy/orbit/storage";
 import { cameraFrames, cameras } from "../src/orbs/camera-schema.gen.ts";
 import {
   extractAnnexBKeyframeFromTs,
@@ -424,7 +425,7 @@ test("CameraOrb tiers frames older than 24h from warm VPS to cold Newport, recov
       {
         camera_id: "ntv:harbour",
         captured_at: oldAt,
-        r2_key: oldKey,
+        r2_key: unsafeStorageDbValue<"plow-cameras">(oldKey),
         byte_size: 3,
         content_type: "video/h264",
         storage_tier: "vps",
@@ -432,7 +433,7 @@ test("CameraOrb tiers frames older than 24h from warm VPS to cold Newport, recov
       {
         camera_id: "ntv:harbour",
         captured_at: freshAt,
-        r2_key: freshKey,
+        r2_key: unsafeStorageDbValue<"plow-cameras">(freshKey),
         byte_size: 3,
         content_type: "video/h264",
         storage_tier: "vps",
@@ -468,7 +469,7 @@ test("CameraOrb tiers frames older than 24h from warm VPS to cold Newport, recov
     .values({
       camera_id: "ntv:harbour",
       captured_at: slotMid,
-      r2_key: midKey,
+      r2_key: unsafeStorageDbValue<"plow-cold-cameras">(midKey),
       byte_size: 1,
       content_type: "video/h264",
       storage_tier: "remote",

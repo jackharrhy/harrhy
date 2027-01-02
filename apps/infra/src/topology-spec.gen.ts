@@ -18,877 +18,877 @@ export interface CanonicalTopologyEdge {
 
 export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
   {
-    id: "edge",
-    label: "Caddy on bowring (OVH VPS, Quebec)",
-    tier: "edge",
+    "id": "edge",
+    "label": "Caddy on bowring (OVH VPS, Quebec)",
+    "tier": "edge"
   },
   {
-    id: "host:newport",
-    label: "newport (home server, over Tailscale)",
-    tier: "external",
+    "id": "host:newport",
+    "label": "newport (home server, over Tailscale)",
+    "tier": "external"
   },
   {
-    id: "host:stash",
-    label: "stash (Synology DS920+, over Tailscale)",
-    tier: "external",
+    "id": "host:stash",
+    "label": "stash (Synology DS920+, over Tailscale)",
+    "tier": "external"
   },
   {
-    id: "hub",
-    label: "Hub Worker (TeaCMS + Harbour + Auth)",
-    tier: "app",
+    "id": "hub",
+    "label": "Hub Worker (TeaCMS + Harbour + Auth)",
+    "tier": "app"
   },
   {
-    id: "infra",
-    label: "Infra (OTLP, traces, Orb inspector)",
-    tier: "app",
+    "id": "infra",
+    "label": "Infra (OTLP, traces, Orb inspector)",
+    "tier": "app"
   },
   {
-    id: "hostd",
-    label: "hostd (host stats on bowring)",
-    tier: "app",
+    "id": "hostd",
+    "label": "hostd (host stats on bowring)",
+    "tier": "app"
   },
   {
-    id: "r2:site_media",
-    label: "R2 Media Buckets (per-site + Harbour PDFs)",
-    tier: "storage",
+    "id": "r2:site_media",
+    "label": "R2 Media Buckets (per-site + Harbour PDFs)",
+    "tier": "storage"
   },
   {
-    id: "r2:telemetry_archives",
-    label: "R2 Telemetry NDJSON.gz Archives",
-    tier: "storage",
+    "id": "r2:telemetry_archives",
+    "label": "R2 Telemetry NDJSON.gz Archives",
+    "tier": "storage"
   },
   {
-    id: "r2:plow_archives",
-    label: "R2 Plow Archives (Positions, Camera + Radar Frames)",
-    tier: "storage",
+    "id": "r2:plow_archives",
+    "label": "R2 Plow Archives (Positions, Camera + Radar Frames)",
+    "tier": "storage"
   },
   {
-    id: "r2:fourm_media",
-    label: "R2 4orm Member Uploads",
-    tier: "storage",
+    "id": "r2:fourm_media",
+    "label": "R2 4orm Member Uploads",
+    "tier": "storage"
   },
   {
-    id: "r2:artbin_media",
-    label: "R2 Artbin Game Asset Archive",
-    tier: "storage",
+    "id": "r2:artbin_media",
+    "label": "R2 Artbin Game Asset Archive",
+    "tier": "storage"
   },
   {
-    id: "r2:sluggers_media",
-    label: "R2 Sluggers League Assets (Fonts & Portraits)",
-    tier: "storage",
+    "id": "r2:sluggers_media",
+    "label": "R2 Sluggers League Assets (Fonts & Portraits)",
+    "tier": "storage"
   },
   {
-    id: "atproto:pds",
-    label: "ATProto PDS & Spaces (DIDs + Public/Private Records)",
-    tier: "external",
+    "id": "atproto:pds",
+    "label": "ATProto PDS & Spaces (DIDs + Public/Private Records)",
+    "tier": "external"
   },
   {
-    id: "ext:blocklists",
-    label: "IP Blocklists (Spamhaus DROP, FireHOL level1)",
-    tier: "external",
+    "id": "ext:blocklists",
+    "label": "IP Blocklists (Spamhaus DROP, FireHOL level1)",
+    "tier": "external"
   },
   {
-    id: "ext:nightmail",
-    label: "nightmail.dev (Magic Links & Newsletters)",
-    tier: "external",
+    "id": "ext:nightmail",
+    "label": "nightmail.dev (Magic Links & Newsletters)",
+    "tier": "external"
   },
   {
-    id: "ext:plow_avl",
-    label: "Municipal & Provincial Plow AVL Feeds",
-    tier: "external",
+    "id": "ext:plow_avl",
+    "label": "Municipal & Provincial Plow AVL Feeds",
+    "tier": "external"
   },
   {
-    id: "ext:nl511",
-    label: "511 NL / gov.nl.ca Highway Cameras",
-    tier: "external",
+    "id": "ext:nl511",
+    "label": "511 NL / gov.nl.ca Highway Cameras",
+    "tier": "external"
   },
   {
-    id: "ext:ntv",
-    label: "NTV Webcams (ntvplus.ca)",
-    tier: "external",
+    "id": "ext:ntv",
+    "label": "NTV Webcams (ntvplus.ca)",
+    "tier": "external"
   },
   {
-    id: "ext:eccc",
-    label: "Environment and Climate Change Canada (GeoMet, MSC API)",
-    tier: "external",
+    "id": "ext:eccc",
+    "label": "Environment and Climate Change Canada (GeoMet, MSC API)",
+    "tier": "external"
   },
   {
-    id: "ext:nlpower",
-    label: "Newfoundland Power Outage Map (ArcGIS)",
-    tier: "external",
+    "id": "ext:nlpower",
+    "label": "Newfoundland Power Outage Map (ArcGIS)",
+    "tier": "external"
   },
   {
-    id: "ext:metrobus",
-    label: "Metrobus FleetView & GTFS",
-    tier: "external",
+    "id": "ext:metrobus",
+    "label": "Metrobus FleetView & GTFS",
+    "tier": "external"
   },
   {
-    id: "ext:closures",
-    label: "NL Schools status page, town and MUN news feeds",
-    tier: "external",
+    "id": "ext:closures",
+    "label": "NL Schools status page, town and MUN news feeds",
+    "tier": "external"
   },
   {
-    id: "ext:stjohns_gis",
-    label: "City of St. John's GIS (Street Priority, Snow Removal)",
-    tier: "external",
+    "id": "ext:stjohns_gis",
+    "label": "City of St. John's GIS (Street Priority, Snow Removal)",
+    "tier": "external"
   },
   {
-    id: "ext:marine",
-    label: "CHS IWLS Tides & SmartAtlantic ERDDAP Buoys",
-    tier: "external",
+    "id": "ext:marine",
+    "label": "CHS IWLS Tides & SmartAtlantic ERDDAP Buoys",
+    "tier": "external"
   },
   {
-    id: "ext:pub_nl",
-    label: "NL Public Utilities Board (Regulated Fuel Prices)",
-    tier: "external",
+    "id": "ext:pub_nl",
+    "label": "NL Public Utilities Board (Regulated Fuel Prices)",
+    "tier": "external"
   },
   {
-    id: "ext:stjohns_council",
-    label: "City of St. John's eSCRIBE Council Calendar",
-    tier: "external",
+    "id": "ext:stjohns_council",
+    "label": "City of St. John's eSCRIBE Council Calendar",
+    "tier": "external"
   },
   {
-    id: "ext:gov_nl",
-    label: "Service NL Public Food Inspections",
-    tier: "external",
+    "id": "ext:gov_nl",
+    "label": "Service NL Public Food Inspections",
+    "tier": "external"
   },
   {
-    id: "ext:aws",
-    label: "AWS STS (OIDC), CloudWatch Billing & aws.harrhy.xyz Canary",
-    tier: "external",
+    "id": "ext:aws",
+    "label": "AWS STS (OIDC), CloudWatch Billing & aws.harrhy.xyz Canary",
+    "tier": "external"
   },
   {
-    id: "do:SiteOrbObject",
-    label: "SiteOrb (TeaCMS)",
-    tier: "orb",
+    "id": "do:SiteOrbObject",
+    "label": "SiteOrb (TeaCMS)",
+    "tier": "orb"
   },
   {
-    id: "do:ContactFormOrbObject",
-    label: "ContactFormOrb",
-    tier: "orb",
+    "id": "do:ContactFormOrbObject",
+    "label": "ContactFormOrb",
+    "tier": "orb"
   },
   {
-    id: "do:GuestbookOrbObject",
-    label: "GuestbookOrb",
-    tier: "orb",
+    "id": "do:GuestbookOrbObject",
+    "label": "GuestbookOrb",
+    "tier": "orb"
   },
   {
-    id: "do:RefBoardOrbObject",
-    label: "RefBoardOrb (Reference Boards, Link Previews)",
-    tier: "orb",
+    "id": "do:RefBoardOrbObject",
+    "label": "RefBoardOrb (Reference Boards, Link Previews)",
+    "tier": "orb"
   },
   {
-    id: "do:SlidesOrbObject",
-    label: "SlidesOrb (Live Presentation Decks)",
-    tier: "orb",
+    "id": "do:SlidesOrbObject",
+    "label": "SlidesOrb (Live Presentation Decks)",
+    "tier": "orb"
   },
   {
-    id: "do:LettersOrbObject",
-    label: "LettersOrb (Letters Inbox & Published Issues)",
-    tier: "orb",
+    "id": "do:LettersOrbObject",
+    "label": "LettersOrb (Letters Inbox & Published Issues)",
+    "tier": "orb"
   },
   {
-    id: "do:AuthStoreOrbObject",
-    label: "AuthStoreOrb (OAuth + Magic Links)",
-    tier: "orb",
+    "id": "do:AuthStoreOrbObject",
+    "label": "AuthStoreOrb (OAuth + Magic Links)",
+    "tier": "orb"
   },
   {
-    id: "do:HarbourOrbObject",
-    label: "HarbourOrb (Silicon Harbour)",
-    tier: "orb",
+    "id": "do:HarbourOrbObject",
+    "label": "HarbourOrb (Silicon Harbour)",
+    "tier": "orb"
   },
   {
-    id: "do:InfraOrbObject",
-    label: "InfraOrb",
-    tier: "orb",
+    "id": "do:InfraOrbObject",
+    "label": "InfraOrb",
+    "tier": "orb"
   },
   {
-    id: "do:PlowOrbObject",
-    label: "PlowOrb (Live Board, Subscribers, Campaigns)",
-    tier: "orb",
+    "id": "do:PlowOrbObject",
+    "label": "PlowOrb (Live Board, Subscribers, Campaigns)",
+    "tier": "orb"
   },
   {
-    id: "do:PlowSourceOrbObject",
-    label: "PlowSourceOrb (AVL Poller + Positions)",
-    tier: "orb",
+    "id": "do:PlowSourceOrbObject",
+    "label": "PlowSourceOrb (AVL Poller + Positions)",
+    "tier": "orb"
   },
   {
-    id: "do:CameraOrbObject",
-    label: "CameraOrb (Cameras & Frame Archive)",
-    tier: "orb",
+    "id": "do:CameraOrbObject",
+    "label": "CameraOrb (Cameras & Frame Archive)",
+    "tier": "orb"
   },
   {
-    id: "do:WeatherOrbObject",
-    label: "WeatherOrb (Radar Frames, Warnings, Observations)",
-    tier: "orb",
+    "id": "do:WeatherOrbObject",
+    "label": "WeatherOrb (Radar Frames, Warnings, Observations)",
+    "tier": "orb"
   },
   {
-    id: "do:StreetsOrbObject",
-    label: "StreetsOrb (Street Priority, Plow Passes, Snow Removal)",
-    tier: "orb",
+    "id": "do:StreetsOrbObject",
+    "label": "StreetsOrb (Street Priority, Plow Passes, Snow Removal)",
+    "tier": "orb"
   },
   {
-    id: "do:PowerOrbObject",
-    label: "PowerOrb (Power Outages + History)",
-    tier: "orb",
+    "id": "do:PowerOrbObject",
+    "label": "PowerOrb (Power Outages + History)",
+    "tier": "orb"
   },
   {
-    id: "do:ClosuresOrbObject",
-    label: "ClosuresOrb (School Closures + Town Notices)",
-    tier: "orb",
+    "id": "do:ClosuresOrbObject",
+    "label": "ClosuresOrb (School Closures + Town Notices)",
+    "tier": "orb"
   },
   {
-    id: "do:TransitOrbObject",
-    label: "TransitOrb (Metrobus Positions + History)",
-    tier: "orb",
+    "id": "do:TransitOrbObject",
+    "label": "TransitOrb (Metrobus Positions + History)",
+    "tier": "orb"
   },
   {
-    id: "do:MarineOrbObject",
-    label: "MarineOrb (CHS Tides + SmartAtlantic Buoys)",
-    tier: "orb",
+    "id": "do:MarineOrbObject",
+    "label": "MarineOrb (CHS Tides + SmartAtlantic Buoys)",
+    "tier": "orb"
   },
   {
-    id: "do:FuelOrbObject",
-    label: "FuelOrb (NL PUB Regulated Fuel Prices)",
-    tier: "orb",
+    "id": "do:FuelOrbObject",
+    "label": "FuelOrb (NL PUB Regulated Fuel Prices)",
+    "tier": "orb"
   },
   {
-    id: "do:CouncilOrbObject",
-    label: "CouncilOrb (St. John's City Council)",
-    tier: "orb",
+    "id": "do:CouncilOrbObject",
+    "label": "CouncilOrb (St. John's City Council)",
+    "tier": "orb"
   },
   {
-    id: "do:FoodOrbObject",
-    label: "FoodOrb (Service NL Food Inspections)",
-    tier: "orb",
+    "id": "do:FoodOrbObject",
+    "label": "FoodOrb (Service NL Food Inspections)",
+    "tier": "orb"
   },
   {
-    id: "do:RoadsOrbObject",
-    label: "RoadsOrb (511 NL Road Conditions + Events)",
-    tier: "orb",
+    "id": "do:RoadsOrbObject",
+    "label": "RoadsOrb (511 NL Road Conditions + Events)",
+    "tier": "orb"
   },
   {
-    id: "do:FerriesOrbObject",
-    label: "FerriesOrb (511 NL Provincial Ferries)",
-    tier: "orb",
+    "id": "do:FerriesOrbObject",
+    "label": "FerriesOrb (511 NL Provincial Ferries)",
+    "tier": "orb"
   },
   {
-    id: "do:FourmOrbObject",
-    label: "FourmOrb (4orm Community Forum, Profiles, Chat)",
-    tier: "orb",
+    "id": "do:FourmOrbObject",
+    "label": "FourmOrb (4orm Community Forum, Profiles, Chat)",
+    "tier": "orb"
   },
   {
-    id: "do:ListsOrbObject",
-    label: "ListsOrb (Mailing Lists, Subscriptions, Campaigns)",
-    tier: "orb",
+    "id": "do:ListsOrbObject",
+    "label": "ListsOrb (Mailing Lists, Subscriptions, Campaigns)",
+    "tier": "orb"
   },
   {
-    id: "do:FireOrbObject",
-    label: "FireOrb (Blocklists, Tripwire Bans, Allow List)",
-    tier: "orb",
+    "id": "do:FireOrbObject",
+    "label": "FireOrb (Blocklists, Tripwire Bans, Allow List)",
+    "tier": "orb"
   },
   {
-    id: "do:ArtbinOrbObject",
-    label: "ArtbinOrb (Game Asset & Texture Archive)",
-    tier: "orb",
+    "id": "do:ArtbinOrbObject",
+    "label": "ArtbinOrb (Game Asset & Texture Archive)",
+    "tier": "orb"
   },
   {
-    id: "do:AwsOrbObject",
-    label: "AwsOrb (AWS Billing & Lambda Canary)",
-    tier: "orb",
+    "id": "do:AwsOrbObject",
+    "label": "AwsOrb (AWS Billing & Lambda Canary)",
+    "tier": "orb"
   },
   {
-    id: "do:SluggersDirectoryOrbObject",
-    label: "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
-    tier: "orb",
+    "id": "do:SluggersDirectoryOrbObject",
+    "label": "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
+    "tier": "orb"
   },
   {
-    id: "do:SluggersOrbObject",
-    label: "SluggersOrb (Per-League Baseball Scorebook & Archive)",
-    tier: "orb",
+    "id": "do:SluggersOrbObject",
+    "label": "SluggersOrb (Per-League Baseball Scorebook & Archive)",
+    "tier": "orb"
   },
   {
-    id: "do:StorageOrbObject",
-    label: "StorageOrb (Daily Bucket Ownership & Drift Auditor)",
-    tier: "orb",
-  },
+    "id": "do:StorageOrbObject",
+    "label": "StorageOrb (Daily Bucket Ownership & Drift Auditor)",
+    "tier": "orb"
+  }
 ];
 
 export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   {
-    to: "hub",
-    protocol: "http",
-    label: "SSR, API, RSS, MCP, Cap'n Web WS",
-    from: "edge",
+    "to": "hub",
+    "protocol": "http",
+    "label": "SSR, API, RSS, MCP, Cap'n Web WS",
+    "from": "edge"
   },
   {
-    to: "infra",
-    protocol: "http",
-    label: "Infra UI, OTLP /v1/logs, Cap'n Web WS",
-    from: "edge",
+    "to": "infra",
+    "protocol": "http",
+    "label": "Infra UI, OTLP /v1/logs, Cap'n Web WS",
+    "from": "edge"
   },
   {
-    to: "host:newport",
-    protocol: "tailscale",
-    label: "Proxied side apps",
-    from: "edge",
+    "to": "host:newport",
+    "protocol": "tailscale",
+    "label": "Proxied side apps",
+    "from": "edge"
   },
   {
-    to: "infra",
-    protocol: "http",
-    label: "Host stats every 30s",
-    from: "hostd",
+    "to": "infra",
+    "protocol": "http",
+    "label": "Host stats every 30s",
+    "from": "hostd"
   },
   {
-    to: "host:newport",
-    protocol: "tailscale",
-    label: "Ping & HTTP probe",
-    from: "hostd",
+    "to": "host:newport",
+    "protocol": "tailscale",
+    "label": "Ping & HTTP probe",
+    "from": "hostd"
   },
   {
-    to: "host:stash",
-    protocol: "tailscale",
-    label: "Ping & HTTP probe",
-    from: "hostd",
+    "to": "host:stash",
+    "protocol": "tailscale",
+    "label": "Ping & HTTP probe",
+    "from": "hostd"
   },
   {
-    to: "do:SiteOrbObject",
-    protocol: "do_rpc",
-    label: "TeaCMS pages, assets, members",
-    from: "hub",
+    "to": "do:SiteOrbObject",
+    "protocol": "do_rpc",
+    "label": "TeaCMS pages, assets, members",
+    "from": "hub"
   },
   {
-    to: "do:ContactFormOrbObject",
-    protocol: "do_rpc",
-    label: "Contact submissions",
-    from: "hub",
+    "to": "do:ContactFormOrbObject",
+    "protocol": "do_rpc",
+    "label": "Contact submissions",
+    "from": "hub"
   },
   {
-    to: "do:RefBoardOrbObject",
-    protocol: "do_rpc",
-    label: "Reference boards & link previews",
-    from: "hub",
+    "to": "do:RefBoardOrbObject",
+    "protocol": "do_rpc",
+    "label": "Reference boards & link previews",
+    "from": "hub"
   },
   {
-    to: "do:SlidesOrbObject",
-    protocol: "do_rpc",
-    label: "Slide decks & live playback",
-    from: "hub",
+    "to": "do:SlidesOrbObject",
+    "protocol": "do_rpc",
+    "label": "Slide decks & live playback",
+    "from": "hub"
   },
   {
-    to: "do:LettersOrbObject",
-    protocol: "do_rpc",
-    label: "Letters inbox & published issues",
-    from: "hub",
+    "to": "do:LettersOrbObject",
+    "protocol": "do_rpc",
+    "label": "Letters inbox & published issues",
+    "from": "hub"
   },
   {
-    to: "do:GuestbookOrbObject",
-    protocol: "do_rpc",
-    label: "Guestbook entries",
-    from: "hub",
+    "to": "do:GuestbookOrbObject",
+    "protocol": "do_rpc",
+    "label": "Guestbook entries",
+    "from": "hub"
   },
   {
-    to: "do:HarbourOrbObject",
-    protocol: "do_rpc",
-    label: "Jobs, entities, events, news, ReBAC, audit",
-    from: "hub",
+    "to": "do:HarbourOrbObject",
+    "protocol": "do_rpc",
+    "label": "Jobs, entities, events, news, ReBAC, audit",
+    "from": "hub"
   },
   {
-    to: "do:AuthStoreOrbObject",
-    protocol: "do_rpc",
-    label: "Sessions, invite magic links, DID map",
-    from: "hub",
+    "to": "do:AuthStoreOrbObject",
+    "protocol": "do_rpc",
+    "label": "Sessions, invite magic links, DID map",
+    "from": "hub"
   },
   {
-    to: "r2:site_media",
-    protocol: "r2",
-    label: "Site uploads, logos, job PDFs, covers",
-    from: "hub",
+    "to": "r2:site_media",
+    "protocol": "r2",
+    "label": "Site uploads, logos, job PDFs, covers",
+    "from": "hub"
   },
   {
-    to: "atproto:pds",
-    protocol: "atproto",
-    label: "OAuth, public blog sync, Spaces mirror",
-    from: "hub",
+    "to": "atproto:pds",
+    "protocol": "atproto",
+    "label": "OAuth, public blog sync, Spaces mirror",
+    "from": "hub"
   },
   {
-    to: "ext:nightmail",
-    protocol: "nightmail",
-    label: "Transactional magic-link emails",
-    from: "hub",
+    "to": "ext:nightmail",
+    "protocol": "nightmail",
+    "label": "Transactional magic-link emails",
+    "from": "hub"
   },
   {
-    to: "infra",
-    protocol: "otlp",
-    label: "Wide-event OTLP logs & spans",
-    from: "hub",
+    "to": "infra",
+    "protocol": "otlp",
+    "label": "Wide-event OTLP logs & spans",
+    "from": "hub"
   },
   {
-    to: "do:PlowOrbObject",
-    protocol: "do_rpc",
-    label: "Live board WS, subscribers, campaigns",
-    from: "hub",
+    "to": "do:PlowOrbObject",
+    "protocol": "do_rpc",
+    "label": "Live board WS, subscribers, campaigns",
+    "from": "hub"
   },
   {
-    to: "do:PlowSourceOrbObject",
-    protocol: "do_rpc",
-    label: "Coverage & source health queries",
-    from: "hub",
+    "to": "do:PlowSourceOrbObject",
+    "protocol": "do_rpc",
+    "label": "Coverage & source health queries",
+    "from": "hub"
   },
   {
-    to: "ext:plow_avl",
-    protocol: "http",
-    label: "Alarm-driven AVL polling",
-    from: "do:PlowSourceOrbObject",
+    "to": "ext:plow_avl",
+    "protocol": "http",
+    "label": "Alarm-driven AVL polling",
+    "from": "do:PlowSourceOrbObject"
   },
   {
-    to: "do:PlowOrbObject",
-    protocol: "do_rpc",
-    label: "Live snapshot push",
-    from: "do:PlowSourceOrbObject",
+    "to": "do:PlowOrbObject",
+    "protocol": "do_rpc",
+    "label": "Live snapshot push",
+    "from": "do:PlowSourceOrbObject"
   },
   {
-    to: "r2:plow_archives",
-    protocol: "r2",
-    label: "Daily gzipped NDJSON position archives",
-    from: "do:PlowSourceOrbObject",
+    "to": "r2:plow_archives",
+    "protocol": "r2",
+    "label": "Daily gzipped NDJSON position archives",
+    "from": "do:PlowSourceOrbObject"
   },
   {
-    to: "ext:nightmail",
-    protocol: "nightmail",
-    label: "Double opt-in confirmations & campaigns",
-    from: "do:PlowOrbObject",
+    "to": "ext:nightmail",
+    "protocol": "nightmail",
+    "label": "Double opt-in confirmations & campaigns",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:CameraOrbObject",
-    protocol: "do_rpc",
-    label: "Camera list, frames, coverage",
-    from: "hub",
+    "to": "do:CameraOrbObject",
+    "protocol": "do_rpc",
+    "label": "Camera list, frames, coverage",
+    "from": "hub"
   },
   {
-    to: "ext:nl511",
-    protocol: "http",
-    label: "Camera registry & still polling",
-    from: "do:CameraOrbObject",
+    "to": "ext:nl511",
+    "protocol": "http",
+    "label": "Camera registry & still polling",
+    "from": "do:CameraOrbObject"
   },
   {
-    to: "ext:ntv",
-    protocol: "http",
-    label: "Webcam registry & HLS keyframe polling",
-    from: "do:CameraOrbObject",
+    "to": "ext:ntv",
+    "protocol": "http",
+    "label": "Webcam registry & HLS keyframe polling",
+    "from": "do:CameraOrbObject"
   },
   {
-    to: "r2:plow_archives",
-    protocol: "r2",
-    label: "Camera frame archive",
-    from: "do:CameraOrbObject",
+    "to": "r2:plow_archives",
+    "protocol": "r2",
+    "label": "Camera frame archive",
+    "from": "do:CameraOrbObject"
   },
   {
-    to: "host:newport",
-    protocol: "s3",
-    label: "Cold camera frames tiered to VersityGW on terrabud",
-    from: "r2:plow_archives",
+    "to": "host:newport",
+    "protocol": "s3",
+    "label": "Cold camera frames tiered to VersityGW on terrabud",
+    "from": "r2:plow_archives"
   },
   {
-    to: "do:WeatherOrbObject",
-    protocol: "do_rpc",
-    label: "Radar frames, warnings, conditions",
-    from: "hub",
+    "to": "do:WeatherOrbObject",
+    "protocol": "do_rpc",
+    "label": "Radar frames, warnings, conditions",
+    "from": "hub"
   },
   {
-    to: "ext:eccc",
-    protocol: "http",
-    label: "Radar WMS, alerts & SWOB polling",
-    from: "do:WeatherOrbObject",
+    "to": "ext:eccc",
+    "protocol": "http",
+    "label": "Radar WMS, alerts & SWOB polling",
+    "from": "do:WeatherOrbObject"
   },
   {
-    to: "r2:plow_archives",
-    protocol: "r2",
-    label: "Radar frame archive",
-    from: "do:WeatherOrbObject",
+    "to": "r2:plow_archives",
+    "protocol": "r2",
+    "label": "Radar frame archive",
+    "from": "do:WeatherOrbObject"
   },
   {
-    to: "do:StreetsOrbObject",
-    protocol: "do_rpc",
-    label: "Street priority, time since plowed, snow removal",
-    from: "hub",
+    "to": "do:StreetsOrbObject",
+    "protocol": "do_rpc",
+    "label": "Street priority, time since plowed, snow removal",
+    "from": "hub"
   },
   {
-    to: "ext:stjohns_gis",
-    protocol: "http",
-    label: "Street layer & snow-removal polling",
-    from: "do:StreetsOrbObject",
+    "to": "ext:stjohns_gis",
+    "protocol": "http",
+    "label": "Street layer & snow-removal polling",
+    "from": "do:StreetsOrbObject"
   },
   {
-    to: "do:PlowSourceOrbObject",
-    protocol: "do_rpc",
-    label: "Reads St. John's plow trails",
-    from: "do:StreetsOrbObject",
+    "to": "do:PlowSourceOrbObject",
+    "protocol": "do_rpc",
+    "label": "Reads St. John's plow trails",
+    "from": "do:StreetsOrbObject"
   },
   {
-    to: "do:ListsOrbObject",
-    protocol: "do_rpc",
-    label: "Lists, double opt-in subscriptions, campaigns",
-    from: "hub",
+    "to": "do:ListsOrbObject",
+    "protocol": "do_rpc",
+    "label": "Lists, double opt-in subscriptions, campaigns",
+    "from": "hub"
   },
   {
-    to: "ext:nightmail",
-    protocol: "nightmail",
-    label: "Confirmations & campaign sends",
-    from: "do:ListsOrbObject",
+    "to": "ext:nightmail",
+    "protocol": "nightmail",
+    "label": "Confirmations & campaign sends",
+    "from": "do:ListsOrbObject"
   },
   {
-    to: "do:FireOrbObject",
-    protocol: "do_rpc",
-    label: "Firewall table refresh, hit counts & tripwire bans",
-    from: "hub",
+    "to": "do:FireOrbObject",
+    "protocol": "do_rpc",
+    "label": "Firewall table refresh, hit counts & tripwire bans",
+    "from": "hub"
   },
   {
-    to: "ext:blocklists",
-    protocol: "http",
-    label: "Blocklist feed fetch",
-    from: "do:FireOrbObject",
+    "to": "ext:blocklists",
+    "protocol": "http",
+    "label": "Blocklist feed fetch",
+    "from": "do:FireOrbObject"
   },
   {
-    to: "do:PowerOrbObject",
-    protocol: "do_rpc",
-    label: "Current outages & outage history",
-    from: "hub",
+    "to": "do:PowerOrbObject",
+    "protocol": "do_rpc",
+    "label": "Current outages & outage history",
+    "from": "hub"
   },
   {
-    to: "ext:nlpower",
-    protocol: "http",
-    label: "Outage & area polling",
-    from: "do:PowerOrbObject",
+    "to": "ext:nlpower",
+    "protocol": "http",
+    "label": "Outage & area polling",
+    "from": "do:PowerOrbObject"
   },
   {
-    to: "do:ClosuresOrbObject",
-    protocol: "do_rpc",
-    label: "Closures & notices",
-    from: "hub",
+    "to": "do:ClosuresOrbObject",
+    "protocol": "do_rpc",
+    "label": "Closures & notices",
+    "from": "hub"
   },
   {
-    to: "ext:closures",
-    protocol: "http",
-    label: "School status & news feed polling",
-    from: "do:ClosuresOrbObject",
+    "to": "ext:closures",
+    "protocol": "http",
+    "label": "School status & news feed polling",
+    "from": "do:ClosuresOrbObject"
   },
   {
-    to: "do:TransitOrbObject",
-    protocol: "do_rpc",
-    label: "Live buses, routes & lateness",
-    from: "hub",
+    "to": "do:TransitOrbObject",
+    "protocol": "do_rpc",
+    "label": "Live buses, routes & lateness",
+    "from": "hub"
   },
   {
-    to: "ext:metrobus",
-    protocol: "http",
-    label: "FleetView & GTFS polling",
-    from: "do:TransitOrbObject",
+    "to": "ext:metrobus",
+    "protocol": "http",
+    "label": "FleetView & GTFS polling",
+    "from": "do:TransitOrbObject"
   },
   {
-    to: "r2:plow_archives",
-    protocol: "r2",
-    label: "Daily gzipped NDJSON bus position archives",
-    from: "do:TransitOrbObject",
+    "to": "r2:plow_archives",
+    "protocol": "r2",
+    "label": "Daily gzipped NDJSON bus position archives",
+    "from": "do:TransitOrbObject"
   },
   {
-    to: "do:MarineOrbObject",
-    protocol: "do_rpc",
-    label: "Harbour tides & SmartAtlantic ocean buoys",
-    from: "hub",
+    "to": "do:MarineOrbObject",
+    "protocol": "do_rpc",
+    "label": "Harbour tides & SmartAtlantic ocean buoys",
+    "from": "hub"
   },
   {
-    to: "ext:marine",
-    protocol: "http",
-    label: "CHS IWLS & SmartAtlantic ERDDAP polling",
-    from: "do:MarineOrbObject",
+    "to": "ext:marine",
+    "protocol": "http",
+    "label": "CHS IWLS & SmartAtlantic ERDDAP polling",
+    "from": "do:MarineOrbObject"
   },
   {
-    to: "r2:plow_archives",
-    protocol: "r2",
-    label: "Daily gzipped NDJSON tide & buoy archives",
-    from: "do:MarineOrbObject",
+    "to": "r2:plow_archives",
+    "protocol": "r2",
+    "label": "Daily gzipped NDJSON tide & buoy archives",
+    "from": "do:MarineOrbObject"
   },
   {
-    to: "do:FuelOrbObject",
-    protocol: "do_rpc",
-    label: "NL PUB regulated fuel prices & history",
-    from: "hub",
+    "to": "do:FuelOrbObject",
+    "protocol": "do_rpc",
+    "label": "NL PUB regulated fuel prices & history",
+    "from": "hub"
   },
   {
-    to: "ext:pub_nl",
-    protocol: "http",
-    label: "PUB fuel price polling",
-    from: "do:FuelOrbObject",
+    "to": "ext:pub_nl",
+    "protocol": "http",
+    "label": "PUB fuel price polling",
+    "from": "do:FuelOrbObject"
   },
   {
-    to: "do:CouncilOrbObject",
-    protocol: "do_rpc",
-    label: "St. John's City Council meetings & agendas",
-    from: "hub",
+    "to": "do:CouncilOrbObject",
+    "protocol": "do_rpc",
+    "label": "St. John's City Council meetings & agendas",
+    "from": "hub"
   },
   {
-    to: "ext:stjohns_council",
-    protocol: "http",
-    label: "eSCRIBE meeting calendar polling",
-    from: "do:CouncilOrbObject",
+    "to": "ext:stjohns_council",
+    "protocol": "http",
+    "label": "eSCRIBE meeting calendar polling",
+    "from": "do:CouncilOrbObject"
   },
   {
-    to: "do:FoodOrbObject",
-    protocol: "do_rpc",
-    label: "Service NL food premises inspections",
-    from: "hub",
+    "to": "do:FoodOrbObject",
+    "protocol": "do_rpc",
+    "label": "Service NL food premises inspections",
+    "from": "hub"
   },
   {
-    to: "ext:gov_nl",
-    protocol: "http",
-    label: "Service NL inspection listing polling",
-    from: "do:FoodOrbObject",
+    "to": "ext:gov_nl",
+    "protocol": "http",
+    "label": "Service NL inspection listing polling",
+    "from": "do:FoodOrbObject"
   },
   {
-    to: "do:RoadsOrbObject",
-    protocol: "do_rpc",
-    label: "511 NL road conditions & events with span history",
-    from: "hub",
+    "to": "do:RoadsOrbObject",
+    "protocol": "do_rpc",
+    "label": "511 NL road conditions & events with span history",
+    "from": "hub"
   },
   {
-    to: "ext:nl511",
-    protocol: "http",
-    label: "511 NL winter roads & events polling",
-    from: "do:RoadsOrbObject",
+    "to": "ext:nl511",
+    "protocol": "http",
+    "label": "511 NL winter roads & events polling",
+    "from": "do:RoadsOrbObject"
   },
   {
-    to: "do:FerriesOrbObject",
-    protocol: "do_rpc",
-    label: "511 NL provincial ferry statuses & history",
-    from: "hub",
+    "to": "do:FerriesOrbObject",
+    "protocol": "do_rpc",
+    "label": "511 NL provincial ferry statuses & history",
+    "from": "hub"
   },
   {
-    to: "ext:nl511",
-    protocol: "http",
-    label: "511 NL ferry terminals polling",
-    from: "do:FerriesOrbObject",
+    "to": "ext:nl511",
+    "protocol": "http",
+    "label": "511 NL ferry terminals polling",
+    "from": "do:FerriesOrbObject"
   },
   {
-    to: "do:FourmOrbObject",
-    protocol: "do_rpc",
-    label: "Members, profiles, pages, forum, chat, invites",
-    from: "hub",
+    "to": "do:FourmOrbObject",
+    "protocol": "do_rpc",
+    "label": "Members, profiles, pages, forum, chat, invites",
+    "from": "hub"
   },
   {
-    to: "do:ArtbinOrbObject",
-    protocol: "do_rpc",
-    label: "Artbin folders, assets, tags & search",
-    from: "hub",
+    "to": "do:ArtbinOrbObject",
+    "protocol": "do_rpc",
+    "label": "Artbin folders, assets, tags & search",
+    "from": "hub"
   },
   {
-    to: "do:AwsOrbObject",
-    protocol: "do_rpc",
-    label: "AWS spend snapshots, alerts & Lambda canary",
-    from: "hub",
+    "to": "do:AwsOrbObject",
+    "protocol": "do_rpc",
+    "label": "AWS spend snapshots, alerts & Lambda canary",
+    "from": "hub"
   },
   {
-    to: "do:SluggersDirectoryOrbObject",
-    protocol: "do_rpc",
-    label: "League directory, memberships & invite codes",
-    from: "hub",
+    "to": "do:SluggersDirectoryOrbObject",
+    "protocol": "do_rpc",
+    "label": "League directory, memberships & invite codes",
+    "from": "hub"
   },
   {
-    to: "do:SluggersOrbObject",
-    protocol: "do_rpc",
-    label: "Per-league Sluggers archive, rosters, box scores & chemistry",
-    from: "hub",
+    "to": "do:SluggersOrbObject",
+    "protocol": "do_rpc",
+    "label": "Per-league Sluggers archive, rosters, box scores & chemistry",
+    "from": "hub"
   },
   {
-    to: "ext:aws",
-    protocol: "http",
-    label: "Keyless OIDC STS, CloudWatch Billing & canary polling",
-    from: "do:AwsOrbObject",
+    "to": "ext:aws",
+    "protocol": "http",
+    "label": "Keyless OIDC STS, CloudWatch Billing & canary polling",
+    "from": "do:AwsOrbObject"
   },
   {
-    to: "ext:nightmail",
-    protocol: "nightmail",
-    label: "AWS spend-spike email alerts",
-    from: "do:AwsOrbObject",
+    "to": "ext:nightmail",
+    "protocol": "nightmail",
+    "label": "AWS spend-spike email alerts",
+    "from": "do:AwsOrbObject"
   },
   {
-    to: "infra",
-    protocol: "http",
-    label: "Push live AWS spend samples to /v1/cloud/spend",
-    from: "do:AwsOrbObject",
+    "to": "infra",
+    "protocol": "http",
+    "label": "Push live AWS spend samples to /v1/cloud/spend",
+    "from": "do:AwsOrbObject"
   },
   {
-    to: "r2:artbin_media",
-    protocol: "r2",
-    label: "Artbin asset uploads & previews",
-    from: "hub",
+    "to": "r2:artbin_media",
+    "protocol": "r2",
+    "label": "Artbin asset uploads & previews",
+    "from": "hub"
   },
   {
-    to: "host:newport",
-    protocol: "s3",
-    label: "VersityGW on terrabud over Tailscale (cached on VPS)",
-    from: "r2:artbin_media",
+    "to": "host:newport",
+    "protocol": "s3",
+    "label": "VersityGW on terrabud over Tailscale (cached on VPS)",
+    "from": "r2:artbin_media"
   },
   {
-    to: "r2:sluggers_media",
-    protocol: "r2",
-    label: "Sluggers fonts, Mii portraits & team logos",
-    from: "hub",
+    "to": "r2:sluggers_media",
+    "protocol": "r2",
+    "label": "Sluggers fonts, Mii portraits & team logos",
+    "from": "hub"
   },
   {
-    to: "host:newport",
-    protocol: "s3",
-    label: "VersityGW on terrabud over Tailscale (cached on VPS)",
-    from: "r2:sluggers_media",
+    "to": "host:newport",
+    "protocol": "s3",
+    "label": "VersityGW on terrabud over Tailscale (cached on VPS)",
+    "from": "r2:sluggers_media"
   },
   {
-    to: "r2:fourm_media",
-    protocol: "r2",
-    label: "4orm member media uploads",
-    from: "hub",
+    "to": "r2:fourm_media",
+    "protocol": "r2",
+    "label": "4orm member media uploads",
+    "from": "hub"
   },
   {
-    to: "do:StorageOrbObject",
-    protocol: "do_rpc",
-    label: "Daily storage integrity auditor",
-    from: "hub",
+    "to": "do:StorageOrbObject",
+    "protocol": "do_rpc",
+    "label": "Daily storage integrity auditor",
+    "from": "hub"
   },
   {
-    to: "r2:site_media",
-    protocol: "r2",
-    label: "Read-only media bucket audit",
-    from: "do:StorageOrbObject",
+    "to": "r2:site_media",
+    "protocol": "r2",
+    "label": "Read-only media bucket audit",
+    "from": "do:StorageOrbObject"
   },
   {
-    to: "r2:fourm_media",
-    protocol: "r2",
-    label: "Read-only 4orm bucket audit",
-    from: "do:StorageOrbObject",
+    "to": "r2:fourm_media",
+    "protocol": "r2",
+    "label": "Read-only 4orm bucket audit",
+    "from": "do:StorageOrbObject"
   },
   {
-    to: "do:SiteOrbObject",
-    protocol: "do_rpc",
-    label: "Read-only site asset & page audit",
-    from: "do:StorageOrbObject",
+    "to": "do:SiteOrbObject",
+    "protocol": "do_rpc",
+    "label": "Read-only site asset & page audit",
+    "from": "do:StorageOrbObject"
   },
   {
-    to: "do:RefBoardOrbObject",
-    protocol: "do_rpc",
-    label: "Read-only ref board URL & scope audit",
-    from: "do:StorageOrbObject",
+    "to": "do:RefBoardOrbObject",
+    "protocol": "do_rpc",
+    "label": "Read-only ref board URL & scope audit",
+    "from": "do:StorageOrbObject"
   },
   {
-    to: "do:HarbourOrbObject",
-    protocol: "do_rpc",
-    label: "Read-only Harbour media key audit",
-    from: "do:StorageOrbObject",
+    "to": "do:HarbourOrbObject",
+    "protocol": "do_rpc",
+    "label": "Read-only Harbour media key audit",
+    "from": "do:StorageOrbObject"
   },
   {
-    to: "do:FourmOrbObject",
-    protocol: "do_rpc",
-    label: "Read-only 4orm media key audit",
-    from: "do:StorageOrbObject",
+    "to": "do:FourmOrbObject",
+    "protocol": "do_rpc",
+    "label": "Read-only 4orm media key audit",
+    "from": "do:StorageOrbObject"
   },
   {
-    to: "do:InfraOrbObject",
-    protocol: "do_rpc",
-    label: "Hot SQLite ingest, rollups, policies",
-    from: "infra",
+    "to": "do:InfraOrbObject",
+    "protocol": "do_rpc",
+    "label": "Hot SQLite ingest, rollups, policies",
+    "from": "infra"
   },
   {
-    to: "hub",
-    protocol: "inspect",
-    label: "Read-only Orb inspection (untraced, operator only)",
-    from: "infra",
+    "to": "hub",
+    "protocol": "inspect",
+    "label": "Read-only Orb inspection (untraced, operator only)",
+    "from": "infra"
   },
   {
-    to: "r2:telemetry_archives",
-    protocol: "r2",
-    label: "Hourly gzipped NDJSON archival",
-    from: "do:InfraOrbObject",
+    "to": "r2:telemetry_archives",
+    "protocol": "r2",
+    "label": "Hourly gzipped NDJSON archival",
+    "from": "do:InfraOrbObject"
   },
   {
-    to: "do:CameraOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:CameraOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:WeatherOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:WeatherOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:StreetsOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:StreetsOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:PowerOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:PowerOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:ClosuresOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:ClosuresOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:TransitOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:TransitOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:MarineOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:MarineOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:FuelOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:FuelOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:CouncilOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:CouncilOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:FoodOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:FoodOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:RoadsOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:RoadsOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:FerriesOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:FerriesOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:AwsOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
+    "to": "do:AwsOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
   },
   {
-    to: "do:StorageOrbObject",
-    protocol: "do_rpc",
-    label: "Watchdog arms its alarm",
-    from: "do:PlowOrbObject",
-  },
+    "to": "do:StorageOrbObject",
+    "protocol": "do_rpc",
+    "label": "Watchdog arms its alarm",
+    "from": "do:PlowOrbObject"
+  }
 ];

@@ -18,6 +18,7 @@ import {
   createCameraStore,
   type CameraBucket,
 } from "../src/orbs/cameras/store.ts";
+import { unsafeStorageDbValue } from "@harrhy/orbit/storage";
 import { cameraFrames, cameras } from "../src/orbs/camera-schema.gen.ts";
 
 const NOW = Date.UTC(2026, 11, 22, 12, 0, 0);
@@ -382,7 +383,7 @@ test("pruning thins month-old frames to one per 30 minutes and resumes from its 
       .values({
         camera_id: "nl511:7",
         captured_at: f.at,
-        r2_key: key,
+        r2_key: unsafeStorageDbValue<"plow-cameras">(key),
         byte_size: 1,
       })
       .run();

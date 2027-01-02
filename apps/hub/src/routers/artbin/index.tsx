@@ -15,6 +15,12 @@ import { IfNoneMatch } from "remix/headers/if-none-match";
 import { redirect } from "remix/response/redirect";
 import { createRouter } from "remix/router";
 import { form, get, post, route } from "remix/routes";
+import type { BucketLike } from "@harrhy/orbit/buckets";
+import { createStorageContract } from "@harrhy/orbit/storage";
+import {
+  BUCKET_PREFIX_SPECS,
+  type BucketKeyInputByRule,
+} from "@harrhy/spec/bucket-layout";
 import type { HubContext } from "../../context.ts";
 import {
   getArtbinOrbStub,
@@ -703,26 +709,47 @@ export function createArtbinRouter(
         : providedMime || detectedMime;
     const dimensions = sniffImageDimensions(bytes);
 
-    await targetBucket.put(r2Key, bytes, {
-      httpMetadata: { contentType: mimeType },
-      customMetadata: { sha256 },
+    const artbinStorage = createStorageContract<
+      { did: string; isOperator: boolean },
+      BucketKeyInputByRule
+    >({
+      specs: BUCKET_PREFIX_SPECS,
+      resolveBucket: (name) =>
+        name === "harrhy-artbin"
+          ? (targetBucket as unknown as BucketLike)
+          : null,
+      resolveActorDid: (p) => p.did,
+      isOperator: (p) => p.isOperator,
     });
-
-    return client.registerFile(
+    const artbinScope = artbinStorage.openScope("artbin-files", {
+      did: actorDid?.trim() || "did:orbit:bearer-operator",
+      isOperator: true,
+    });
+    const { tracked } = await artbinScope.putAndTrack(
+      { path: r2Key },
+      bytes,
       {
-        folderId: folder.id,
-        name: safeName,
-        path: r2Key,
-        mimeType,
-        size: bytes.byteLength,
-        width: dimensions?.width ?? null,
-        height: dimensions?.height ?? null,
-        sha256,
-        source: options.source ?? null,
-        sourceArchive: options.sourceArchive ?? null,
+        httpMetadata: { contentType: mimeType },
+        customMetadata: { sha256 },
       },
-      actorDid,
+      async (receipt) =>
+        await client.registerFile(
+          {
+            folderId: folder.id,
+            name: safeName,
+            path: receipt.dbValue,
+            mimeType,
+            size: bytes.byteLength,
+            width: dimensions?.width ?? null,
+            height: dimensions?.height ?? null,
+            sha256,
+            source: options.source ?? null,
+            sourceArchive: options.sourceArchive ?? null,
+          },
+          actorDid,
+        ),
     );
+    return tracked;
   }
 
   async function loadScopedTreeFilesForAsset(
@@ -1062,14 +1089,27 @@ export function createArtbinRouter(
               auth.actorDid,
             );
             if (bucket && moved.renames.length > 0) {
+              const artbinScope = createStorageContract<
+                { did: string; isOperator: boolean },
+                BucketKeyInputByRule
+              >({
+                specs: BUCKET_PREFIX_SPECS,
+                resolveBucket: (name) =>
+                  name === "harrhy-artbin"
+                    ? (bucket as unknown as BucketLike)
+                    : null,
+                resolveActorDid: (p) => p.did,
+                isOperator: (p) => p.isOperator,
+              }).openScope("artbin-files", {
+                did: auth.actorDid?.trim() || "did:orbit:bearer-operator",
+                isOperator: true,
+              });
               for (const rename of moved.renames) {
-                const existing = await bucket.get(rename.from);
+                const existing = await artbinScope.head(rename.from);
                 if (!existing) continue;
-                const bytes = await readBucketObjectBytes(existing);
-                await bucket.put(rename.to, bytes, {
-                  httpMetadata: existing.httpMetadata,
+                await artbinScope.moveObject(rename.from, rename.to, {
+                  overwrite: true,
                 });
-                await bucket.delete(rename.from);
               }
             }
             return redirect(

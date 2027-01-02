@@ -87,11 +87,26 @@ def hasBucket (buckets : List BucketSpec) (name : String) : Bool :=
 def isStringPrefix (p s : String) : Bool :=
   p.toList.isPrefixOf s.toList
 
+def splitCharsAux (sep : Char) : List Char → List Char → List (List Char)
+  | [], cur => [cur.reverse]
+  | c :: rest, cur =>
+    if c == sep then cur.reverse :: splitCharsAux sep rest []
+    else splitCharsAux sep rest (c :: cur)
+
+def splitChars (sep : Char) (cs : List Char) : List (List Char) :=
+  splitCharsAux sep cs []
+
 def validPrefixBoundary (p : String) : Bool :=
-  match p.toList.reverse with
-  | [] => true
-  | '/' :: _ => true
-  | _ => false
+  if p.isEmpty then true
+  else
+    let cs := p.toList
+    match cs, cs.reverse with
+    | '/' :: _, _ => false
+    | _, '/' :: _ =>
+      let body := cs.take (cs.length - 1)
+      let segs := splitChars '/' body
+      !segs.isEmpty && segs.all fun seg => !seg.isEmpty && seg != ['.'] && seg != ['.', '.']
+    | _, _ => false
 
 def bucketPrefixIdsUnique (specs : List BucketPrefixSpec) : Bool :=
   let ids := specs.map (·.id)
@@ -183,5 +198,188 @@ def allStorageCrossDbRefsCovered
         src.orbNodeId == r.fromOrb && src.tableName == r.fromTable && src.colName == r.fromCol) ||
       s.contentRules.any (fun cr =>
         cr.orbNodeId == r.fromOrb && cr.tableName == r.fromTable && cr.columns.contains r.fromCol)
+
+/-! ## Bucket Write-Contract Semantics (KeyTransform, WritePolicy & URL Alignment) -/
+
+def validUrlPrefix (p : String) : Bool :=
+  match p.toList, p.toList.reverse with
+  | '/' :: _, '/' :: _ => true
+  | _, _ => false
+
+def keyTransformValidForPrefix (keyPrefix : String) : KeyTransform → Bool
+  | .identity => true
+  | .rewritePrefix fromP toP =>
+    !fromP.isEmpty && !toP.isEmpty && isStringPrefix toP keyPrefix
+
+def applyKeyTransformChars (t : KeyTransform) (raw : List Char) : List Char :=
+  match t with
+  | .identity => raw
+  | .rewritePrefix fromP toP =>
+    let f := fromP.toList
+    if f.isPrefixOf raw then toP.toList ++ raw.drop f.length else raw
+
+def invertKeyTransformChars (t : KeyTransform) (r2Key : List Char) : List Char :=
+  match t with
+  | .identity => r2Key
+  | .rewritePrefix fromP toP =>
+    let tp := toP.toList
+    if tp.isPrefixOf r2Key then fromP.toList ++ r2Key.drop tp.length else r2Key
+
+def modelHasRelation (rebacModels : List (String × ModelSpec)) (modelId objType rel : String) : Bool :=
+  match rebacModels.find? (·.1 == modelId) with
+  | none => false
+  | some (_, model) => model.any fun r => r.objType == objType && r.rel == rel
+
+def writePolicyValid (rebacModels : List (String × ModelSpec)) : WritePolicy → Bool
+  | .orbInternal => true
+  | .operator => true
+  | .authenticated _ => true
+  | .capability modelId objType rel _ => modelHasRelation rebacModels modelId objType rel
+
+def isScopedSegmentShape : BlobKeyShape → Bool
+  | .scopedSegment _ => true
+  | _ => false
+
+def isTimePartitionedShape : BlobKeyShape → Bool
+  | .timePartitioned _ _ => true
+  | _ => false
+
+def isLowerAlphaNum (c : Char) : Bool :=
+  ('a' ≤ c && c ≤ 'z') || ('0' ≤ c && c ≤ '9')
+
+def isLowerMimeChar (c : Char) : Bool :=
+  isLowerAlphaNum c || c == '-' || c == '.' || c == '+' || c == '_'
+
+def trailingExt (s : String) : String :=
+  let trimmed := s.toList.reverse.dropWhile (fun c => c == '.' || c == ' ' || c == '/' || c == '\\')
+  let revExt := trimmed.takeWhile (· != '.')
+  if revExt.length == trimmed.length then ""
+  else String.ofList ('.' :: revExt.reverse)
+
+def isActiveMimeEssence (ct : String) : Bool :=
+  let lower := String.ofList (ct.toList.map Char.toLower)
+  let essence :=
+    match splitChars ';' lower.toList with
+    | first :: _ => String.ofList (first.dropWhile (· == ' ') |>.reverse.dropWhile (· == ' ') |>.reverse)
+    | [] => ""
+  let list :=
+    [ "text/html", "application/xhtml+xml", "image/svg+xml"
+    , "text/xml", "application/xml", "text/xsl"
+    , "text/javascript", "text/javascript1.0", "text/javascript1.1", "text/javascript1.2"
+    , "text/javascript1.3", "text/javascript1.4", "text/javascript1.5"
+    , "text/jscript", "text/livescript", "text/ecmascript", "text/x-javascript", "text/x-ecmascript"
+    , "application/javascript", "application/x-javascript", "application/ecmascript", "application/x-ecmascript"
+    , "multipart/related", "multipart/x-mixed-replace", "message/rfc822"
+    , "application/x-shockwave-flash" ]
+  list.contains essence ||
+  (match essence.toList.reverse with
+   | 'l' :: 'm' :: 'x' :: '+' :: _ => true
+   | _ => false)
+
+def isForbiddenActiveMime (ct : String) : Bool :=
+  isActiveMimeEssence ct ||
+  ["text/", "application/", "multipart/", "message/"].contains ct
+
+def isForbiddenActiveExt (ext : String) : Bool :=
+  let lower := String.ofList (ext.toList.map Char.toLower)
+  let last := trailingExt lower
+  [ ".html", ".htm", ".xhtml", ".xht", ".shtml", ".mht", ".mhtml", ".eml"
+  , ".svg", ".svgz", ".swf", ".xml", ".xsl", ".xslt", ".mathml", ".mml", ".rdf", ".atom", ".rss"
+  , ".js", ".mjs", ".cjs" ].contains last
+
+/-- Pure longest-prefix rule matcher (mirrors runtime `matchPrefixRule` in `@harrhy/orbit/bucket-audit`). -/
+def matchPrefixRule (specs : List BucketPrefixSpec) (bucketName key : String) : Option BucketPrefixSpec :=
+  specs.foldl (fun best spec =>
+    if spec.bucketName != bucketName then best
+    else if !isStringPrefix spec.keyPrefix key then best
+    else
+      match best with
+      | none => some spec
+      | some cur =>
+        if spec.keyPrefix.length > cur.keyPrefix.length then some spec else some cur) none
+
+def validMimeToken (ct : String) : Bool :=
+  match splitChars '/' ct.toList with
+  | [majCs, minCs] =>
+    (match majCs with | c :: rest => isLowerAlphaNum c && rest.all isLowerMimeChar | [] => false) &&
+    (minCs.isEmpty ||
+      match minCs with | c :: rest => isLowerAlphaNum c && rest.all isLowerMimeChar | [] => false)
+  | _ => false
+
+def validExtToken (ext : String) : Bool :=
+  match ext.toList with
+  | '.' :: c :: rest =>
+    let tail := c :: rest
+    isLowerAlphaNum c &&
+    tail.all (fun ch => isLowerAlphaNum ch || ch == '.' || ch == '-' || ch == '_') &&
+    (match tail.reverse with | '.' :: _ => false | _ => true)
+  | _ => false
+
+/-- Sidecars are ALWAYS passive (derived previews/thumbnails/metadata), even when the parent rule allows active content. -/
+def validSidecarRule : SidecarRule → Bool
+  | .appendSuffix sfx =>
+    validExtToken sfx && !isForbiddenActiveExt sfx
+  | .replaceExt f t =>
+    validExtToken f && validExtToken t && f != t && !isForbiddenActiveExt t
+
+def validKeyShape : BlobKeyShape → Bool
+  | .flatFile => true
+  | .nestedPath => true
+  | .scopedSegment seg => !seg.isEmpty
+  | .timePartitioned (some seg) _ => !seg.isEmpty
+  | .timePartitioned none _ => true
+
+/-- Proves write-time storage contracts are sound and aligned with audit rules:
+    1. Every `WritePolicy.capability` targets a declared `(modelId, objType, rel)` in `rebacModels`.
+    2. All `BlobColumnSource` entries in a rule share one uniform `KeyTransform` valid for `keyPrefix`.
+    3. `segmentRef`, `authenticated (scopedToActor := true)`, and `timeSeriesArchive` match their `BlobKeyShape` and `WritePolicy`, and all named segments are non-empty.
+    4. Every `publicUrlPrefix` is slash-delimited and matches every `ContentUrlRule.canonicalPrefix` (including parent→child derivation for `refBoardUrls`).
+    5. Declared `allowedContentTypes`, `allowedExtensions`, and `SidecarRule`s are syntactically valid lowercase tokens, sidecars are always passive, and `allowActiveContent == false` never permits active XSS types or compound active extensions. -/
+def bucketWriteContractsValid
+    (rebacModels : List (String × ModelSpec))
+    (specs : List BucketPrefixSpec) : Bool :=
+  specs.all fun s =>
+    let sources := specSources s
+    let transforms := (sources.map (·.transform)).eraseDups
+    let sidecars := match s.ownership with | .tracked _ sc _ => sc | _ => []
+    writePolicyValid rebacModels s.writePolicy &&
+    validKeyShape s.keyShape &&
+    (match s.maxBytes with | none => true | some n => n > 0) &&
+    (!s.publicUrlPrefix.isSome || s.readPolicy == .publicRead) &&
+    (s.readPolicy != .publicRead || !s.allowActiveContent) &&
+    transforms.length <= 1 &&
+    sources.all (fun src => keyTransformValidForPrefix s.keyPrefix src.transform) &&
+    s.allowedContentTypes.all validMimeToken &&
+    s.allowedExtensions.all validExtToken &&
+    sidecars.all validSidecarRule &&
+    (s.allowActiveContent ||
+      (s.allowedContentTypes.all (fun ct => !isForbiddenActiveMime ct) &&
+       s.allowedExtensions.all (fun ext => !isForbiddenActiveExt ext))) &&
+    (match s.ownership with
+     | .tracked _ _ (some _) => isScopedSegmentShape s.keyShape
+     | .timeSeriesArchive _ _ => s.writePolicy == .orbInternal && isTimePartitionedShape s.keyShape
+     | _ => true) &&
+    (match s.writePolicy with
+     | .authenticated true => isScopedSegmentShape s.keyShape
+     | .capability _ _ _ .fromLeadingSegment => isScopedSegmentShape s.keyShape
+     | _ => true) &&
+    (match s.publicUrlPrefix with
+     | none => s.contentRules.isEmpty
+     | some p =>
+       validUrlPrefix p &&
+       s.contentRules.all fun cr =>
+         cr.canonicalPrefix == p &&
+         match cr.extractor with
+         | .teacmsMarkdown siteId => cr.canonicalPrefix == s!"/asset/site/{siteId}/"
+         | .teacmsChromeJson siteId => cr.canonicalPrefix == s!"/asset/site/{siteId}/"
+         | .refBoardUrls _ =>
+           match s.parentRuleId.bind (fun pid => specs.find? (·.id == pid)) with
+           | some parent =>
+             match parent.publicUrlPrefix with
+             | some pp =>
+               let relSub := String.ofList (s.keyPrefix.toList.drop parent.keyPrefix.length)
+               cr.canonicalPrefix == pp ++ relSub
+             | none => false
+           | none => false)
 
 end OrbitFormal.Semantics.Topology

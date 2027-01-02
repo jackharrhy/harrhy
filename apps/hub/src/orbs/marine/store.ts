@@ -1,3 +1,5 @@
+import type { BucketLike } from "@harrhy/orbit/buckets";
+import { createSingleBucketInternalScope } from "../../storage/contract.ts";
 import { and, asc, eq, gte, lt, lte } from "drizzle-orm";
 import {
   createOperatorAuthorize,
@@ -228,14 +230,17 @@ export async function createMarineStore(
         if (rows.length === 0) continue;
         const key = marineArchiveKey("tides", day);
         const merged = [...(await readArchive(key)), ...rows];
-        await bucket.put(key, await gzipNdjson(merged), {
+        const receipt = await createSingleBucketInternalScope(
+          "plow-marine",
+          bucket as unknown as BucketLike,
+        ).putExistingKey(key, await gzipNdjson(merged), {
           httpMetadata: { contentType: "application/x-ndjson" },
         });
         db.insert(marineArchives)
           .values({
             stream: "tides",
             archive_day: day,
-            r2_key: key,
+            r2_key: receipt.dbValue,
             row_count: merged.length,
             archived_at: clock(),
           })
@@ -271,14 +276,17 @@ export async function createMarineStore(
         if (rows.length === 0) continue;
         const key = marineArchiveKey("buoys", day);
         const merged = [...(await readArchive(key)), ...rows];
-        await bucket.put(key, await gzipNdjson(merged), {
+        const receipt = await createSingleBucketInternalScope(
+          "plow-marine",
+          bucket as unknown as BucketLike,
+        ).putExistingKey(key, await gzipNdjson(merged), {
           httpMetadata: { contentType: "application/x-ndjson" },
         });
         db.insert(marineArchives)
           .values({
             stream: "buoys",
             archive_day: day,
-            r2_key: key,
+            r2_key: receipt.dbValue,
             row_count: merged.length,
             archived_at: clock(),
           })

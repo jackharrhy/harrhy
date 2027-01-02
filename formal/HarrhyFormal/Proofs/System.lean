@@ -58,4 +58,9 @@ theorem system_all_buckets_covered :
 theorem system_storage_refs_covered :
     allStorageCrossDbRefsCovered harrhyNodes harrhyCrossDbRefs bucketPrefixSpecs = true := by decide
 
+/-- Every `BucketPrefixSpec` write contract is sound: valid ReBAC model/relation bindings,
+    uniform & prefix-valid `KeyTransform`s, consistent `BlobKeyShape`, and aligned `publicUrlPrefix`. -/
+theorem system_bucket_write_contracts_valid :
+    bucketWriteContractsValid HarrhyFormal.Data.Orbs.allRebacModels bucketPrefixSpecs = true := by decide
+
 end HarrhyFormal.Proofs.System

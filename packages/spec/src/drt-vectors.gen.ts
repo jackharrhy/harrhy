@@ -6,2333 +6,2608 @@ import type {
   RebacDrtScenario,
   RowTransitionDrtVector,
 } from "@harrhy/orbit/rebac";
+import type { IrStorageDrtVectors } from "@harrhy/orbit/codegen";
 
 export type {
+  IrStorageDrtVectors,
   MachineDrtSuite,
   ParentMintDrtVector,
   RebacDrtScenario,
   RowTransitionDrtVector,
 };
 
-export const REBAC_DRT_SCENARIOS: readonly RebacDrtScenario<
-  "harbour" | "teacms" | "plow" | "lists" | "sluggers"
->[] = [
+export const REBAC_DRT_SCENARIOS: readonly RebacDrtScenario<"harbour" | "teacms" | "plow" | "lists" | "sluggers">[] = [
   {
-    tuples: [
+    "tuples": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "superadmin",
-        objectType: "system",
-        objectId: "harbour",
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "superadmin",
+        "objectType": "system",
+        "objectId": "harbour"
       },
       {
-        subjectType: "entity",
-        subjectRelation: "admin",
-        subjectId: "technl",
-        relation: "manage_events",
-        objectType: "system",
-        objectId: "harbour",
+        "subjectType": "entity",
+        "subjectRelation": "admin",
+        "subjectId": "technl",
+        "relation": "manage_events",
+        "objectType": "system",
+        "objectId": "harbour"
       },
       {
-        subjectType: "system",
-        subjectId: "harbour",
-        relation: "system",
-        objectType: "entity",
-        objectId: "technl",
+        "subjectType": "system",
+        "subjectId": "harbour",
+        "relation": "system",
+        "objectType": "entity",
+        "objectId": "technl"
       },
       {
-        subjectType: "system",
-        subjectId: "harbour",
-        relation: "system",
-        objectType: "entity",
-        objectId: "genesis",
+        "subjectType": "system",
+        "subjectId": "harbour",
+        "relation": "system",
+        "objectType": "entity",
+        "objectId": "genesis"
       },
       {
-        subjectType: "system",
-        subjectId: "harbour",
-        relation: "system",
-        objectType: "entity",
-        objectId: "acme",
+        "subjectType": "system",
+        "subjectId": "harbour",
+        "relation": "system",
+        "objectType": "entity",
+        "objectId": "acme"
       },
       {
-        subjectType: "system",
-        subjectId: "harbour",
-        relation: "system",
-        objectType: "entity",
-        objectId: "beta",
+        "subjectType": "system",
+        "subjectId": "harbour",
+        "relation": "system",
+        "objectType": "entity",
+        "objectId": "beta"
       },
       {
-        subjectType: "entity",
-        subjectId: "technl",
-        relation: "parent",
-        objectType: "entity",
-        objectId: "acme",
+        "subjectType": "entity",
+        "subjectId": "technl",
+        "relation": "parent",
+        "objectType": "entity",
+        "objectId": "acme"
       },
       {
-        subjectType: "entity",
-        subjectId: "genesis",
-        relation: "parent",
-        objectType: "entity",
-        objectId: "beta",
+        "subjectType": "entity",
+        "subjectId": "genesis",
+        "relation": "parent",
+        "objectType": "entity",
+        "objectId": "beta"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "admin",
-        objectType: "entity",
-        objectId: "technl",
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "admin",
+        "objectType": "entity",
+        "objectId": "technl"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "moderator",
-        objectType: "entity",
-        objectId: "technl",
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "moderator",
+        "objectType": "entity",
+        "objectId": "technl"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:carol",
-        relation: "admin",
-        objectType: "entity",
-        objectId: "genesis",
+        "subjectType": "did",
+        "subjectId": "did:plc:carol",
+        "relation": "admin",
+        "objectType": "entity",
+        "objectId": "genesis"
       },
       {
-        subjectType: "entity",
-        subjectId: "acme",
-        relation: "entity",
-        objectType: "job",
-        objectId: "job-acme-1",
+        "subjectType": "entity",
+        "subjectId": "acme",
+        "relation": "entity",
+        "objectType": "job",
+        "objectId": "job-acme-1"
       },
       {
-        subjectType: "entity",
-        subjectId: "beta",
-        relation: "entity",
-        objectType: "job",
-        objectId: "job-beta-1",
+        "subjectType": "entity",
+        "subjectId": "beta",
+        "relation": "entity",
+        "objectType": "job",
+        "objectId": "job-beta-1"
       },
       {
-        subjectType: "entity",
-        subjectId: "acme",
-        relation: "scope_entity",
-        objectType: "audit",
-        objectId: "aud-1",
+        "subjectType": "entity",
+        "subjectId": "acme",
+        "relation": "scope_entity",
+        "objectType": "audit",
+        "objectId": "aud-1"
       },
       {
-        subjectType: "system",
-        subjectId: "harbour",
-        relation: "system",
-        objectType: "audit",
-        objectId: "aud-1",
-      },
+        "subjectType": "system",
+        "subjectId": "harbour",
+        "relation": "system",
+        "objectType": "audit",
+        "objectId": "aud-1"
+      }
     ],
-    queries: [
+    "queries": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "admin",
-        objectType: "entity",
-        objectId: "technl",
-        label: "superadmin holds entity#admin via system",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "admin",
+        "objectType": "entity",
+        "objectId": "technl",
+        "label": "superadmin holds entity#admin via system",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "moderate",
-        objectType: "job",
-        objectId: "job-acme-1",
-        label: "superadmin moderates affiliate job",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "moderate",
+        "objectType": "job",
+        "objectId": "job-acme-1",
+        "label": "superadmin moderates affiliate job",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "can_grant_moderator",
-        objectType: "entity",
-        objectId: "technl",
-        label: "partner admin can_grant_moderator on own entity",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "can_grant_moderator",
+        "objectType": "entity",
+        "objectId": "technl",
+        "label": "partner admin can_grant_moderator on own entity",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "moderator",
-        objectType: "entity",
-        objectId: "acme",
-        label: "partner admin inherits moderator on affiliate entity",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "moderator",
+        "objectType": "entity",
+        "objectId": "acme",
+        "label": "partner admin inherits moderator on affiliate entity",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "manage_entities",
-        objectType: "entity",
-        objectId: "acme",
-        label: "partner admin inherits manage_entities on affiliate entity",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "manage_entities",
+        "objectType": "entity",
+        "objectId": "acme",
+        "label": "partner admin inherits manage_entities on affiliate entity",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "manage_events",
-        objectType: "system",
-        objectId: "harbour",
-        label:
-          "partner admin inherits site-wide manage_events via userset grant",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "manage_events",
+        "objectType": "system",
+        "objectId": "harbour",
+        "label": "partner admin inherits site-wide manage_events via userset grant",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "manage_events",
-        objectType: "entity",
-        objectId: "beta",
-        label:
-          "partner admin can manage_events on another partner entity when granted",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "manage_events",
+        "objectType": "entity",
+        "objectId": "beta",
+        "label": "partner admin can manage_events on another partner entity when granted",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "moderate",
-        objectType: "job",
-        objectId: "job-acme-1",
-        label: "partner mod moderates affiliate job",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "moderate",
+        "objectType": "job",
+        "objectId": "job-acme-1",
+        "label": "partner mod moderates affiliate job",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "superadmin",
-        objectType: "system",
-        objectId: "harbour",
-        label: "adversarial: partner admin CANNOT escalate to superadmin",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "superadmin",
+        "objectType": "system",
+        "objectId": "harbour",
+        "label": "adversarial: partner admin CANNOT escalate to superadmin",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "can_grant_moderator",
-        objectType: "entity",
-        objectId: "technl",
-        label: "adversarial: partner mod CANNOT grant moderator",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "can_grant_moderator",
+        "objectType": "entity",
+        "objectId": "technl",
+        "label": "adversarial: partner mod CANNOT grant moderator",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "manage_events",
-        objectType: "system",
-        objectId: "harbour",
-        label: "adversarial: partner mod does NOT inherit admin userset grant",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "manage_events",
+        "objectType": "system",
+        "objectId": "harbour",
+        "label": "adversarial: partner mod does NOT inherit admin userset grant",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "moderate",
-        objectType: "job",
-        objectId: "job-beta-1",
-        label:
-          "adversarial: partner admin CANNOT moderate other partner job without manage_jobs grant",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "moderate",
+        "objectType": "job",
+        "objectId": "job-beta-1",
+        "label": "adversarial: partner admin CANNOT moderate other partner job without manage_jobs grant",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "manage_entities",
-        objectType: "entity",
-        objectId: "beta",
-        label:
-          "adversarial: partner admin CANNOT edit other partner entity without manage_entities grant",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "manage_entities",
+        "objectType": "entity",
+        "objectId": "beta",
+        "label": "adversarial: partner admin CANNOT edit other partner entity without manage_entities grant",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:carol",
-        relation: "read",
-        objectType: "audit",
-        objectId: "aud-1",
-        label: "adversarial: genesis admin CANNOT read technl affiliate audit",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:carol",
+        "relation": "read",
+        "objectType": "audit",
+        "objectId": "aud-1",
+        "label": "adversarial: genesis admin CANNOT read technl affiliate audit",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:mallory",
-        relation: "moderate",
-        objectType: "job",
-        objectId: "job-acme-1",
-        label: "adversarial: outsider denied everything",
-        expected: false,
-      },
+        "subjectType": "did",
+        "subjectId": "did:plc:mallory",
+        "relation": "moderate",
+        "objectType": "job",
+        "objectId": "job-acme-1",
+        "label": "adversarial: outsider denied everything",
+        "expected": false
+      }
     ],
-    name: "harbour_multi_partner_delegation",
-    model: "harbour",
+    "name": "harbour_multi_partner_delegation",
+    "model": "harbour"
   },
   {
-    tuples: [
+    "tuples": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "superadmin",
-        objectType: "system",
-        objectId: "harbour",
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "superadmin",
+        "objectType": "system",
+        "objectId": "harbour"
       },
       {
-        subjectType: "system",
-        subjectId: "harbour",
-        relation: "system",
-        objectType: "entity",
-        objectId: "a",
+        "subjectType": "system",
+        "subjectId": "harbour",
+        "relation": "system",
+        "objectType": "entity",
+        "objectId": "a"
       },
       {
-        subjectType: "system",
-        subjectId: "harbour",
-        relation: "system",
-        objectType: "entity",
-        objectId: "b",
+        "subjectType": "system",
+        "subjectId": "harbour",
+        "relation": "system",
+        "objectType": "entity",
+        "objectId": "b"
       },
       {
-        subjectType: "entity",
-        subjectId: "b",
-        relation: "parent",
-        objectType: "entity",
-        objectId: "a",
+        "subjectType": "entity",
+        "subjectId": "b",
+        "relation": "parent",
+        "objectType": "entity",
+        "objectId": "a"
       },
       {
-        subjectType: "entity",
-        subjectId: "a",
-        relation: "parent",
-        objectType: "entity",
-        objectId: "b",
+        "subjectType": "entity",
+        "subjectId": "a",
+        "relation": "parent",
+        "objectType": "entity",
+        "objectId": "b"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "admin",
-        objectType: "entity",
-        objectId: "b",
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "admin",
+        "objectType": "entity",
+        "objectId": "b"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "moderator",
-        objectType: "entity",
-        objectId: "b",
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "moderator",
+        "objectType": "entity",
+        "objectId": "b"
       },
       {
-        subjectType: "entity",
-        subjectId: "a",
-        relation: "entity",
-        objectType: "job",
-        objectId: "job-a",
+        "subjectType": "entity",
+        "subjectId": "a",
+        "relation": "entity",
+        "objectType": "job",
+        "objectId": "job-a"
       },
       {
-        subjectType: "system",
-        subjectId: "harbour",
-        relation: "system",
-        objectType: "entity",
-        objectId: "cycle-x",
+        "subjectType": "system",
+        "subjectId": "harbour",
+        "relation": "system",
+        "objectType": "entity",
+        "objectId": "cycle-x"
       },
       {
-        subjectType: "system",
-        subjectId: "harbour",
-        relation: "system",
-        objectType: "entity",
-        objectId: "cycle-y",
+        "subjectType": "system",
+        "subjectId": "harbour",
+        "relation": "system",
+        "objectType": "entity",
+        "objectId": "cycle-y"
       },
       {
-        subjectType: "entity",
-        subjectId: "cycle-y",
-        relation: "parent",
-        objectType: "entity",
-        objectId: "cycle-x",
+        "subjectType": "entity",
+        "subjectId": "cycle-y",
+        "relation": "parent",
+        "objectType": "entity",
+        "objectId": "cycle-x"
       },
       {
-        subjectType: "entity",
-        subjectId: "cycle-x",
-        relation: "parent",
-        objectType: "entity",
-        objectId: "cycle-y",
+        "subjectType": "entity",
+        "subjectId": "cycle-x",
+        "relation": "parent",
+        "objectType": "entity",
+        "objectId": "cycle-y"
       },
       {
-        subjectType: "entity",
-        subjectId: "cycle-x",
-        relation: "entity",
-        objectType: "job",
-        objectId: "job-cycle-x",
-      },
+        "subjectType": "entity",
+        "subjectId": "cycle-x",
+        "relation": "entity",
+        "objectType": "job",
+        "objectId": "job-cycle-x"
+      }
     ],
-    queries: [
+    "queries": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "moderator",
-        objectType: "entity",
-        objectId: "a",
-        label:
-          "cycle: entity:b admin inherits entity:a moderator across a<->b parent cycle",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "moderator",
+        "objectType": "entity",
+        "objectId": "a",
+        "label": "cycle: entity:b admin inherits entity:a moderator across a<->b parent cycle",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "manage_entities",
-        objectType: "entity",
-        objectId: "a",
-        label:
-          "cycle: entity:b admin inherits entity:a manage_entities across a->b parent edge",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "manage_entities",
+        "objectType": "entity",
+        "objectId": "a",
+        "label": "cycle: entity:b admin inherits entity:a manage_entities across a->b parent edge",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "moderate",
-        objectType: "job",
-        objectId: "job-a",
-        label:
-          "cycle: entity:b moderator moderates job on entity:a across a<->b parent cycle",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "moderate",
+        "objectType": "job",
+        "objectId": "job-a",
+        "label": "cycle: entity:b moderator moderates job on entity:a across a<->b parent cycle",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "admin",
-        objectType: "entity",
-        objectId: "a",
-        label:
-          "cycle adversarial: entity:b admin does NOT escalate to entity:a admin across cycle",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "admin",
+        "objectType": "entity",
+        "objectId": "a",
+        "label": "cycle adversarial: entity:b admin does NOT escalate to entity:a admin across cycle",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "superadmin",
-        objectType: "system",
-        objectId: "harbour",
-        label:
-          "cycle adversarial: entity:b admin does NOT escalate to superadmin across cycle",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "superadmin",
+        "objectType": "system",
+        "objectId": "harbour",
+        "label": "cycle adversarial: entity:b admin does NOT escalate to superadmin across cycle",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "manage_entities",
-        objectType: "entity",
-        objectId: "a",
-        label:
-          "cycle adversarial: entity:b moderator does NOT escalate to entity:a manage_entities",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "manage_entities",
+        "objectType": "entity",
+        "objectId": "a",
+        "label": "cycle adversarial: entity:b moderator does NOT escalate to entity:a manage_entities",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "moderator",
-        objectType: "entity",
-        objectId: "cycle-x",
-        label:
-          "cycle adversarial: unprivileged cycle-x<->cycle-y terminates false for alice",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "moderator",
+        "objectType": "entity",
+        "objectId": "cycle-x",
+        "label": "cycle adversarial: unprivileged cycle-x<->cycle-y terminates false for alice",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "moderate",
-        objectType: "job",
-        objectId: "job-cycle-x",
-        label:
-          "cycle adversarial: unprivileged cycle-x<->cycle-y job moderate terminates false",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "moderate",
+        "objectType": "job",
+        "objectId": "job-cycle-x",
+        "label": "cycle adversarial: unprivileged cycle-x<->cycle-y job moderate terminates false",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:mallory",
-        relation: "moderator",
-        objectType: "entity",
-        objectId: "a",
-        label:
-          "cycle adversarial: outsider terminates false on a<->b parent cycle",
-        expected: false,
-      },
+        "subjectType": "did",
+        "subjectId": "did:plc:mallory",
+        "relation": "moderator",
+        "objectType": "entity",
+        "objectId": "a",
+        "label": "cycle adversarial: outsider terminates false on a<->b parent cycle",
+        "expected": false
+      }
     ],
-    name: "harbour_cyclic_parent_termination",
-    model: "harbour",
+    "name": "harbour_cyclic_parent_termination",
+    "model": "harbour"
   },
   {
-    tuples: [
+    "tuples": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "superadmin",
-        objectType: "system",
-        objectId: "teacms",
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "superadmin",
+        "objectType": "system",
+        "objectId": "teacms"
       },
       {
-        subjectType: "system",
-        subjectId: "teacms",
-        relation: "system",
-        objectType: "site",
-        objectId: "site-a",
+        "subjectType": "system",
+        "subjectId": "teacms",
+        "relation": "system",
+        "objectType": "site",
+        "objectId": "site-a"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:andrew",
-        relation: "owner",
-        objectType: "site",
-        objectId: "site-a",
+        "subjectType": "did",
+        "subjectId": "did:plc:andrew",
+        "relation": "owner",
+        "objectType": "site",
+        "objectId": "site-a"
       },
       {
-        subjectType: "site",
-        subjectId: "site-a",
-        relation: "site",
-        objectType: "folder",
-        objectId: "folder-root",
+        "subjectType": "site",
+        "subjectId": "site-a",
+        "relation": "site",
+        "objectType": "folder",
+        "objectId": "folder-root"
       },
       {
-        subjectType: "folder",
-        subjectId: "folder-root",
-        relation: "parent",
-        objectType: "folder",
-        objectId: "folder-sub",
+        "subjectType": "folder",
+        "subjectId": "folder-root",
+        "relation": "parent",
+        "objectType": "folder",
+        "objectId": "folder-sub"
       },
       {
-        subjectType: "site",
-        subjectId: "site-a",
-        relation: "site",
-        objectType: "plugin",
-        objectId: "plugin-guestbook",
+        "subjectType": "site",
+        "subjectId": "site-a",
+        "relation": "site",
+        "objectType": "plugin",
+        "objectId": "plugin-guestbook"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:viewer",
-        relation: "viewer",
-        objectType: "plugin",
-        objectId: "plugin-guestbook",
-      },
+        "subjectType": "did",
+        "subjectId": "did:plc:viewer",
+        "relation": "viewer",
+        "objectType": "plugin",
+        "objectId": "plugin-guestbook"
+      }
     ],
-    queries: [
+    "queries": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:andrew",
-        relation: "editor",
-        objectType: "folder",
-        objectId: "folder-sub",
-        label: "site owner edits nested folder",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:andrew",
+        "relation": "editor",
+        "objectType": "folder",
+        "objectId": "folder-sub",
+        "label": "site owner edits nested folder",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:andrew",
-        relation: "viewer",
-        objectType: "plugin",
-        objectId: "plugin-guestbook",
-        label: "site owner views plugin",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:andrew",
+        "relation": "viewer",
+        "objectType": "plugin",
+        "objectId": "plugin-guestbook",
+        "label": "site owner views plugin",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:viewer",
-        relation: "viewer",
-        objectType: "plugin",
-        objectId: "plugin-guestbook",
-        label: "plugin viewer views plugin",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:viewer",
+        "relation": "viewer",
+        "objectType": "plugin",
+        "objectId": "plugin-guestbook",
+        "label": "plugin viewer views plugin",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:viewer",
-        relation: "editor",
-        objectType: "site",
-        objectId: "site-a",
-        label: "adversarial: plugin viewer CANNOT edit site",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:viewer",
+        "relation": "editor",
+        "objectType": "site",
+        "objectId": "site-a",
+        "label": "adversarial: plugin viewer CANNOT edit site",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:viewer",
-        relation: "editor",
-        objectType: "folder",
-        objectId: "folder-sub",
-        label: "adversarial: plugin viewer CANNOT edit folder",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:viewer",
+        "relation": "editor",
+        "objectType": "folder",
+        "objectId": "folder-sub",
+        "label": "adversarial: plugin viewer CANNOT edit folder",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "owner",
-        objectType: "site",
-        objectId: "site-a",
-        label: "superadmin owns site via system",
-        expected: true,
-      },
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "owner",
+        "objectType": "site",
+        "objectId": "site-a",
+        "label": "superadmin owns site via system",
+        "expected": true
+      }
     ],
-    name: "teacms_site_folder_plugin_isolation",
-    model: "teacms",
+    "name": "teacms_site_folder_plugin_isolation",
+    "model": "teacms"
   },
   {
-    tuples: [
+    "tuples": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "superadmin",
-        objectType: "system",
-        objectId: "plow",
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "superadmin",
+        "objectType": "system",
+        "objectId": "plow"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:helper",
-        relation: "manage_subscribers",
-        objectType: "system",
-        objectId: "plow",
+        "subjectType": "did",
+        "subjectId": "did:plc:helper",
+        "relation": "manage_subscribers",
+        "objectType": "system",
+        "objectId": "plow"
       },
       {
-        subjectType: "did",
-        subjectId: "did:web:plow-source",
-        relation: "ingest_live",
-        objectType: "system",
-        objectId: "plow",
-      },
+        "subjectType": "did",
+        "subjectId": "did:web:plow-source",
+        "relation": "ingest_live",
+        "objectType": "system",
+        "objectId": "plow"
+      }
     ],
-    queries: [
+    "queries": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "send_campaigns",
-        objectType: "system",
-        objectId: "plow",
-        label: "owner sends campaigns via superadmin",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "send_campaigns",
+        "objectType": "system",
+        "objectId": "plow",
+        "label": "owner sends campaigns via superadmin",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:helper",
-        relation: "manage_subscribers",
-        objectType: "system",
-        objectId: "plow",
-        label: "delegate manages subscribers",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:helper",
+        "relation": "manage_subscribers",
+        "objectType": "system",
+        "objectId": "plow",
+        "label": "delegate manages subscribers",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:helper",
-        relation: "send_campaigns",
-        objectType: "system",
-        objectId: "plow",
-        label: "adversarial: subscriber delegate CANNOT send campaigns",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:helper",
+        "relation": "send_campaigns",
+        "objectType": "system",
+        "objectId": "plow",
+        "label": "adversarial: subscriber delegate CANNOT send campaigns",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:web:plow-source",
-        relation: "manage_subscribers",
-        objectType: "system",
-        objectId: "plow",
-        label: "adversarial: source poller CANNOT manage subscribers",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:web:plow-source",
+        "relation": "manage_subscribers",
+        "objectType": "system",
+        "objectId": "plow",
+        "label": "adversarial: source poller CANNOT manage subscribers",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "ingest_live",
-        objectType: "system",
-        objectId: "plow",
-        label: "adversarial: owner is not implicitly a live ingester",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "ingest_live",
+        "objectType": "system",
+        "objectId": "plow",
+        "label": "adversarial: owner is not implicitly a live ingester",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:web:plow-source",
-        relation: "ingest_live",
-        objectType: "system",
-        objectId: "plow",
-        label: "source poller ingests live snapshots",
-        expected: true,
-      },
+        "subjectType": "did",
+        "subjectId": "did:web:plow-source",
+        "relation": "ingest_live",
+        "objectType": "system",
+        "objectId": "plow",
+        "label": "source poller ingests live snapshots",
+        "expected": true
+      }
     ],
-    name: "plow_owner_delegates_and_ingest_isolation",
-    model: "plow",
+    "name": "plow_owner_delegates_and_ingest_isolation",
+    "model": "plow"
   },
   {
-    tuples: [
+    "tuples": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "admin",
-        objectType: "system",
-        objectId: "lists",
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "admin",
+        "objectType": "system",
+        "objectId": "lists"
       },
       {
-        subjectType: "system",
-        subjectId: "lists",
-        relation: "system",
-        objectType: "list",
-        objectId: "plow-alerts",
+        "subjectType": "system",
+        "subjectId": "lists",
+        "relation": "system",
+        "objectType": "list",
+        "objectId": "plow-alerts"
       },
       {
-        subjectType: "system",
-        subjectId: "lists",
-        relation: "system",
-        objectType: "list",
-        objectId: "harbour-weekly",
+        "subjectType": "system",
+        "subjectId": "lists",
+        "relation": "system",
+        "objectType": "list",
+        "objectId": "harbour-weekly"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:sys-helper",
-        relation: "manage_subscribers",
-        objectType: "system",
-        objectId: "lists",
+        "subjectType": "did",
+        "subjectId": "did:plc:sys-helper",
+        "relation": "manage_subscribers",
+        "objectType": "system",
+        "objectId": "lists"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:harbour-sub-mgr",
-        relation: "manage_subscribers",
-        objectType: "list",
-        objectId: "harbour-weekly",
+        "subjectType": "did",
+        "subjectId": "did:plc:harbour-sub-mgr",
+        "relation": "manage_subscribers",
+        "objectType": "list",
+        "objectId": "harbour-weekly"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:harbour-sender",
-        relation: "send_campaigns",
-        objectType: "list",
-        objectId: "harbour-weekly",
-      },
+        "subjectType": "did",
+        "subjectId": "did:plc:harbour-sender",
+        "relation": "send_campaigns",
+        "objectType": "list",
+        "objectId": "harbour-weekly"
+      }
     ],
-    queries: [
+    "queries": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "superadmin",
-        objectType: "system",
-        objectId: "lists",
-        label: "system admin derives superadmin",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "superadmin",
+        "objectType": "system",
+        "objectId": "lists",
+        "label": "system admin derives superadmin",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "send_campaigns",
-        objectType: "list",
-        objectId: "plow-alerts",
-        label: "system admin sends campaigns on plow-alerts via list#system",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "send_campaigns",
+        "objectType": "list",
+        "objectId": "plow-alerts",
+        "label": "system admin sends campaigns on plow-alerts via list#system",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "manage_subscribers",
-        objectType: "list",
-        objectId: "harbour-weekly",
-        label:
-          "system admin manages subscribers on harbour-weekly via list#system",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "manage_subscribers",
+        "objectType": "list",
+        "objectId": "harbour-weekly",
+        "label": "system admin manages subscribers on harbour-weekly via list#system",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:sys-helper",
-        relation: "manage_subscribers",
-        objectType: "list",
-        objectId: "plow-alerts",
-        label:
-          "system manage_subscribers delegate inherits manage_subscribers on every list",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:sys-helper",
+        "relation": "manage_subscribers",
+        "objectType": "list",
+        "objectId": "plow-alerts",
+        "label": "system manage_subscribers delegate inherits manage_subscribers on every list",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:sys-helper",
-        relation: "send_campaigns",
-        objectType: "list",
-        objectId: "plow-alerts",
-        label:
-          "adversarial: system manage_subscribers delegate CANNOT send campaigns",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:sys-helper",
+        "relation": "send_campaigns",
+        "objectType": "list",
+        "objectId": "plow-alerts",
+        "label": "adversarial: system manage_subscribers delegate CANNOT send campaigns",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:sys-helper",
-        relation: "superadmin",
-        objectType: "system",
-        objectId: "lists",
-        label:
-          "adversarial: system manage_subscribers delegate CANNOT escalate to superadmin",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:sys-helper",
+        "relation": "superadmin",
+        "objectType": "system",
+        "objectId": "lists",
+        "label": "adversarial: system manage_subscribers delegate CANNOT escalate to superadmin",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:harbour-sub-mgr",
-        relation: "manage_subscribers",
-        objectType: "list",
-        objectId: "harbour-weekly",
-        label: "per-list subscriber manager manages own list",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:harbour-sub-mgr",
+        "relation": "manage_subscribers",
+        "objectType": "list",
+        "objectId": "harbour-weekly",
+        "label": "per-list subscriber manager manages own list",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:harbour-sub-mgr",
-        relation: "manage_subscribers",
-        objectType: "list",
-        objectId: "plow-alerts",
-        label:
-          "adversarial: per-list subscriber manager CANNOT manage distinct list (L1 != L2)",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:harbour-sub-mgr",
+        "relation": "manage_subscribers",
+        "objectType": "list",
+        "objectId": "plow-alerts",
+        "label": "adversarial: per-list subscriber manager CANNOT manage distinct list (L1 != L2)",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:harbour-sub-mgr",
-        relation: "send_campaigns",
-        objectType: "list",
-        objectId: "harbour-weekly",
-        label:
-          "adversarial: per-list subscriber manager CANNOT send campaigns on own list",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:harbour-sub-mgr",
+        "relation": "send_campaigns",
+        "objectType": "list",
+        "objectId": "harbour-weekly",
+        "label": "adversarial: per-list subscriber manager CANNOT send campaigns on own list",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:harbour-sender",
-        relation: "send_campaigns",
-        objectType: "list",
-        objectId: "harbour-weekly",
-        label: "per-list campaign sender sends on own list",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:harbour-sender",
+        "relation": "send_campaigns",
+        "objectType": "list",
+        "objectId": "harbour-weekly",
+        "label": "per-list campaign sender sends on own list",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:harbour-sender",
-        relation: "send_campaigns",
-        objectType: "list",
-        objectId: "plow-alerts",
-        label:
-          "adversarial: per-list campaign sender CANNOT send on distinct list (L1 != L2)",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:harbour-sender",
+        "relation": "send_campaigns",
+        "objectType": "list",
+        "objectId": "plow-alerts",
+        "label": "adversarial: per-list campaign sender CANNOT send on distinct list (L1 != L2)",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:harbour-sender",
-        relation: "manage_subscribers",
-        objectType: "list",
-        objectId: "harbour-weekly",
-        label:
-          "adversarial: per-list campaign sender CANNOT manage subscribers on own list",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:harbour-sender",
+        "relation": "manage_subscribers",
+        "objectType": "list",
+        "objectId": "harbour-weekly",
+        "label": "adversarial: per-list campaign sender CANNOT manage subscribers on own list",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:mallory",
-        relation: "manage_subscribers",
-        objectType: "list",
-        objectId: "harbour-weekly",
-        label: "adversarial: outsider denied everything",
-        expected: false,
-      },
+        "subjectType": "did",
+        "subjectId": "did:plc:mallory",
+        "relation": "manage_subscribers",
+        "objectType": "list",
+        "objectId": "harbour-weekly",
+        "label": "adversarial: outsider denied everything",
+        "expected": false
+      }
     ],
-    name: "lists_per_list_delegation_and_isolation",
-    model: "lists",
+    "name": "lists_per_list_delegation_and_isolation",
+    "model": "lists"
   },
   {
-    tuples: [
+    "tuples": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "operator",
-        objectType: "system",
-        objectId: "sluggers",
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "operator",
+        "objectType": "system",
+        "objectId": "sluggers"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:michael",
-        relation: "app_admin",
-        objectType: "system",
-        objectId: "sluggers",
+        "subjectType": "did",
+        "subjectId": "did:plc:michael",
+        "relation": "app_admin",
+        "objectType": "system",
+        "objectId": "sluggers"
       },
       {
-        subjectType: "system",
-        subjectId: "sluggers",
-        relation: "system",
-        objectType: "league",
-        objectId: "lil-slug-crew",
+        "subjectType": "system",
+        "subjectId": "sluggers",
+        "relation": "system",
+        "objectType": "league",
+        "objectId": "lil-slug-crew"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:commish",
-        relation: "commissioner",
-        objectType: "league",
-        objectId: "lil-slug-crew",
+        "subjectType": "did",
+        "subjectId": "did:plc:commish",
+        "relation": "commissioner",
+        "objectType": "league",
+        "objectId": "lil-slug-crew"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "manager",
-        objectType: "league",
-        objectId: "lil-slug-crew",
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "manager",
+        "objectType": "league",
+        "objectId": "lil-slug-crew"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "manager",
-        objectType: "league",
-        objectId: "lil-slug-crew",
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "manager",
+        "objectType": "league",
+        "objectId": "lil-slug-crew"
       },
       {
-        subjectType: "league",
-        subjectId: "lil-slug-crew",
-        relation: "league",
-        objectType: "team",
-        objectId: "1",
+        "subjectType": "league",
+        "subjectId": "lil-slug-crew",
+        "relation": "league",
+        "objectType": "team",
+        "objectId": "1"
       },
       {
-        subjectType: "league",
-        subjectId: "lil-slug-crew",
-        relation: "league",
-        objectType: "team",
-        objectId: "2",
+        "subjectType": "league",
+        "subjectId": "lil-slug-crew",
+        "relation": "league",
+        "objectType": "team",
+        "objectId": "2"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "manager",
-        objectType: "team",
-        objectId: "1",
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "manager",
+        "objectType": "team",
+        "objectId": "1"
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:bob",
-        relation: "manager",
-        objectType: "team",
-        objectId: "2",
-      },
+        "subjectType": "did",
+        "subjectId": "did:plc:bob",
+        "relation": "manager",
+        "objectType": "team",
+        "objectId": "2"
+      }
     ],
-    queries: [
+    "queries": [
       {
-        subjectType: "did",
-        subjectId: "did:plc:jack",
-        relation: "commissioner",
-        objectType: "league",
-        objectId: "lil-slug-crew",
-        label: "operator holds app_admin and league commissioner",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:jack",
+        "relation": "commissioner",
+        "objectType": "league",
+        "objectId": "lil-slug-crew",
+        "label": "operator holds app_admin and league commissioner",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:michael",
-        relation: "edit_lineup",
-        objectType: "team",
-        objectId: "1",
-        label:
-          "delegated app_admin holds league commissioner and team edit_lineup",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:michael",
+        "relation": "edit_lineup",
+        "objectType": "team",
+        "objectId": "1",
+        "label": "delegated app_admin holds league commissioner and team edit_lineup",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:michael",
-        relation: "operator",
-        objectType: "system",
-        objectId: "sluggers",
-        label: "adversarial: delegated app_admin CANNOT escalate to operator",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:michael",
+        "relation": "operator",
+        "objectType": "system",
+        "objectId": "sluggers",
+        "label": "adversarial: delegated app_admin CANNOT escalate to operator",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:commish",
-        relation: "edit_lineup",
-        objectType: "team",
-        objectId: "2",
-        label: "league commissioner edits any team lineup in league",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:commish",
+        "relation": "edit_lineup",
+        "objectType": "team",
+        "objectId": "2",
+        "label": "league commissioner edits any team lineup in league",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:commish",
-        relation: "app_admin",
-        objectType: "system",
-        objectId: "sluggers",
-        label: "adversarial: league commissioner CANNOT escalate to app_admin",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:commish",
+        "relation": "app_admin",
+        "objectType": "system",
+        "objectId": "sluggers",
+        "label": "adversarial: league commissioner CANNOT escalate to app_admin",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "edit_lineup",
-        objectType: "team",
-        objectId: "1",
-        label: "team 1 manager edits team 1 lineup",
-        expected: true,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "edit_lineup",
+        "objectType": "team",
+        "objectId": "1",
+        "label": "team 1 manager edits team 1 lineup",
+        "expected": true
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:alice",
-        relation: "edit_lineup",
-        objectType: "team",
-        objectId: "2",
-        label: "adversarial: team 1 manager CANNOT edit team 2 lineup",
-        expected: false,
+        "subjectType": "did",
+        "subjectId": "did:plc:alice",
+        "relation": "edit_lineup",
+        "objectType": "team",
+        "objectId": "2",
+        "label": "adversarial: team 1 manager CANNOT edit team 2 lineup",
+        "expected": false
       },
       {
-        subjectType: "did",
-        subjectId: "did:plc:mallory",
-        relation: "viewer",
-        objectType: "league",
-        objectId: "lil-slug-crew",
-        label: "adversarial: outsider CANNOT view private league",
-        expected: false,
-      },
+        "subjectType": "did",
+        "subjectId": "did:plc:mallory",
+        "relation": "viewer",
+        "objectType": "league",
+        "objectId": "lil-slug-crew",
+        "label": "adversarial: outsider CANNOT view private league",
+        "expected": false
+      }
     ],
-    name: "sluggers_app_admin_commissioner_and_team_isolation",
-    model: "sluggers",
-  },
+    "name": "sluggers_app_admin_commissioner_and_team_isolation",
+    "model": "sluggers"
+  }
 ];
 
-export const MACHINE_DRT_SUITES: readonly MachineDrtSuite<
-  | "HarbourJob"
-  | "TeaCMSPage"
-  | "TelemetryGear"
-  | "PlowSourceHealth"
-  | "PlowSubscriber"
-  | "PlowCampaign"
-  | "Camera"
-  | "ErrorIssue"
-  | "SluggersSeason"
-  | "SluggersMatch"
-  | "SluggersTrade"
->[] = [
+export const MACHINE_DRT_SUITES: readonly MachineDrtSuite<"HarbourJob" | "TeaCMSPage" | "TelemetryGear" | "PlowSourceHealth" | "PlowSubscriber" | "PlowCampaign" | "Camera" | "ErrorIssue" | "SluggersSeason" | "SluggersMatch" | "SluggersTrade">[] = [
   {
-    vectors: [
+    "vectors": [
       {
-        state: "pending",
-        expected: "published",
-        event: "approve",
+        "state": "pending",
+        "expected": "published",
+        "event": "approve"
       },
       {
-        state: "pending",
-        expected: "hidden",
-        event: "hide",
+        "state": "pending",
+        "expected": "hidden",
+        "event": "hide"
       },
       {
-        state: "pending",
-        expected: "rejected",
-        event: "reject",
+        "state": "pending",
+        "expected": "rejected",
+        "event": "reject"
       },
       {
-        state: "pending",
-        expected: "blocked",
-        event: "block",
+        "state": "pending",
+        "expected": "blocked",
+        "event": "block"
       },
       {
-        state: "pending",
-        expected: null,
-        event: "archive",
+        "state": "pending",
+        "expected": null,
+        "event": "archive"
       },
       {
-        state: "pending",
-        expected: null,
-        event: "reopen",
+        "state": "pending",
+        "expected": null,
+        "event": "reopen"
       },
       {
-        state: "pending",
-        expected: "pending",
-        event: "scraper_seen",
+        "state": "pending",
+        "expected": "pending",
+        "event": "scraper_seen"
       },
       {
-        state: "pending",
-        expected: null,
-        event: "scraper_missing",
+        "state": "pending",
+        "expected": null,
+        "event": "scraper_missing"
       },
       {
-        state: "published",
-        expected: null,
-        event: "approve",
+        "state": "published",
+        "expected": null,
+        "event": "approve"
       },
       {
-        state: "published",
-        expected: "hidden",
-        event: "hide",
+        "state": "published",
+        "expected": "hidden",
+        "event": "hide"
       },
       {
-        state: "published",
-        expected: "rejected",
-        event: "reject",
+        "state": "published",
+        "expected": "rejected",
+        "event": "reject"
       },
       {
-        state: "published",
-        expected: "blocked",
-        event: "block",
+        "state": "published",
+        "expected": "blocked",
+        "event": "block"
       },
       {
-        state: "published",
-        expected: "archived",
-        event: "archive",
+        "state": "published",
+        "expected": "archived",
+        "event": "archive"
       },
       {
-        state: "published",
-        expected: null,
-        event: "reopen",
+        "state": "published",
+        "expected": null,
+        "event": "reopen"
       },
       {
-        state: "published",
-        expected: "published",
-        event: "scraper_seen",
+        "state": "published",
+        "expected": "published",
+        "event": "scraper_seen"
       },
       {
-        state: "published",
-        expected: "archived",
-        event: "scraper_missing",
+        "state": "published",
+        "expected": "archived",
+        "event": "scraper_missing"
       },
       {
-        state: "hidden",
-        expected: "published",
-        event: "approve",
+        "state": "hidden",
+        "expected": "published",
+        "event": "approve"
       },
       {
-        state: "hidden",
-        expected: null,
-        event: "hide",
+        "state": "hidden",
+        "expected": null,
+        "event": "hide"
       },
       {
-        state: "hidden",
-        expected: "rejected",
-        event: "reject",
+        "state": "hidden",
+        "expected": "rejected",
+        "event": "reject"
       },
       {
-        state: "hidden",
-        expected: "blocked",
-        event: "block",
+        "state": "hidden",
+        "expected": "blocked",
+        "event": "block"
       },
       {
-        state: "hidden",
-        expected: null,
-        event: "archive",
+        "state": "hidden",
+        "expected": null,
+        "event": "archive"
       },
       {
-        state: "hidden",
-        expected: null,
-        event: "reopen",
+        "state": "hidden",
+        "expected": null,
+        "event": "reopen"
       },
       {
-        state: "hidden",
-        expected: "hidden",
-        event: "scraper_seen",
+        "state": "hidden",
+        "expected": "hidden",
+        "event": "scraper_seen"
       },
       {
-        state: "hidden",
-        expected: null,
-        event: "scraper_missing",
+        "state": "hidden",
+        "expected": null,
+        "event": "scraper_missing"
       },
       {
-        state: "rejected",
-        expected: null,
-        event: "approve",
+        "state": "rejected",
+        "expected": null,
+        "event": "approve"
       },
       {
-        state: "rejected",
-        expected: null,
-        event: "hide",
+        "state": "rejected",
+        "expected": null,
+        "event": "hide"
       },
       {
-        state: "rejected",
-        expected: null,
-        event: "reject",
+        "state": "rejected",
+        "expected": null,
+        "event": "reject"
       },
       {
-        state: "rejected",
-        expected: "blocked",
-        event: "block",
+        "state": "rejected",
+        "expected": "blocked",
+        "event": "block"
       },
       {
-        state: "rejected",
-        expected: null,
-        event: "archive",
+        "state": "rejected",
+        "expected": null,
+        "event": "archive"
       },
       {
-        state: "rejected",
-        expected: "pending",
-        event: "reopen",
+        "state": "rejected",
+        "expected": "pending",
+        "event": "reopen"
       },
       {
-        state: "rejected",
-        expected: "rejected",
-        event: "scraper_seen",
+        "state": "rejected",
+        "expected": "rejected",
+        "event": "scraper_seen"
       },
       {
-        state: "rejected",
-        expected: null,
-        event: "scraper_missing",
+        "state": "rejected",
+        "expected": null,
+        "event": "scraper_missing"
       },
       {
-        state: "blocked",
-        expected: null,
-        event: "approve",
+        "state": "blocked",
+        "expected": null,
+        "event": "approve"
       },
       {
-        state: "blocked",
-        expected: null,
-        event: "hide",
+        "state": "blocked",
+        "expected": null,
+        "event": "hide"
       },
       {
-        state: "blocked",
-        expected: null,
-        event: "reject",
+        "state": "blocked",
+        "expected": null,
+        "event": "reject"
       },
       {
-        state: "blocked",
-        expected: null,
-        event: "block",
+        "state": "blocked",
+        "expected": null,
+        "event": "block"
       },
       {
-        state: "blocked",
-        expected: null,
-        event: "archive",
+        "state": "blocked",
+        "expected": null,
+        "event": "archive"
       },
       {
-        state: "blocked",
-        expected: null,
-        event: "reopen",
+        "state": "blocked",
+        "expected": null,
+        "event": "reopen"
       },
       {
-        state: "blocked",
-        expected: null,
-        event: "scraper_seen",
+        "state": "blocked",
+        "expected": null,
+        "event": "scraper_seen"
       },
       {
-        state: "blocked",
-        expected: null,
-        event: "scraper_missing",
+        "state": "blocked",
+        "expected": null,
+        "event": "scraper_missing"
       },
       {
-        state: "archived",
-        expected: null,
-        event: "approve",
+        "state": "archived",
+        "expected": null,
+        "event": "approve"
       },
       {
-        state: "archived",
-        expected: null,
-        event: "hide",
+        "state": "archived",
+        "expected": null,
+        "event": "hide"
       },
       {
-        state: "archived",
-        expected: null,
-        event: "reject",
+        "state": "archived",
+        "expected": null,
+        "event": "reject"
       },
       {
-        state: "archived",
-        expected: null,
-        event: "block",
+        "state": "archived",
+        "expected": null,
+        "event": "block"
       },
       {
-        state: "archived",
-        expected: null,
-        event: "archive",
+        "state": "archived",
+        "expected": null,
+        "event": "archive"
       },
       {
-        state: "archived",
-        expected: "pending",
-        event: "reopen",
+        "state": "archived",
+        "expected": "pending",
+        "event": "reopen"
       },
       {
-        state: "archived",
-        expected: "published",
-        event: "scraper_seen",
+        "state": "archived",
+        "expected": "published",
+        "event": "scraper_seen"
       },
       {
-        state: "archived",
-        expected: null,
-        event: "scraper_missing",
-      },
+        "state": "archived",
+        "expected": null,
+        "event": "scraper_missing"
+      }
     ],
-    machine: "HarbourJob",
+    "machine": "HarbourJob"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "draft_private",
-        expected: "draft_private",
-        event: "save_private",
+        "state": "draft_private",
+        "expected": "draft_private",
+        "event": "save_private"
       },
       {
-        state: "draft_private",
-        expected: "published_public",
-        event: "publish_public",
+        "state": "draft_private",
+        "expected": "published_public",
+        "event": "publish_public"
       },
       {
-        state: "draft_private",
-        expected: null,
-        event: "unpublish_to_private",
+        "state": "draft_private",
+        "expected": null,
+        "event": "unpublish_to_private"
       },
       {
-        state: "draft_private",
-        expected: null,
-        event: "save_public",
+        "state": "draft_private",
+        "expected": null,
+        "event": "save_public"
       },
       {
-        state: "draft_private",
-        expected: "deleted",
-        event: "delete",
+        "state": "draft_private",
+        "expected": "deleted",
+        "event": "delete"
       },
       {
-        state: "published_public",
-        expected: null,
-        event: "save_private",
+        "state": "published_public",
+        "expected": null,
+        "event": "save_private"
       },
       {
-        state: "published_public",
-        expected: null,
-        event: "publish_public",
+        "state": "published_public",
+        "expected": null,
+        "event": "publish_public"
       },
       {
-        state: "published_public",
-        expected: "draft_private",
-        event: "unpublish_to_private",
+        "state": "published_public",
+        "expected": "draft_private",
+        "event": "unpublish_to_private"
       },
       {
-        state: "published_public",
-        expected: "published_public",
-        event: "save_public",
+        "state": "published_public",
+        "expected": "published_public",
+        "event": "save_public"
       },
       {
-        state: "published_public",
-        expected: "deleted",
-        event: "delete",
+        "state": "published_public",
+        "expected": "deleted",
+        "event": "delete"
       },
       {
-        state: "deleted",
-        expected: null,
-        event: "save_private",
+        "state": "deleted",
+        "expected": null,
+        "event": "save_private"
       },
       {
-        state: "deleted",
-        expected: null,
-        event: "publish_public",
+        "state": "deleted",
+        "expected": null,
+        "event": "publish_public"
       },
       {
-        state: "deleted",
-        expected: null,
-        event: "unpublish_to_private",
+        "state": "deleted",
+        "expected": null,
+        "event": "unpublish_to_private"
       },
       {
-        state: "deleted",
-        expected: null,
-        event: "save_public",
+        "state": "deleted",
+        "expected": null,
+        "event": "save_public"
       },
       {
-        state: "deleted",
-        expected: null,
-        event: "delete",
-      },
+        "state": "deleted",
+        "expected": null,
+        "event": "delete"
+      }
     ],
-    machine: "TeaCMSPage",
+    "machine": "TeaCMSPage"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "sneeze",
-        expected: "sneeze",
-        event: "set_sneeze",
+        "state": "sneeze",
+        "expected": "sneeze",
+        "event": "set_sneeze"
       },
       {
-        state: "sneeze",
-        expected: "cruise",
-        event: "set_cruise",
+        "state": "sneeze",
+        "expected": "cruise",
+        "event": "set_cruise"
       },
       {
-        state: "sneeze",
-        expected: "eco",
-        event: "set_eco",
+        "state": "sneeze",
+        "expected": "eco",
+        "event": "set_eco"
       },
       {
-        state: "sneeze",
-        expected: "shed",
-        event: "set_shed",
+        "state": "sneeze",
+        "expected": "shed",
+        "event": "set_shed"
       },
       {
-        state: "sneeze",
-        expected: "shed",
-        event: "auto_brake",
+        "state": "sneeze",
+        "expected": "shed",
+        "event": "auto_brake"
       },
       {
-        state: "cruise",
-        expected: "sneeze",
-        event: "set_sneeze",
+        "state": "cruise",
+        "expected": "sneeze",
+        "event": "set_sneeze"
       },
       {
-        state: "cruise",
-        expected: "cruise",
-        event: "set_cruise",
+        "state": "cruise",
+        "expected": "cruise",
+        "event": "set_cruise"
       },
       {
-        state: "cruise",
-        expected: "eco",
-        event: "set_eco",
+        "state": "cruise",
+        "expected": "eco",
+        "event": "set_eco"
       },
       {
-        state: "cruise",
-        expected: "shed",
-        event: "set_shed",
+        "state": "cruise",
+        "expected": "shed",
+        "event": "set_shed"
       },
       {
-        state: "cruise",
-        expected: "shed",
-        event: "auto_brake",
+        "state": "cruise",
+        "expected": "shed",
+        "event": "auto_brake"
       },
       {
-        state: "eco",
-        expected: "sneeze",
-        event: "set_sneeze",
+        "state": "eco",
+        "expected": "sneeze",
+        "event": "set_sneeze"
       },
       {
-        state: "eco",
-        expected: "cruise",
-        event: "set_cruise",
+        "state": "eco",
+        "expected": "cruise",
+        "event": "set_cruise"
       },
       {
-        state: "eco",
-        expected: "eco",
-        event: "set_eco",
+        "state": "eco",
+        "expected": "eco",
+        "event": "set_eco"
       },
       {
-        state: "eco",
-        expected: "shed",
-        event: "set_shed",
+        "state": "eco",
+        "expected": "shed",
+        "event": "set_shed"
       },
       {
-        state: "eco",
-        expected: "shed",
-        event: "auto_brake",
+        "state": "eco",
+        "expected": "shed",
+        "event": "auto_brake"
       },
       {
-        state: "shed",
-        expected: "sneeze",
-        event: "set_sneeze",
+        "state": "shed",
+        "expected": "sneeze",
+        "event": "set_sneeze"
       },
       {
-        state: "shed",
-        expected: "cruise",
-        event: "set_cruise",
+        "state": "shed",
+        "expected": "cruise",
+        "event": "set_cruise"
       },
       {
-        state: "shed",
-        expected: "eco",
-        event: "set_eco",
+        "state": "shed",
+        "expected": "eco",
+        "event": "set_eco"
       },
       {
-        state: "shed",
-        expected: "shed",
-        event: "set_shed",
+        "state": "shed",
+        "expected": "shed",
+        "event": "set_shed"
       },
       {
-        state: "shed",
-        expected: "shed",
-        event: "auto_brake",
-      },
+        "state": "shed",
+        "expected": "shed",
+        "event": "auto_brake"
+      }
     ],
-    machine: "TelemetryGear",
+    "machine": "TelemetryGear"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "pending",
-        expected: "healthy",
-        event: "poll_ok",
+        "state": "pending",
+        "expected": "healthy",
+        "event": "poll_ok"
       },
       {
-        state: "pending",
-        expected: "degraded",
-        event: "poll_failed",
+        "state": "pending",
+        "expected": "degraded",
+        "event": "poll_failed"
       },
       {
-        state: "pending",
-        expected: null,
-        event: "give_up",
+        "state": "pending",
+        "expected": null,
+        "event": "give_up"
       },
       {
-        state: "healthy",
-        expected: "healthy",
-        event: "poll_ok",
+        "state": "healthy",
+        "expected": "healthy",
+        "event": "poll_ok"
       },
       {
-        state: "healthy",
-        expected: "degraded",
-        event: "poll_failed",
+        "state": "healthy",
+        "expected": "degraded",
+        "event": "poll_failed"
       },
       {
-        state: "healthy",
-        expected: null,
-        event: "give_up",
+        "state": "healthy",
+        "expected": null,
+        "event": "give_up"
       },
       {
-        state: "degraded",
-        expected: "healthy",
-        event: "poll_ok",
+        "state": "degraded",
+        "expected": "healthy",
+        "event": "poll_ok"
       },
       {
-        state: "degraded",
-        expected: "degraded",
-        event: "poll_failed",
+        "state": "degraded",
+        "expected": "degraded",
+        "event": "poll_failed"
       },
       {
-        state: "degraded",
-        expected: "down",
-        event: "give_up",
+        "state": "degraded",
+        "expected": "down",
+        "event": "give_up"
       },
       {
-        state: "down",
-        expected: "healthy",
-        event: "poll_ok",
+        "state": "down",
+        "expected": "healthy",
+        "event": "poll_ok"
       },
       {
-        state: "down",
-        expected: "down",
-        event: "poll_failed",
+        "state": "down",
+        "expected": "down",
+        "event": "poll_failed"
       },
       {
-        state: "down",
-        expected: null,
-        event: "give_up",
-      },
+        "state": "down",
+        "expected": null,
+        "event": "give_up"
+      }
     ],
-    machine: "PlowSourceHealth",
+    "machine": "PlowSourceHealth"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "pending",
-        expected: "confirmed",
-        event: "confirm",
+        "state": "pending",
+        "expected": "confirmed",
+        "event": "confirm"
       },
       {
-        state: "pending",
-        expected: "confirmed",
-        event: "import_consent",
+        "state": "pending",
+        "expected": "confirmed",
+        "event": "import_consent"
       },
       {
-        state: "pending",
-        expected: "unsubscribed",
-        event: "unsubscribe",
+        "state": "pending",
+        "expected": "unsubscribed",
+        "event": "unsubscribe"
       },
       {
-        state: "pending",
-        expected: "pending",
-        event: "resubscribe",
+        "state": "pending",
+        "expected": "pending",
+        "event": "resubscribe"
       },
       {
-        state: "confirmed",
-        expected: "confirmed",
-        event: "confirm",
+        "state": "confirmed",
+        "expected": "confirmed",
+        "event": "confirm"
       },
       {
-        state: "confirmed",
-        expected: null,
-        event: "import_consent",
+        "state": "confirmed",
+        "expected": null,
+        "event": "import_consent"
       },
       {
-        state: "confirmed",
-        expected: "unsubscribed",
-        event: "unsubscribe",
+        "state": "confirmed",
+        "expected": "unsubscribed",
+        "event": "unsubscribe"
       },
       {
-        state: "confirmed",
-        expected: null,
-        event: "resubscribe",
+        "state": "confirmed",
+        "expected": null,
+        "event": "resubscribe"
       },
       {
-        state: "unsubscribed",
-        expected: null,
-        event: "confirm",
+        "state": "unsubscribed",
+        "expected": null,
+        "event": "confirm"
       },
       {
-        state: "unsubscribed",
-        expected: null,
-        event: "import_consent",
+        "state": "unsubscribed",
+        "expected": null,
+        "event": "import_consent"
       },
       {
-        state: "unsubscribed",
-        expected: "unsubscribed",
-        event: "unsubscribe",
+        "state": "unsubscribed",
+        "expected": "unsubscribed",
+        "event": "unsubscribe"
       },
       {
-        state: "unsubscribed",
-        expected: "pending",
-        event: "resubscribe",
-      },
+        "state": "unsubscribed",
+        "expected": "pending",
+        "event": "resubscribe"
+      }
     ],
-    machine: "PlowSubscriber",
+    "machine": "PlowSubscriber"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "draft",
-        expected: "draft",
-        event: "edit",
+        "state": "draft",
+        "expected": "draft",
+        "event": "edit"
       },
       {
-        state: "draft",
-        expected: "sending",
-        event: "send",
+        "state": "draft",
+        "expected": "sending",
+        "event": "send"
       },
       {
-        state: "draft",
-        expected: null,
-        event: "delivered",
+        "state": "draft",
+        "expected": null,
+        "event": "delivered"
       },
       {
-        state: "draft",
-        expected: null,
-        event: "fail",
+        "state": "draft",
+        "expected": null,
+        "event": "fail"
       },
       {
-        state: "draft",
-        expected: null,
-        event: "retry",
+        "state": "draft",
+        "expected": null,
+        "event": "retry"
       },
       {
-        state: "sending",
-        expected: null,
-        event: "edit",
+        "state": "sending",
+        "expected": null,
+        "event": "edit"
       },
       {
-        state: "sending",
-        expected: null,
-        event: "send",
+        "state": "sending",
+        "expected": null,
+        "event": "send"
       },
       {
-        state: "sending",
-        expected: "sent",
-        event: "delivered",
+        "state": "sending",
+        "expected": "sent",
+        "event": "delivered"
       },
       {
-        state: "sending",
-        expected: "failed",
-        event: "fail",
+        "state": "sending",
+        "expected": "failed",
+        "event": "fail"
       },
       {
-        state: "sending",
-        expected: null,
-        event: "retry",
+        "state": "sending",
+        "expected": null,
+        "event": "retry"
       },
       {
-        state: "sent",
-        expected: null,
-        event: "edit",
+        "state": "sent",
+        "expected": null,
+        "event": "edit"
       },
       {
-        state: "sent",
-        expected: null,
-        event: "send",
+        "state": "sent",
+        "expected": null,
+        "event": "send"
       },
       {
-        state: "sent",
-        expected: null,
-        event: "delivered",
+        "state": "sent",
+        "expected": null,
+        "event": "delivered"
       },
       {
-        state: "sent",
-        expected: null,
-        event: "fail",
+        "state": "sent",
+        "expected": null,
+        "event": "fail"
       },
       {
-        state: "sent",
-        expected: null,
-        event: "retry",
+        "state": "sent",
+        "expected": null,
+        "event": "retry"
       },
       {
-        state: "failed",
-        expected: null,
-        event: "edit",
+        "state": "failed",
+        "expected": null,
+        "event": "edit"
       },
       {
-        state: "failed",
-        expected: null,
-        event: "send",
+        "state": "failed",
+        "expected": null,
+        "event": "send"
       },
       {
-        state: "failed",
-        expected: null,
-        event: "delivered",
+        "state": "failed",
+        "expected": null,
+        "event": "delivered"
       },
       {
-        state: "failed",
-        expected: null,
-        event: "fail",
+        "state": "failed",
+        "expected": null,
+        "event": "fail"
       },
       {
-        state: "failed",
-        expected: "draft",
-        event: "retry",
-      },
+        "state": "failed",
+        "expected": "draft",
+        "event": "retry"
+      }
     ],
-    machine: "PlowCampaign",
+    "machine": "PlowCampaign"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "pending",
-        expected: "live",
-        event: "frame",
+        "state": "pending",
+        "expected": "live",
+        "event": "frame"
       },
       {
-        state: "pending",
-        expected: "live",
-        event: "unchanged",
+        "state": "pending",
+        "expected": "live",
+        "event": "unchanged"
       },
       {
-        state: "pending",
-        expected: "stale",
-        event: "failed",
+        "state": "pending",
+        "expected": "stale",
+        "event": "failed"
       },
       {
-        state: "pending",
-        expected: null,
-        event: "give_up",
+        "state": "pending",
+        "expected": null,
+        "event": "give_up"
       },
       {
-        state: "live",
-        expected: "live",
-        event: "frame",
+        "state": "live",
+        "expected": "live",
+        "event": "frame"
       },
       {
-        state: "live",
-        expected: "live",
-        event: "unchanged",
+        "state": "live",
+        "expected": "live",
+        "event": "unchanged"
       },
       {
-        state: "live",
-        expected: "stale",
-        event: "failed",
+        "state": "live",
+        "expected": "stale",
+        "event": "failed"
       },
       {
-        state: "live",
-        expected: null,
-        event: "give_up",
+        "state": "live",
+        "expected": null,
+        "event": "give_up"
       },
       {
-        state: "stale",
-        expected: "live",
-        event: "frame",
+        "state": "stale",
+        "expected": "live",
+        "event": "frame"
       },
       {
-        state: "stale",
-        expected: "stale",
-        event: "unchanged",
+        "state": "stale",
+        "expected": "stale",
+        "event": "unchanged"
       },
       {
-        state: "stale",
-        expected: "stale",
-        event: "failed",
+        "state": "stale",
+        "expected": "stale",
+        "event": "failed"
       },
       {
-        state: "stale",
-        expected: "offline",
-        event: "give_up",
+        "state": "stale",
+        "expected": "offline",
+        "event": "give_up"
       },
       {
-        state: "offline",
-        expected: "live",
-        event: "frame",
+        "state": "offline",
+        "expected": "live",
+        "event": "frame"
       },
       {
-        state: "offline",
-        expected: "offline",
-        event: "unchanged",
+        "state": "offline",
+        "expected": "offline",
+        "event": "unchanged"
       },
       {
-        state: "offline",
-        expected: "offline",
-        event: "failed",
+        "state": "offline",
+        "expected": "offline",
+        "event": "failed"
       },
       {
-        state: "offline",
-        expected: null,
-        event: "give_up",
-      },
+        "state": "offline",
+        "expected": null,
+        "event": "give_up"
+      }
     ],
-    machine: "Camera",
+    "machine": "Camera"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "open",
-        expected: "acknowledged",
-        event: "acknowledge",
+        "state": "open",
+        "expected": "acknowledged",
+        "event": "acknowledge"
       },
       {
-        state: "open",
-        expected: "resolved",
-        event: "resolve",
+        "state": "open",
+        "expected": "resolved",
+        "event": "resolve"
       },
       {
-        state: "open",
-        expected: "ignored",
-        event: "ignore",
+        "state": "open",
+        "expected": "ignored",
+        "event": "ignore"
       },
       {
-        state: "open",
-        expected: "open",
-        event: "reopen",
+        "state": "open",
+        "expected": "open",
+        "event": "reopen"
       },
       {
-        state: "open",
-        expected: "open",
-        event: "error_seen",
+        "state": "open",
+        "expected": "open",
+        "event": "error_seen"
       },
       {
-        state: "open",
-        expected: "open",
-        event: "error_seen_after_grace",
+        "state": "open",
+        "expected": "open",
+        "event": "error_seen_after_grace"
       },
       {
-        state: "acknowledged",
-        expected: "acknowledged",
-        event: "acknowledge",
+        "state": "acknowledged",
+        "expected": "acknowledged",
+        "event": "acknowledge"
       },
       {
-        state: "acknowledged",
-        expected: "resolved",
-        event: "resolve",
+        "state": "acknowledged",
+        "expected": "resolved",
+        "event": "resolve"
       },
       {
-        state: "acknowledged",
-        expected: "ignored",
-        event: "ignore",
+        "state": "acknowledged",
+        "expected": "ignored",
+        "event": "ignore"
       },
       {
-        state: "acknowledged",
-        expected: "open",
-        event: "reopen",
+        "state": "acknowledged",
+        "expected": "open",
+        "event": "reopen"
       },
       {
-        state: "acknowledged",
-        expected: "acknowledged",
-        event: "error_seen",
+        "state": "acknowledged",
+        "expected": "acknowledged",
+        "event": "error_seen"
       },
       {
-        state: "acknowledged",
-        expected: "acknowledged",
-        event: "error_seen_after_grace",
+        "state": "acknowledged",
+        "expected": "acknowledged",
+        "event": "error_seen_after_grace"
       },
       {
-        state: "resolved",
-        expected: "acknowledged",
-        event: "acknowledge",
+        "state": "resolved",
+        "expected": "acknowledged",
+        "event": "acknowledge"
       },
       {
-        state: "resolved",
-        expected: "resolved",
-        event: "resolve",
+        "state": "resolved",
+        "expected": "resolved",
+        "event": "resolve"
       },
       {
-        state: "resolved",
-        expected: "ignored",
-        event: "ignore",
+        "state": "resolved",
+        "expected": "ignored",
+        "event": "ignore"
       },
       {
-        state: "resolved",
-        expected: "open",
-        event: "reopen",
+        "state": "resolved",
+        "expected": "open",
+        "event": "reopen"
       },
       {
-        state: "resolved",
-        expected: "resolved",
-        event: "error_seen",
+        "state": "resolved",
+        "expected": "resolved",
+        "event": "error_seen"
       },
       {
-        state: "resolved",
-        expected: "open",
-        event: "error_seen_after_grace",
+        "state": "resolved",
+        "expected": "open",
+        "event": "error_seen_after_grace"
       },
       {
-        state: "ignored",
-        expected: "acknowledged",
-        event: "acknowledge",
+        "state": "ignored",
+        "expected": "acknowledged",
+        "event": "acknowledge"
       },
       {
-        state: "ignored",
-        expected: "resolved",
-        event: "resolve",
+        "state": "ignored",
+        "expected": "resolved",
+        "event": "resolve"
       },
       {
-        state: "ignored",
-        expected: "ignored",
-        event: "ignore",
+        "state": "ignored",
+        "expected": "ignored",
+        "event": "ignore"
       },
       {
-        state: "ignored",
-        expected: "open",
-        event: "reopen",
+        "state": "ignored",
+        "expected": "open",
+        "event": "reopen"
       },
       {
-        state: "ignored",
-        expected: "ignored",
-        event: "error_seen",
+        "state": "ignored",
+        "expected": "ignored",
+        "event": "error_seen"
       },
       {
-        state: "ignored",
-        expected: "ignored",
-        event: "error_seen_after_grace",
-      },
+        "state": "ignored",
+        "expected": "ignored",
+        "event": "error_seen_after_grace"
+      }
     ],
-    machine: "ErrorIssue",
+    "machine": "ErrorIssue"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "pre-season",
-        expected: "drafting",
-        event: "start_draft",
+        "state": "pre-season",
+        "expected": "drafting",
+        "event": "start_draft"
       },
       {
-        state: "pre-season",
-        expected: null,
-        event: "pause_to_preseason",
+        "state": "pre-season",
+        "expected": null,
+        "event": "pause_to_preseason"
       },
       {
-        state: "pre-season",
-        expected: "playing",
-        event: "start_playing",
+        "state": "pre-season",
+        "expected": "playing",
+        "event": "start_playing"
       },
       {
-        state: "pre-season",
-        expected: null,
-        event: "finish_season",
+        "state": "pre-season",
+        "expected": null,
+        "event": "finish_season"
       },
       {
-        state: "pre-season",
-        expected: null,
-        event: "reopen_playing",
+        "state": "pre-season",
+        "expected": null,
+        "event": "reopen_playing"
       },
       {
-        state: "drafting",
-        expected: null,
-        event: "start_draft",
+        "state": "drafting",
+        "expected": null,
+        "event": "start_draft"
       },
       {
-        state: "drafting",
-        expected: "pre-season",
-        event: "pause_to_preseason",
+        "state": "drafting",
+        "expected": "pre-season",
+        "event": "pause_to_preseason"
       },
       {
-        state: "drafting",
-        expected: "playing",
-        event: "start_playing",
+        "state": "drafting",
+        "expected": "playing",
+        "event": "start_playing"
       },
       {
-        state: "drafting",
-        expected: null,
-        event: "finish_season",
+        "state": "drafting",
+        "expected": null,
+        "event": "finish_season"
       },
       {
-        state: "drafting",
-        expected: null,
-        event: "reopen_playing",
+        "state": "drafting",
+        "expected": null,
+        "event": "reopen_playing"
       },
       {
-        state: "playing",
-        expected: null,
-        event: "start_draft",
+        "state": "playing",
+        "expected": null,
+        "event": "start_draft"
       },
       {
-        state: "playing",
-        expected: null,
-        event: "pause_to_preseason",
+        "state": "playing",
+        "expected": null,
+        "event": "pause_to_preseason"
       },
       {
-        state: "playing",
-        expected: null,
-        event: "start_playing",
+        "state": "playing",
+        "expected": null,
+        "event": "start_playing"
       },
       {
-        state: "playing",
-        expected: "finished",
-        event: "finish_season",
+        "state": "playing",
+        "expected": "finished",
+        "event": "finish_season"
       },
       {
-        state: "playing",
-        expected: null,
-        event: "reopen_playing",
+        "state": "playing",
+        "expected": null,
+        "event": "reopen_playing"
       },
       {
-        state: "finished",
-        expected: null,
-        event: "start_draft",
+        "state": "finished",
+        "expected": null,
+        "event": "start_draft"
       },
       {
-        state: "finished",
-        expected: null,
-        event: "pause_to_preseason",
+        "state": "finished",
+        "expected": null,
+        "event": "pause_to_preseason"
       },
       {
-        state: "finished",
-        expected: null,
-        event: "start_playing",
+        "state": "finished",
+        "expected": null,
+        "event": "start_playing"
       },
       {
-        state: "finished",
-        expected: null,
-        event: "finish_season",
+        "state": "finished",
+        "expected": null,
+        "event": "finish_season"
       },
       {
-        state: "finished",
-        expected: "playing",
-        event: "reopen_playing",
-      },
+        "state": "finished",
+        "expected": "playing",
+        "event": "reopen_playing"
+      }
     ],
-    machine: "SluggersSeason",
+    "machine": "SluggersSeason"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "upcoming",
-        expected: "live",
-        event: "start_match",
+        "state": "upcoming",
+        "expected": "live",
+        "event": "start_match"
       },
       {
-        state: "upcoming",
-        expected: null,
-        event: "revert_upcoming",
+        "state": "upcoming",
+        "expected": null,
+        "event": "revert_upcoming"
       },
       {
-        state: "upcoming",
-        expected: null,
-        event: "finish_match",
+        "state": "upcoming",
+        "expected": null,
+        "event": "finish_match"
       },
       {
-        state: "upcoming",
-        expected: null,
-        event: "reopen_live",
+        "state": "upcoming",
+        "expected": null,
+        "event": "reopen_live"
       },
       {
-        state: "live",
-        expected: null,
-        event: "start_match",
+        "state": "live",
+        "expected": null,
+        "event": "start_match"
       },
       {
-        state: "live",
-        expected: "upcoming",
-        event: "revert_upcoming",
+        "state": "live",
+        "expected": "upcoming",
+        "event": "revert_upcoming"
       },
       {
-        state: "live",
-        expected: "finished",
-        event: "finish_match",
+        "state": "live",
+        "expected": "finished",
+        "event": "finish_match"
       },
       {
-        state: "live",
-        expected: null,
-        event: "reopen_live",
+        "state": "live",
+        "expected": null,
+        "event": "reopen_live"
       },
       {
-        state: "finished",
-        expected: null,
-        event: "start_match",
+        "state": "finished",
+        "expected": null,
+        "event": "start_match"
       },
       {
-        state: "finished",
-        expected: null,
-        event: "revert_upcoming",
+        "state": "finished",
+        "expected": null,
+        "event": "revert_upcoming"
       },
       {
-        state: "finished",
-        expected: null,
-        event: "finish_match",
+        "state": "finished",
+        "expected": null,
+        "event": "finish_match"
       },
       {
-        state: "finished",
-        expected: "live",
-        event: "reopen_live",
-      },
+        "state": "finished",
+        "expected": "live",
+        "event": "reopen_live"
+      }
     ],
-    machine: "SluggersMatch",
+    "machine": "SluggersMatch"
   },
   {
-    vectors: [
+    "vectors": [
       {
-        state: "pending",
-        expected: "accepted",
-        event: "accept",
+        "state": "pending",
+        "expected": "accepted",
+        "event": "accept"
       },
       {
-        state: "pending",
-        expected: "denied",
-        event: "deny",
+        "state": "pending",
+        "expected": "denied",
+        "event": "deny"
       },
       {
-        state: "pending",
-        expected: "cancelled",
-        event: "cancel",
+        "state": "pending",
+        "expected": "cancelled",
+        "event": "cancel"
       },
       {
-        state: "accepted",
-        expected: null,
-        event: "accept",
+        "state": "accepted",
+        "expected": null,
+        "event": "accept"
       },
       {
-        state: "accepted",
-        expected: null,
-        event: "deny",
+        "state": "accepted",
+        "expected": null,
+        "event": "deny"
       },
       {
-        state: "accepted",
-        expected: null,
-        event: "cancel",
+        "state": "accepted",
+        "expected": null,
+        "event": "cancel"
       },
       {
-        state: "denied",
-        expected: null,
-        event: "accept",
+        "state": "denied",
+        "expected": null,
+        "event": "accept"
       },
       {
-        state: "denied",
-        expected: null,
-        event: "deny",
+        "state": "denied",
+        "expected": null,
+        "event": "deny"
       },
       {
-        state: "denied",
-        expected: null,
-        event: "cancel",
+        "state": "denied",
+        "expected": null,
+        "event": "cancel"
       },
       {
-        state: "cancelled",
-        expected: null,
-        event: "accept",
+        "state": "cancelled",
+        "expected": null,
+        "event": "accept"
       },
       {
-        state: "cancelled",
-        expected: null,
-        event: "deny",
+        "state": "cancelled",
+        "expected": null,
+        "event": "deny"
       },
       {
-        state: "cancelled",
-        expected: null,
-        event: "cancel",
-      },
+        "state": "cancelled",
+        "expected": null,
+        "event": "cancel"
+      }
     ],
-    machine: "SluggersTrade",
-  },
+    "machine": "SluggersTrade"
+  }
 ];
 
 export const ROW_TRANSITION_DRT_VECTORS: readonly RowTransitionDrtVector[] = [
   {
-    pk: "job-new-1",
-    label: "insert into authorized tenant scope",
-    kind: "upsert",
-    inputScope: "acme",
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: "acme",
-    expectedAllowed: true,
-    existingScope: null,
-    dbScope: null,
-    dbHasRow: false,
-    actorDid: "did:plc:bob",
+    "pk": "job-new-1",
+    "label": "insert into authorized tenant scope",
+    "kind": "upsert",
+    "inputScope": "acme",
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": "acme",
+    "expectedAllowed": true,
+    "existingScope": null,
+    "dbScope": null,
+    "dbHasRow": false,
+    "actorDid": "did:plc:bob"
   },
   {
-    pk: "job-new-2",
-    label: "adversarial: insert into foreign tenant scope denied",
-    kind: "upsert",
-    inputScope: "beta",
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: null,
-    expectedAllowed: false,
-    existingScope: null,
-    dbScope: null,
-    dbHasRow: false,
-    actorDid: "did:plc:bob",
+    "pk": "job-new-2",
+    "label": "adversarial: insert into foreign tenant scope denied",
+    "kind": "upsert",
+    "inputScope": "beta",
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": null,
+    "expectedAllowed": false,
+    "existingScope": null,
+    "dbScope": null,
+    "dbHasRow": false,
+    "actorDid": "did:plc:bob"
   },
   {
-    pk: "ev-global-1",
-    label: "insert global null-scope row by superadmin allowed",
-    kind: "upsert",
-    inputScope: null,
-    guardRel: "manage_events",
-    guardObjType: "entity",
-    expectedNextScope: null,
-    expectedAllowed: true,
-    existingScope: null,
-    dbScope: null,
-    dbHasRow: false,
-    actorDid: "did:plc:jack",
+    "pk": "ev-global-1",
+    "label": "insert global null-scope row by superadmin allowed",
+    "kind": "upsert",
+    "inputScope": null,
+    "guardRel": "manage_events",
+    "guardObjType": "entity",
+    "expectedNextScope": null,
+    "expectedAllowed": true,
+    "existingScope": null,
+    "dbScope": null,
+    "dbHasRow": false,
+    "actorDid": "did:plc:jack"
   },
   {
-    pk: "job-global-1",
-    label: "adversarial: insert global null-scope row by tenant mod denied",
-    kind: "upsert",
-    inputScope: null,
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: null,
-    expectedAllowed: false,
-    existingScope: null,
-    dbScope: null,
-    dbHasRow: false,
-    actorDid: "did:plc:bob",
+    "pk": "job-global-1",
+    "label": "adversarial: insert global null-scope row by tenant mod denied",
+    "kind": "upsert",
+    "inputScope": null,
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": null,
+    "expectedAllowed": false,
+    "existingScope": null,
+    "dbScope": null,
+    "dbHasRow": false,
+    "actorDid": "did:plc:bob"
   },
   {
-    pk: "job-acme-1",
-    label: "update existing row in authorized scope",
-    kind: "upsert",
-    inputScope: "acme",
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: "acme",
-    expectedAllowed: true,
-    existingScope: "acme",
-    dbScope: "acme",
-    dbHasRow: true,
-    actorDid: "did:plc:bob",
+    "pk": "job-acme-1",
+    "label": "update existing row in authorized scope",
+    "kind": "upsert",
+    "inputScope": "acme",
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": "acme",
+    "expectedAllowed": true,
+    "existingScope": "acme",
+    "dbScope": "acme",
+    "dbHasRow": true,
+    "actorDid": "did:plc:bob"
   },
   {
-    pk: "job-acme-1",
-    label:
-      "adversarial: cross-tenant PK overwrite with attacker inputScope denied",
-    kind: "upsert",
-    inputScope: "beta",
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: null,
-    expectedAllowed: false,
-    existingScope: "acme",
-    dbScope: "acme",
-    dbHasRow: true,
-    actorDid: "did:plc:carol",
+    "pk": "job-acme-1",
+    "label": "adversarial: cross-tenant PK overwrite with attacker inputScope denied",
+    "kind": "upsert",
+    "inputScope": "beta",
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": null,
+    "expectedAllowed": false,
+    "existingScope": "acme",
+    "dbScope": "acme",
+    "dbHasRow": true,
+    "actorDid": "did:plc:carol"
   },
   {
-    pk: "job-acme-1",
-    label:
-      "adversarial: cross-tenant reparenting to unauthorized target scope denied",
-    kind: "upsert",
-    inputScope: "beta",
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: null,
-    expectedAllowed: false,
-    existingScope: "acme",
-    dbScope: "acme",
-    dbHasRow: true,
-    actorDid: "did:plc:bob",
+    "pk": "job-acme-1",
+    "label": "adversarial: cross-tenant reparenting to unauthorized target scope denied",
+    "kind": "upsert",
+    "inputScope": "beta",
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": null,
+    "expectedAllowed": false,
+    "existingScope": "acme",
+    "dbScope": "acme",
+    "dbHasRow": true,
+    "actorDid": "did:plc:bob"
   },
   {
-    pk: "job-acme-1",
-    label: "legitimate bilateral reparenting across two authorized scopes",
-    kind: "upsert",
-    inputScope: "technl",
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: "technl",
-    expectedAllowed: true,
-    existingScope: "acme",
-    dbScope: "acme",
-    dbHasRow: true,
-    actorDid: "did:plc:alice",
+    "pk": "job-acme-1",
+    "label": "legitimate bilateral reparenting across two authorized scopes",
+    "kind": "upsert",
+    "inputScope": "technl",
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": "technl",
+    "expectedAllowed": true,
+    "existingScope": "acme",
+    "dbScope": "acme",
+    "dbHasRow": true,
+    "actorDid": "did:plc:alice"
   },
   {
-    pk: "ev-global-1",
-    label:
-      "adversarial: tenant mod cannot hijack existing global null-scope row",
-    kind: "upsert",
-    inputScope: "acme",
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: null,
-    expectedAllowed: false,
-    existingScope: null,
-    dbScope: null,
-    dbHasRow: true,
-    actorDid: "did:plc:bob",
+    "pk": "ev-global-1",
+    "label": "adversarial: tenant mod cannot hijack existing global null-scope row",
+    "kind": "upsert",
+    "inputScope": "acme",
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": null,
+    "expectedAllowed": false,
+    "existingScope": null,
+    "dbScope": null,
+    "dbHasRow": true,
+    "actorDid": "did:plc:bob"
   },
   {
-    pk: "job-acme-1",
-    label: "adversarial: cross-tenant delete with spoofed inputScope denied",
-    kind: "delete",
-    inputScope: "beta",
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: null,
-    expectedAllowed: false,
-    existingScope: "acme",
-    dbScope: "acme",
-    dbHasRow: true,
-    actorDid: "did:plc:carol",
+    "pk": "job-acme-1",
+    "label": "adversarial: cross-tenant delete with spoofed inputScope denied",
+    "kind": "delete",
+    "inputScope": "beta",
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": null,
+    "expectedAllowed": false,
+    "existingScope": "acme",
+    "dbScope": "acme",
+    "dbHasRow": true,
+    "actorDid": "did:plc:carol"
   },
   {
-    pk: "job-acme-1",
-    label:
-      "authorized scoped delete omitting inputScope succeeds via existingScope",
-    kind: "delete",
-    inputScope: null,
-    guardRel: "moderator",
-    guardObjType: "entity",
-    expectedNextScope: null,
-    expectedAllowed: true,
-    existingScope: "acme",
-    dbScope: "acme",
-    dbHasRow: true,
-    actorDid: "did:plc:bob",
-  },
+    "pk": "job-acme-1",
+    "label": "authorized scoped delete omitting inputScope succeeds via existingScope",
+    "kind": "delete",
+    "inputScope": null,
+    "guardRel": "moderator",
+    "guardObjType": "entity",
+    "expectedNextScope": null,
+    "expectedAllowed": true,
+    "existingScope": "acme",
+    "dbScope": "acme",
+    "dbHasRow": true,
+    "actorDid": "did:plc:bob"
+  }
 ];
 
 export const PARENT_MINT_DRT_VECTORS: readonly ParentMintDrtVector[] = [
   {
-    relatedEntityKind: "company",
-    relatedEntityId: "technl",
-    probeRel: "moderator",
-    probeEntityId: "beta",
-    probeBefore: true,
-    probeAfter: true,
-    label: "superadmin may link company under company",
-    expectedAllowed: true,
-    entityKind: "company",
-    entityId: "acme",
-    actorDid: "did:plc:jack",
+    "relatedEntityKind": "company",
+    "relatedEntityId": "technl",
+    "probeRel": "moderator",
+    "probeEntityId": "beta",
+    "probeBefore": true,
+    "probeAfter": true,
+    "label": "superadmin may link company under company",
+    "expectedAllowed": true,
+    "entityKind": "company",
+    "entityId": "acme",
+    "actorDid": "did:plc:jack"
   },
   {
-    relatedEntityKind: "umbrella",
-    relatedEntityId: "technl",
-    probeRel: "manage_entities",
-    probeEntityId: "beta",
-    probeBefore: false,
-    probeAfter: false,
-    label:
-      "umbrella admin managing both child company and umbrella may mint parent",
-    expectedAllowed: true,
-    entityKind: "company",
-    entityId: "acme",
-    actorDid: "did:plc:alice",
+    "relatedEntityKind": "umbrella",
+    "relatedEntityId": "technl",
+    "probeRel": "manage_entities",
+    "probeEntityId": "beta",
+    "probeBefore": false,
+    "probeAfter": false,
+    "label": "umbrella admin managing both child company and umbrella may mint parent",
+    "expectedAllowed": true,
+    "entityKind": "company",
+    "entityId": "acme",
+    "actorDid": "did:plc:alice"
   },
   {
-    relatedEntityKind: "umbrella",
-    relatedEntityId: "technl",
-    probeRel: "manage_entities",
-    probeEntityId: "beta",
-    probeBefore: false,
-    probeAfter: false,
-    label: "adversarial: unilateral parent hijack of foreign company denied",
-    expectedAllowed: false,
-    entityKind: "company",
-    entityId: "beta",
-    actorDid: "did:plc:alice",
+    "relatedEntityKind": "umbrella",
+    "relatedEntityId": "technl",
+    "probeRel": "manage_entities",
+    "probeEntityId": "beta",
+    "probeBefore": false,
+    "probeAfter": false,
+    "label": "adversarial: unilateral parent hijack of foreign company denied",
+    "expectedAllowed": false,
+    "entityKind": "company",
+    "entityId": "beta",
+    "actorDid": "did:plc:alice"
   },
   {
-    relatedEntityKind: "company",
-    relatedEntityId: "technl",
-    probeRel: "moderator",
-    probeEntityId: "beta",
-    probeBefore: false,
-    probeAfter: false,
-    label:
-      "adversarial: non-system admin linking two non-umbrella companies denied parent tuple",
-    expectedAllowed: false,
-    entityKind: "company",
-    entityId: "acme",
-    actorDid: "did:plc:alice",
+    "relatedEntityKind": "company",
+    "relatedEntityId": "technl",
+    "probeRel": "moderator",
+    "probeEntityId": "beta",
+    "probeBefore": false,
+    "probeAfter": false,
+    "label": "adversarial: non-system admin linking two non-umbrella companies denied parent tuple",
+    "expectedAllowed": false,
+    "entityKind": "company",
+    "entityId": "acme",
+    "actorDid": "did:plc:alice"
   },
   {
-    relatedEntityKind: "umbrella",
-    relatedEntityId: "technl",
-    probeRel: "moderator",
-    probeEntityId: "beta",
-    probeBefore: false,
-    probeAfter: false,
-    label: "adversarial: self-parent cycle denied",
-    expectedAllowed: false,
-    entityKind: "company",
-    entityId: "technl",
-    actorDid: "did:plc:alice",
-  },
+    "relatedEntityKind": "umbrella",
+    "relatedEntityId": "technl",
+    "probeRel": "moderator",
+    "probeEntityId": "beta",
+    "probeBefore": false,
+    "probeAfter": false,
+    "label": "adversarial: self-parent cycle denied",
+    "expectedAllowed": false,
+    "entityKind": "company",
+    "entityId": "technl",
+    "actorDid": "did:plc:alice"
+  }
 ];
+
+export const STORAGE_DRT_VECTORS: IrStorageDrtVectors = {
+  "transformCases": [
+    {
+      "transform": {
+        "kind": "identity"
+      },
+      "raw": "jack/photo.png",
+      "label": "identity",
+      "expectedInverted": "jack/photo.png",
+      "expectedApplied": "jack/photo.png"
+    },
+    {
+      "transform": {
+        "toPrefix": "harbour/",
+        "kind": "rewritePrefix",
+        "fromPrefix": "/media/"
+      },
+      "raw": "/media/logos/acme.webp",
+      "label": "rewrite-harbour",
+      "expectedInverted": "/media/logos/acme.webp",
+      "expectedApplied": "harbour/logos/acme.webp"
+    },
+    {
+      "transform": {
+        "toPrefix": "harbour/",
+        "kind": "rewritePrefix",
+        "fromPrefix": "/media/"
+      },
+      "raw": "harbour/logos/acme.webp",
+      "label": "rewrite-passthru",
+      "expectedInverted": "/media/logos/acme.webp",
+      "expectedApplied": "harbour/logos/acme.webp"
+    }
+  ],
+  "matchPrefixCases": [
+    {
+      "key": "jack/sample.png",
+      "expectedRuleId": "site-media-jack",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "jack/nested/sub/item.webp",
+      "expectedRuleId": "site-media-jack",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "steve/sample.png",
+      "expectedRuleId": "site-media-steve",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "steve/nested/sub/item.webp",
+      "expectedRuleId": "site-media-steve",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "rotund/sample.png",
+      "expectedRuleId": "site-media-rotund",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "rotund/nested/sub/item.webp",
+      "expectedRuleId": "site-media-rotund",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "camera/sample.png",
+      "expectedRuleId": "site-media-camera",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "camera/nested/sub/item.webp",
+      "expectedRuleId": "site-media-camera",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "jack/ref/sample.png",
+      "expectedRuleId": "ref-board-media",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "jack/ref/nested/sub/item.webp",
+      "expectedRuleId": "ref-board-media",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "harbour/sample.png",
+      "expectedRuleId": "harbour-media",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "harbour/nested/sub/item.webp",
+      "expectedRuleId": "harbour-media",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "harbour/pdfs/sample.png",
+      "expectedRuleId": "harbour-pdfs",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "harbour/pdfs/nested/sub/item.webp",
+      "expectedRuleId": "harbour-pdfs",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "_runtime/8mb/sample.png",
+      "expectedRuleId": "plugin-8mb-runtime",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "_runtime/8mb/nested/sub/item.webp",
+      "expectedRuleId": "plugin-8mb-runtime",
+      "bucketName": "harrhy-media"
+    },
+    {
+      "key": "sample.png",
+      "expectedRuleId": "andrew-media",
+      "bucketName": "andrew-media"
+    },
+    {
+      "key": "nested/sub/item.webp",
+      "expectedRuleId": "andrew-media",
+      "bucketName": "andrew-media"
+    },
+    {
+      "key": "sample.png",
+      "expectedRuleId": "luke-media",
+      "bucketName": "luke-media"
+    },
+    {
+      "key": "nested/sub/item.webp",
+      "expectedRuleId": "luke-media",
+      "bucketName": "luke-media"
+    },
+    {
+      "key": "sample.png",
+      "expectedRuleId": "fourm-media",
+      "bucketName": "harrhy-fourm"
+    },
+    {
+      "key": "nested/sub/item.webp",
+      "expectedRuleId": "fourm-media",
+      "bucketName": "harrhy-fourm"
+    },
+    {
+      "key": "sample.png",
+      "expectedRuleId": "artbin-files",
+      "bucketName": "harrhy-artbin"
+    },
+    {
+      "key": "nested/sub/item.webp",
+      "expectedRuleId": "artbin-files",
+      "bucketName": "harrhy-artbin"
+    },
+    {
+      "key": "sample.png",
+      "expectedRuleId": "sluggers-assets",
+      "bucketName": "harrhy-sluggers"
+    },
+    {
+      "key": "nested/sub/item.webp",
+      "expectedRuleId": "sluggers-assets",
+      "bucketName": "harrhy-sluggers"
+    },
+    {
+      "key": "plow/positions/sample.png",
+      "expectedRuleId": "plow-positions",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "plow/positions/nested/sub/item.webp",
+      "expectedRuleId": "plow-positions",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "plow/cameras/sample.png",
+      "expectedRuleId": "plow-cameras",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "plow/cameras/nested/sub/item.webp",
+      "expectedRuleId": "plow-cameras",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "plow/weather/radar/sample.png",
+      "expectedRuleId": "plow-radar",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "plow/weather/radar/nested/sub/item.webp",
+      "expectedRuleId": "plow-radar",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "plow/transit/metrobus/sample.png",
+      "expectedRuleId": "plow-transit",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "plow/transit/metrobus/nested/sub/item.webp",
+      "expectedRuleId": "plow-transit",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "marine/sample.png",
+      "expectedRuleId": "plow-marine",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "marine/nested/sub/item.webp",
+      "expectedRuleId": "plow-marine",
+      "bucketName": "harrhy-plow"
+    },
+    {
+      "key": "plow/cameras/sample.png",
+      "expectedRuleId": "plow-cold-cameras",
+      "bucketName": "harrhy-plow-cold"
+    },
+    {
+      "key": "plow/cameras/nested/sub/item.webp",
+      "expectedRuleId": "plow-cold-cameras",
+      "bucketName": "harrhy-plow-cold"
+    },
+    {
+      "key": "logs/sample.png",
+      "expectedRuleId": "telemetry-logs",
+      "bucketName": "harrhy-telemetry"
+    },
+    {
+      "key": "logs/nested/sub/item.webp",
+      "expectedRuleId": "telemetry-logs",
+      "bucketName": "harrhy-telemetry"
+    },
+    {
+      "key": "geo/sample.png",
+      "expectedRuleId": "telemetry-geo",
+      "bucketName": "harrhy-telemetry"
+    },
+    {
+      "key": "geo/nested/sub/item.webp",
+      "expectedRuleId": "telemetry-geo",
+      "bucketName": "harrhy-telemetry"
+    }
+  ],
+  "activeAssetCases": [
+    {
+      "filename": "photo.png",
+      "expectedActive": false,
+      "contentType": "image/png"
+    },
+    {
+      "filename": "xss.svg",
+      "expectedActive": true,
+      "contentType": "image/png"
+    },
+    {
+      "filename": "image.png.svg",
+      "expectedActive": true,
+      "contentType": "image/png"
+    },
+    {
+      "filename": "doc.html",
+      "expectedActive": true,
+      "contentType": "application/octet-stream"
+    },
+    {
+      "filename": "feed.rss",
+      "expectedActive": true,
+      "contentType": "application/octet-stream"
+    },
+    {
+      "filename": "transform.xslt",
+      "expectedActive": true,
+      "contentType": "application/octet-stream"
+    },
+    {
+      "filename": "math.mml",
+      "expectedActive": true,
+      "contentType": "application/octet-stream"
+    },
+    {
+      "filename": "notes.txt",
+      "expectedActive": false,
+      "contentType": "text/plain; charset=utf-8"
+    },
+    {
+      "filename": "custom.bin",
+      "expectedActive": true,
+      "contentType": "application/vnd.foo+xml"
+    },
+    {
+      "filename": "script.bin",
+      "expectedActive": true,
+      "contentType": "text/javascript"
+    },
+    {
+      "filename": "script.mjs",
+      "expectedActive": true,
+      "contentType": null
+    },
+    {
+      "filename": "resume.pdf",
+      "expectedActive": false,
+      "contentType": "application/pdf"
+    },
+    {
+      "filename": "archive.ndjson.gz",
+      "expectedActive": false,
+      "contentType": "application/x-ndjson"
+    }
+  ]
+};

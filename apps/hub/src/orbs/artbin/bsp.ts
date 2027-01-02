@@ -13,10 +13,10 @@ import type { ArtbinFileRow } from "./store.ts";
 
 export type ModelFormat = "md2" | "md5mesh" | "ase" | "obj" | "gltf" | "glb";
 
-export type ArtbinAssetCandidate = Pick<
-  ArtbinFileRow,
-  "id" | "name" | "path"
-> & {
+export type ArtbinAssetCandidate = {
+  readonly id: string;
+  readonly name: string;
+  readonly path: string;
   readonly folder_id?: string;
   readonly mime_type?: string;
   readonly kind?: string;

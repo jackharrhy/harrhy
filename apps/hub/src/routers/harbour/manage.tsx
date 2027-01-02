@@ -43,6 +43,7 @@ import {
   resolveSafeManageReturnPath,
 } from "./portal.tsx";
 import type { HarbourMediaAsset } from "../../orbs/harbour/store/types.ts";
+import { sniffActiveMarkupBytes } from "@harrhy/orbit/http";
 import {
   ALLOWED_IMAGE_TYPES,
   HARBOUR_MEDIA_PREFIX,
@@ -59,22 +60,6 @@ import {
 const RASTER_MEDIA_KEY_EXT_RE = /\.(?:webp|png|jpe?g|gif|avif)$/i;
 const FORBIDDEN_UPLOAD_FILENAME_RE =
   /\.(?:svgz?|x?html?|xml|m?js|cjs|css|php|swf)$/i;
-
-function looksLikeActiveMarkupBytes(buf: ArrayBuffer): boolean {
-  const probe = new Uint8Array(buf, 0, Math.min(buf.byteLength, 256));
-  const head = new TextDecoder("utf-8", { fatal: false })
-    .decode(probe)
-    .trimStart()
-    .toLowerCase();
-  return (
-    head.startsWith("<svg") ||
-    head.startsWith("<?xml") ||
-    head.startsWith("<!doctype") ||
-    head.startsWith("<html") ||
-    head.startsWith("<script") ||
-    head.startsWith("<!--")
-  );
-}
 
 const FRIENDLY_OP_NOTICES: Record<string, string> = {
   moderateJob: "Updated job review status.",
@@ -344,11 +329,11 @@ export function createManageActions(
         return jsonResponse({ error: "Unauthorized" }, 401);
       }
       const capabilities = await client.getActorCapabilities(session.did);
-      const hasAnyAccess =
+      const canUploadMedia =
         capabilities.isSuperadmin ||
-        capabilities.systemCapabilities.length > 0 ||
+        capabilities.systemCapabilities.some((cap) => cap !== "read_analytics") ||
         capabilities.managedEntityIds.length > 0;
-      if (!hasAnyAccess) {
+      if (!canUploadMedia) {
         return jsonResponse({ error: "Forbidden" }, 403);
       }
       if (capabilities.isSuperadmin) {
@@ -418,7 +403,7 @@ export function createManageActions(
         targetKey = `${HARBOUR_MEDIA_PREFIX}${folder}/${slug}-${suffix}.${extForMime(mime)}`;
       }
       const bytes = await file.arrayBuffer();
-      if (looksLikeActiveMarkupBytes(bytes)) {
+      if (sniffActiveMarkupBytes(new Uint8Array(bytes))) {
         return jsonResponse(
           {
             error:

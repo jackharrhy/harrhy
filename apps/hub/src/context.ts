@@ -26,6 +26,10 @@ import {
   getCookieDomain,
   isAllowedBounceOrigin,
 } from "./host-routing.ts";
+import {
+  createHubStorageContract,
+  type HubStorageContract,
+} from "./storage/contract.ts";
 import { createPluginOrbClient } from "./plugins/orbs.ts";
 import { ALL_SITE_PLUGINS } from "./plugins/registry.tsx";
 import {
@@ -71,6 +75,7 @@ export function reveal<T>(secret: Redacted<T>): T {
 
 export interface HubContext {
   readonly env: HubEnv;
+  readonly storage: HubStorageContract;
   readonly secrets: {
     readonly sessionSecret: Redacted;
     readonly lastFmApiKey: Redacted | null;
@@ -248,6 +253,7 @@ export function createHubContext(env: HubEnv): HubContext {
       getBucket: (siteId) => getSiteMediaBucket(env, siteId),
       mediaKey: (siteId, safeName) => siteMediaKey(siteId, safeName),
     },
+    storage: createHubStorageContract(env),
     auth: {
       readSession: readAnnotatedSession,
       getKv: () => createAuthStoreKv(env),

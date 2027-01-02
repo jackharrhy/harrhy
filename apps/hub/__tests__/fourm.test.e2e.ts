@@ -4,6 +4,7 @@ import * as assert from "remix/assert";
 import { createTestServer } from "remix/node-fetch-server/test";
 import { it, type TestContext } from "remix/test";
 import type { PdsSession } from "@harrhy/atproto";
+import { unsafeStorageDbValue } from "@harrhy/orbit/storage";
 import { createFourmStore } from "../src/orbs/fourm/store/index.ts";
 import { createFourmRouter } from "../src/routers/fourm/index.ts";
 import { resetRateLimits } from "../src/shared/rate-limit.ts";
@@ -146,7 +147,7 @@ async function setupFourmE2E(t: TestContext) {
         {
           id: 1,
           user_id: 1,
-          storage_path: "jack/cat.png",
+          storage_path: unsafeStorageDbValue<"fourm-media">("jack/cat.png"),
           mime_type: "image/png",
           width: 100,
           height: 100,

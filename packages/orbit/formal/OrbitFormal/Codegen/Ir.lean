@@ -3,6 +3,7 @@ import OrbitFormal.Types
 import OrbitFormal.Semantics.Zanzibar
 import OrbitFormal.Semantics.StateMachine
 import OrbitFormal.Semantics.Operations
+import OrbitFormal.Semantics.Topology
 
 /-!
 # Generic `Lean.ToJson` Intermediate Representation Serializer (`OrbitIrBundle`)
@@ -233,12 +234,42 @@ instance : ToJson ContentUrlRule where
     , ("extractor", toJson cr.extractor), ("canonicalPrefix", toJson cr.canonicalPrefix)
     , ("forbiddenLegacyPrefixes", toJson cr.forbiddenLegacyPrefixes) ]
 
+instance : ToJson CapabilityTarget where
+  toJson
+    | .systemOrStatic oid => Json.mkObj [("kind", "systemOrStatic"), ("objectId", toJson oid)]
+    | .fromLeadingSegment => Json.mkObj [("kind", "fromLeadingSegment")]
+    | .anyInstance => Json.mkObj [("kind", "anyInstance")]
+
+instance : ToJson WritePolicy where
+  toJson
+    | .orbInternal => Json.mkObj [("kind", "orbInternal")]
+    | .operator => Json.mkObj [("kind", "operator")]
+    | .authenticated isScoped => Json.mkObj [("kind", "authenticated"), ("scopedToActor", toJson isScoped)]
+    | .capability modelId objType rel target => Json.mkObj
+        [ ("kind", "capability"), ("modelId", toJson modelId)
+        , ("objectType", toJson objType), ("relation", toJson rel)
+        , ("target", toJson target) ]
+
+instance : ToJson BlobKeyShape where
+  toJson
+    | .flatFile => Json.mkObj [("kind", "flatFile")]
+    | .nestedPath => Json.mkObj [("kind", "nestedPath")]
+    | .scopedSegment seg => Json.mkObj [("kind", "scopedSegment"), ("segmentName", toJson seg)]
+    | .timePartitioned scopeSeg style => Json.mkObj
+        [ ("kind", "timePartitioned"), ("scopeSegment", toJson scopeSeg)
+        , ("style", toJson style.label) ]
+
 instance : ToJson BucketPrefixSpec where
   toJson bp := Json.mkObj
     [ ("id", toJson bp.id), ("bucketName", toJson bp.bucketName)
     , ("prefix", toJson bp.keyPrefix), ("parentRuleId", toJson bp.parentRuleId)
     , ("ownership", toJson bp.ownership), ("contentRules", toJson bp.contentRules)
-    , ("graceHours", toJson bp.graceHours), ("auditSchedule", toJson bp.auditSchedule.label) ]
+    , ("graceHours", toJson bp.graceHours), ("auditSchedule", toJson bp.auditSchedule.label)
+    , ("writePolicy", toJson bp.writePolicy), ("readPolicy", toJson bp.readPolicy.label)
+    , ("keyShape", toJson bp.keyShape), ("publicUrlPrefix", toJson bp.publicUrlPrefix)
+    , ("allowActiveContent", toJson bp.allowActiveContent)
+    , ("maxBytes", toJson bp.maxBytes), ("immutable", toJson bp.immutable)
+    , ("allowedContentTypes", toJson bp.allowedContentTypes), ("allowedExtensions", toJson bp.allowedExtensions) ]
 
 private def tupleToJson (t : Tuple) : Json :=
   Json.mkObj <|
@@ -293,6 +324,49 @@ private def evalParentMintJson (store : Store) (c : ParentMintCase) : Json :=
     , ("expectedAllowed", toJson allowed), ("probeEntityId", toJson c.probeEntityId)
     , ("probeRel", toJson c.probeRel), ("probeBefore", toJson probeBefore), ("probeAfter", toJson probeAfter) ]
 
+private def evalStorageDrtJson (specs : List BucketPrefixSpec) : Json :=
+  let matchInputs : List (String × String) :=
+    specs.flatMap fun s =>
+      [ (s.bucketName, s.keyPrefix ++ "sample.png")
+      , (s.bucketName, s.keyPrefix ++ "nested/sub/item.webp") ]
+  let matchCases := matchInputs.map fun (b, k) =>
+    let expected := (OrbitFormal.Semantics.Topology.matchPrefixRule specs b k).map (·.id)
+    Json.mkObj [("bucketName", toJson b), ("key", toJson k), ("expectedRuleId", toJson expected)]
+  let transformCases : List Json :=
+    [ ("identity", KeyTransform.identity, "jack/photo.png")
+    , ("rewrite-harbour", KeyTransform.rewritePrefix "/media/" "harbour/", "/media/logos/acme.webp")
+    , ("rewrite-passthru", KeyTransform.rewritePrefix "/media/" "harbour/", "harbour/logos/acme.webp")
+    ].map fun (label, t, raw) =>
+      let applied := String.ofList (OrbitFormal.Semantics.Topology.applyKeyTransformChars t raw.toList)
+      let inverted := String.ofList (OrbitFormal.Semantics.Topology.invertKeyTransformChars t applied.toList)
+      Json.mkObj
+        [ ("label", toJson label), ("transform", toJson t), ("raw", toJson raw)
+        , ("expectedApplied", toJson applied), ("expectedInverted", toJson inverted) ]
+  let activeAssetCases : List Json :=
+    [ ("photo.png", some "image/png")
+    , ("xss.svg", some "image/png")
+    , ("image.png.svg", some "image/png")
+    , ("doc.html", some "application/octet-stream")
+    , ("feed.rss", some "application/octet-stream")
+    , ("transform.xslt", some "application/octet-stream")
+    , ("math.mml", some "application/octet-stream")
+    , ("notes.txt", some "text/plain; charset=utf-8")
+    , ("custom.bin", some "application/vnd.foo+xml")
+    , ("script.bin", some "text/javascript")
+    , ("script.mjs", none)
+    , ("resume.pdf", some "application/pdf")
+    , ("archive.ndjson.gz", some "application/x-ndjson")
+    ].map fun (filename, ct) =>
+      let expected :=
+        OrbitFormal.Semantics.Topology.isForbiddenActiveExt filename ||
+        (match ct with | some c => OrbitFormal.Semantics.Topology.isActiveMimeEssence c | none => false)
+      Json.mkObj
+        [ ("filename", toJson filename), ("contentType", toJson ct), ("expectedActive", toJson expected) ]
+  Json.mkObj
+    [ ("matchPrefixCases", Json.arr matchCases.toArray)
+    , ("transformCases", Json.arr transformCases.toArray)
+    , ("activeAssetCases", Json.arr activeAssetCases.toArray) ]
+
 def buildIrJson (bundle : OrbitIrBundle) : Json :=
   let allTables := bundle.schemas.flatMap (·.tables)
   let allRelations := bundle.schemas.flatMap (·.relations)
@@ -319,7 +393,8 @@ def buildIrJson (bundle : OrbitIrBundle) : Json :=
         [ ("rebacScenarios", Json.arr (bundle.rebacScenarios.map evalScenarioJson).toArray)
         , ("machineSuites", Json.arr (bundle.machines.map evalMachineSuiteJson).toArray)
         , ("rowTransitions", Json.arr (bundle.rowTransitions.map (evalRowTransitionJson bundle.drtStore)).toArray)
-        , ("parentMints", Json.arr (bundle.parentMints.map (evalParentMintJson bundle.drtStore)).toArray) ]) ]
+        , ("parentMints", Json.arr (bundle.parentMints.map (evalParentMintJson bundle.drtStore)).toArray)
+        , ("storageVectors", evalStorageDrtJson bundle.bucketPrefixes) ]) ]
 
 def emitIrBundle (bundle : OrbitIrBundle) : String :=
   Json.pretty (buildIrJson bundle) ++ "\n"

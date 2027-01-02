@@ -2,13 +2,7 @@
 // Do not hand-edit — edit `formal/HarrhyFormal/Data/` and run `mise run formal`.
 
 export type ErrorIssueState = "open" | "acknowledged" | "resolved" | "ignored";
-export type ErrorIssueEvent =
-  | "acknowledge"
-  | "resolve"
-  | "ignore"
-  | "reopen"
-  | "error_seen"
-  | "error_seen_after_grace";
+export type ErrorIssueEvent = "acknowledge" | "resolve" | "ignore" | "reopen" | "error_seen" | "error_seen_after_grace";
 
 export const ERRORISSUE_INITIAL_STATE: ErrorIssueState = "open";
 

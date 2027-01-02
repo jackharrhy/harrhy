@@ -1,3 +1,5 @@
+import type { BucketLike } from "@harrhy/orbit/buckets";
+import { createSingleBucketInternalScope } from "../../storage/contract.ts";
 import { fetchFeed, type FeedFetch } from "../../shared/feed-fetch.ts";
 import { and, asc, desc, eq, gte, lt, lte, max } from "drizzle-orm";
 import {
@@ -242,14 +244,17 @@ export async function createWeatherStore(
         if (!PNG.every((b, i) => body[i] === b))
           throw new Error(`GeoMet sent a non-PNG ${kind.key} frame`);
         const key = radarKey(kind.key, at);
-        await bucket.put(key, body, {
+        const receipt = await createSingleBucketInternalScope(
+          "plow-radar",
+          bucket as unknown as BucketLike,
+        ).putExistingKey(key, body, {
           httpMetadata: { contentType: "image/png" },
         });
         db.insert(weatherFrames)
           .values({
             kind: kind.key,
             frame_at: at,
-            r2_key: key,
+            r2_key: receipt.dbValue,
             byte_size: body.byteLength,
           })
           .onConflictDoNothing()

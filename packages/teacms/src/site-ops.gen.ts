@@ -4,177 +4,227 @@ import type { OrbOperationSpec, OrbReadPolicy } from "@harrhy/orbit";
 
 export const TEACMS_OPERATIONS = {
   savePage: {
-    writes: ["site_pages"],
-    scopeCol: "site_id",
-    name: "savePage",
-    kind: "custom",
-    invalidates: ["pages"],
-    guard: {
-      relation: "editor",
-      objectType: "site",
+    "writes": [
+      "site_pages"
+    ],
+    "scopeCol": "site_id",
+    "name": "savePage",
+    "kind": "custom",
+    "invalidates": [
+      "pages"
+    ],
+    "guard": {
+      "relation": "editor",
+      "objectType": "site"
     },
-    group: "Pages",
-    description:
-      "Create or update a site page with TeaCMSPage visibility transition and ATProto sync",
-    audits: true,
+    "group": "Pages",
+    "description": "Create or update a site page with TeaCMSPage visibility transition and ATProto sync",
+    "audits": true
   },
   movePage: {
-    writes: ["site_pages", "site_pages"],
-    scopeCol: "site_id",
-    name: "movePage",
-    kind: "custom",
-    invalidates: ["pages"],
-    guard: {
-      relation: "editor",
-      objectType: "site",
+    "writes": [
+      "site_pages",
+      "site_pages"
+    ],
+    "scopeCol": "site_id",
+    "name": "movePage",
+    "kind": "custom",
+    "invalidates": [
+      "pages"
+    ],
+    "guard": {
+      "relation": "editor",
+      "objectType": "site"
     },
-    group: "Pages",
-    description: "Move or rename a site page route key and path",
-    audits: true,
+    "group": "Pages",
+    "description": "Move or rename a site page route key and path",
+    "audits": true
   },
   deletePage: {
-    writes: ["site_pages"],
-    scopeCol: "site_id",
-    name: "deletePage",
-    kind: "custom",
-    invalidates: ["pages"],
-    guard: {
-      relation: "editor",
-      objectType: "site",
+    "writes": [
+      "site_pages"
+    ],
+    "scopeCol": "site_id",
+    "name": "deletePage",
+    "kind": "custom",
+    "invalidates": [
+      "pages"
+    ],
+    "guard": {
+      "relation": "editor",
+      "objectType": "site"
     },
-    group: "Pages",
-    description:
-      "Delete a site page and mirror deletion for private ATProto Spaces",
-    audits: true,
+    "group": "Pages",
+    "description": "Delete a site page and mirror deletion for private ATProto Spaces",
+    "audits": true
   },
   clearPages: {
-    writes: ["site_pages"],
-    scopeCol: "site_id",
-    name: "clearPages",
-    kind: "custom",
-    invalidates: ["pages"],
-    guard: {
-      relation: "owner",
-      objectType: "site",
+    "writes": [
+      "site_pages"
+    ],
+    "scopeCol": "site_id",
+    "name": "clearPages",
+    "kind": "custom",
+    "invalidates": [
+      "pages"
+    ],
+    "guard": {
+      "relation": "owner",
+      "objectType": "site"
     },
-    group: "Pages",
-    description: "Delete all pages in the site",
-    audits: true,
+    "group": "Pages",
+    "description": "Delete all pages in the site",
+    "audits": true
   },
   registerAsset: {
-    writes: ["site_assets"],
-    scopeCol: "site_id",
-    name: "registerAsset",
-    kind: "custom",
-    invalidates: ["assets"],
-    guard: {
-      relation: "editor",
-      objectType: "site",
+    "writes": [
+      "site_assets"
+    ],
+    "scopeCol": "site_id",
+    "name": "registerAsset",
+    "kind": "custom",
+    "invalidates": [
+      "assets"
+    ],
+    "guard": {
+      "relation": "editor",
+      "objectType": "site"
     },
-    group: "Assets",
-    description: "Register or update an uploaded R2 site asset",
-    audits: true,
+    "group": "Assets",
+    "description": "Register or update an uploaded R2 site asset",
+    "audits": true
   },
   deleteAsset: {
-    writes: ["site_assets"],
-    scopeCol: "site_id",
-    name: "deleteAsset",
-    kind: "custom",
-    invalidates: ["assets"],
-    guard: {
-      relation: "editor",
-      objectType: "site",
+    "writes": [
+      "site_assets"
+    ],
+    "scopeCol": "site_id",
+    "name": "deleteAsset",
+    "kind": "custom",
+    "invalidates": [
+      "assets"
+    ],
+    "guard": {
+      "relation": "editor",
+      "objectType": "site"
     },
-    group: "Assets",
-    description: "Delete a site asset row and its R2 object",
-    audits: true,
+    "group": "Assets",
+    "description": "Delete a site asset row and its R2 object",
+    "audits": true
   },
   renameAsset: {
-    writes: ["site_assets", "site_assets", "site_pages", "site_settings"],
-    scopeCol: "site_id",
-    name: "renameAsset",
-    kind: "custom",
-    invalidates: ["assets", "pages", "settings"],
-    guard: {
-      relation: "editor",
-      objectType: "site",
+    "writes": [
+      "site_assets",
+      "site_assets",
+      "site_pages",
+      "site_settings"
+    ],
+    "scopeCol": "site_id",
+    "name": "renameAsset",
+    "kind": "custom",
+    "invalidates": [
+      "assets",
+      "pages",
+      "settings"
+    ],
+    "guard": {
+      "relation": "editor",
+      "objectType": "site"
     },
-    group: "Assets",
-    description: "Rename a site asset in R2 and rewrite page/chrome references",
-    audits: true,
+    "group": "Assets",
+    "description": "Rename a site asset in R2 and rewrite page/chrome references",
+    "audits": true
   },
   clearAssets: {
-    writes: ["site_assets"],
-    scopeCol: "site_id",
-    name: "clearAssets",
-    kind: "custom",
-    invalidates: ["assets"],
-    guard: {
-      relation: "owner",
-      objectType: "site",
+    "writes": [
+      "site_assets"
+    ],
+    "scopeCol": "site_id",
+    "name": "clearAssets",
+    "kind": "custom",
+    "invalidates": [
+      "assets"
+    ],
+    "guard": {
+      "relation": "owner",
+      "objectType": "site"
     },
-    group: "Assets",
-    description: "Clear all registered assets in the site",
-    audits: true,
+    "group": "Assets",
+    "description": "Clear all registered assets in the site",
+    "audits": true
   },
   setSetting: {
-    writes: ["site_settings"],
-    scopeCol: "site_id",
-    name: "setSetting",
-    kind: "custom",
-    invalidates: ["settings"],
-    guard: {
-      relation: "owner",
-      objectType: "site",
+    "writes": [
+      "site_settings"
+    ],
+    "scopeCol": "site_id",
+    "name": "setSetting",
+    "kind": "custom",
+    "invalidates": [
+      "settings"
+    ],
+    "guard": {
+      "relation": "owner",
+      "objectType": "site"
     },
-    group: "Settings",
-    description:
-      "Set a site configuration or theme setting (quota_bytes restricted to operator)",
-    audits: true,
+    "group": "Settings",
+    "description": "Set a site configuration or theme setting (quota_bytes restricted to operator)",
+    "audits": true
   },
   upsertMember: {
-    writes: ["site_members", "orbit_tuples", "orbit_tuples"],
-    scopeCol: "site_id",
-    name: "upsertMember",
-    kind: "custom",
-    invalidates: ["members"],
-    guard: {
-      relation: "owner",
-      objectType: "site",
+    "writes": [
+      "site_members",
+      "orbit_tuples",
+      "orbit_tuples"
+    ],
+    "scopeCol": "site_id",
+    "name": "upsertMember",
+    "kind": "custom",
+    "invalidates": [
+      "members"
+    ],
+    "guard": {
+      "relation": "owner",
+      "objectType": "site"
     },
-    group: "Members",
-    description: "Add or update a site member and sync Zanzibar ReBAC tuples",
-    audits: true,
+    "group": "Members",
+    "description": "Add or update a site member and sync Zanzibar ReBAC tuples",
+    "audits": true
   },
   removeMember: {
-    writes: ["site_members", "orbit_tuples"],
-    scopeCol: "site_id",
-    name: "removeMember",
-    kind: "custom",
-    invalidates: ["members"],
-    guard: {
-      relation: "owner",
-      objectType: "site",
+    "writes": [
+      "site_members",
+      "orbit_tuples"
+    ],
+    "scopeCol": "site_id",
+    "name": "removeMember",
+    "kind": "custom",
+    "invalidates": [
+      "members"
+    ],
+    "guard": {
+      "relation": "owner",
+      "objectType": "site"
     },
-    group: "Members",
-    description: "Remove a site member and revoke their Zanzibar ReBAC tuples",
-    audits: true,
+    "group": "Members",
+    "description": "Remove a site member and revoke their Zanzibar ReBAC tuples",
+    "audits": true
   },
 } as const satisfies Record<string, OrbOperationSpec>;
 
 export type TeaCmsOperationName = keyof typeof TEACMS_OPERATIONS;
 
 export const TEACMS_VIEW_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  pages: {
-    kind: "authenticated",
+  "pages": {
+    "kind": "authenticated"
   },
-  assets: {
-    kind: "authenticated",
+  "assets": {
+    "kind": "authenticated"
   },
-  settings: {
-    kind: "authenticated",
+  "settings": {
+    "kind": "authenticated"
   },
-  members: {
-    kind: "authenticated",
-  },
+  "members": {
+    "kind": "authenticated"
+  }
 };

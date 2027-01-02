@@ -1,4 +1,9 @@
 import { isActiveAssetType } from "@harrhy/orbit/http";
+import { createStorageContract } from "@harrhy/orbit/storage";
+import {
+  BUCKET_PREFIX_SPECS,
+  type BucketKeyInputByRule,
+} from "@harrhy/spec/bucket-layout";
 import { renderToString } from "remix/component/server";
 import { ContentDisposition } from "remix/headers/content-disposition";
 import { wantsJSON } from "../../fourm/http.ts";
@@ -170,29 +175,43 @@ export function createSettingsActions(
       throw new FourmError(413, "Storage quota (500 MB) exceeded");
     }
     const safeUser = sanitizeFilename(username);
-    const storagePath = `${safeUser}/${safeName}`;
     const contentType = file.type || "application/octet-stream";
-    await bucket.put(storagePath, bytes, {
-      httpMetadata: { contentType },
+    const storage = createStorageContract<
+      { did: string; actorSegment: string },
+      BucketKeyInputByRule
+    >({
+      specs: BUCKET_PREFIX_SPECS,
+      resolveBucket: (name) => (name === "harrhy-fourm" ? bucket : null),
+      resolveActorDid: (p) => p.did,
+      resolveActorSegment: (p) => p.actorSegment,
     });
-    try {
-      return await callOrb(
-        "registerMedia",
-        [
+    const scope = storage.openScope("fourm-media", {
+      did: actorDid,
+      actorSegment: safeUser,
+    });
+    const { tracked } = await scope.putAndTrack(
+      { segment: safeUser, path: safeName },
+      bytes,
+      {
+        httpMetadata: { contentType },
+        rawFilename: file.name,
+      },
+      async (receipt) =>
+        await callOrb(
+          "registerMedia",
+          [
+            actorDid,
+            {
+              storage_path: receipt.dbValue,
+              mime_type: contentType,
+              size_bytes: bytes.byteLength,
+              alt_text: altText,
+            },
+          ],
           actorDid,
-          {
-            storage_path: storagePath,
-            mime_type: contentType,
-            size_bytes: bytes.byteLength,
-            alt_text: altText,
-          },
-        ],
-        actorDid,
-      );
-    } catch (err) {
-      await bucket.delete(storagePath).catch(() => {});
-      throw err;
-    }
+        ),
+    );
+    return tracked;
   }
 
   return {

@@ -1,3 +1,8 @@
+import {
+  parseStorageDbValue,
+  unsafeStorageDbValue,
+} from "@harrhy/orbit/storage";
+import { BUCKET_PREFIX_SPECS } from "@harrhy/spec/bucket-layout";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { toFourmSubdomain } from "../../../fourm/subdomain.ts";
 import {
@@ -383,10 +388,15 @@ export function createSettingsMethods(
     if (effectiveTotal + input.size_bytes > MAX_USER_STORAGE_BYTES) {
       throw new FourmError(413, "Storage quota (500 MB) exceeded");
     }
+    const brandedStoragePath = parseStorageDbValue(
+      BUCKET_PREFIX_SPECS,
+      "fourm-media",
+      input.storage_path,
+    );
     if (existing) {
       db.update(fourmMedia)
         .set({
-          storage_path: input.storage_path,
+          storage_path: brandedStoragePath,
           mime_type: input.mime_type,
           size_bytes: input.size_bytes,
           alt_text:
@@ -397,14 +407,14 @@ export function createSettingsMethods(
         })
         .where(eq(fourmMedia.id, existing.id))
         .run();
-      return { id: existing.id, storage_path: input.storage_path };
+      return { id: existing.id, storage_path: brandedStoragePath };
     }
     const id = nextIntId(db, fourmMedia);
     db.insert(fourmMedia)
       .values({
         id,
         user_id: actor.id,
-        storage_path: input.storage_path,
+        storage_path: brandedStoragePath,
         mime_type: input.mime_type,
         width: null,
         height: null,
@@ -413,7 +423,7 @@ export function createSettingsMethods(
         created_at: isoNow(),
       })
       .run();
-    return { id, storage_path: input.storage_path };
+    return { id, storage_path: brandedStoragePath };
   }
 
   function getMediaByPath(storagePath: string): FourmMediaRow | null {
@@ -421,7 +431,12 @@ export function createSettingsMethods(
       db
         .select()
         .from(fourmMedia)
-        .where(eq(fourmMedia.storage_path, storagePath))
+        .where(
+          eq(
+            fourmMedia.storage_path,
+            unsafeStorageDbValue<"fourm-media">(storagePath),
+          ),
+        )
         .get() ??
       db
         .select()

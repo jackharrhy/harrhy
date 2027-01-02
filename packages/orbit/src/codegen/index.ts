@@ -16,17 +16,57 @@ export * from "./types.ts";
 export * from "./emitters.ts";
 export * from "./markdown.ts";
 
+function buildStorageColumnBrandsBySchema(
+  ir: OrbitFormalIr,
+): Map<string, Map<string, string[]>> {
+  // Map orbNodeId -> set of tableNames owned by that orb
+  const orbTables = new Map<string, Set<string>>();
+  for (const orb of ir.orbs) {
+    orbTables.set(orb.nodeId, new Set(orb.tables.map((t) => t.name)));
+  }
+
+  // Map schemaId -> ("tableName.colName" -> ruleIds[])
+  const bySchema = new Map<string, Map<string, string[]>>();
+  const prefixes = ir.topology.bucketPrefixes ?? [];
+  for (const schema of ir.schemas) {
+    const schemaTableNames = new Set(schema.tables.map((t) => t.name));
+    const colMap = new Map<string, string[]>();
+    for (const bp of prefixes) {
+      if (bp.ownership.kind === "staticAssets") continue;
+      for (const src of bp.ownership.sources) {
+        if (!schemaTableNames.has(src.tableName)) continue;
+        const ownedByOrb = orbTables.get(src.orbNodeId);
+        if (ownedByOrb && !ownedByOrb.has(src.tableName)) continue;
+        const key = `${src.tableName}.${src.colName}`;
+        const list = colMap.get(key) ?? [];
+        if (!list.includes(bp.id)) list.push(bp.id);
+        colMap.set(key, list);
+      }
+    }
+    if (colMap.size > 0) {
+      bySchema.set(schema.id, colMap);
+    }
+  }
+  return bySchema;
+}
+
 export function emitMappedSchemas(
   ir: OrbitFormalIr,
   targets: Readonly<Record<string, SchemaTarget>>,
   options?: EmitDrizzleOptions,
 ): Array<[string, string]> {
+  const brandsBySchema = buildStorageColumnBrandsBySchema(ir);
   return ir.schemas.map((schema) => {
     const target = targets[schema.id];
     if (!target) {
       throw new Error(`Unmapped schema '${schema.id}'`);
     }
-    return [target.outPath, emitDrizzleModule(schema, target, options)];
+    const mergedOptions: EmitDrizzleOptions = {
+      ...options,
+      storageColumnBrands:
+        options?.storageColumnBrands ?? brandsBySchema.get(schema.id),
+    };
+    return [target.outPath, emitDrizzleModule(schema, target, mergedOptions)];
   });
 }
 

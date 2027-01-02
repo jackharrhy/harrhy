@@ -1,3 +1,5 @@
+import type { BucketLike } from "@harrhy/orbit/buckets";
+import { createSingleBucketInternalScope } from "../../storage/contract.ts";
 import {
   type ArchiveBucket,
   fetchFeed,
@@ -455,13 +457,16 @@ export async function createTransitStore(
         })),
       ];
       const key = transitArchiveKey(day);
-      await bucket.put(key, await gzipNdjson(merged), {
+      const receipt = await createSingleBucketInternalScope(
+        "plow-transit",
+        bucket as unknown as BucketLike,
+      ).putExistingKey(key, await gzipNdjson(merged), {
         httpMetadata: { contentType: "application/x-ndjson" },
       });
       db.insert(busArchives)
         .values({
           archive_day: day,
-          r2_key: key,
+          r2_key: receipt.dbValue,
           position_count: merged.length,
           archived_at: clock(),
         })
@@ -523,13 +528,16 @@ export async function createTransitStore(
     );
     const key = transitArchiveKey(input.day);
     if (merged.length > 0) {
-      await bucket.put(key, await gzipNdjson(merged), {
+      const receipt = await createSingleBucketInternalScope(
+        "plow-transit",
+        bucket as unknown as BucketLike,
+      ).putExistingKey(key, await gzipNdjson(merged), {
         httpMetadata: { contentType: "application/x-ndjson" },
       });
       db.insert(busArchives)
         .values({
           archive_day: input.day,
-          r2_key: key,
+          r2_key: receipt.dbValue,
           position_count: merged.length,
           archived_at: clock(),
         })

@@ -1,6 +1,11 @@
 import { createCookie } from "remix/cookie";
 import { createCookieSessionStorage } from "remix/session-storage/cookie";
 import { OrbAuthError, OrbLockedColumnError } from "@harrhy/orbit";
+import { createStorageContract } from "@harrhy/orbit/storage";
+import {
+  BUCKET_PREFIX_SPECS,
+  type BucketKeyInputByRule,
+} from "@harrhy/spec/bucket-layout";
 import type { HubEnv } from "../../env.ts";
 import type { HarbourJobState } from "../../orbs/harbour-job.machine.gen.ts";
 import type {
@@ -111,9 +116,28 @@ export function collectUsedMediaUrls(
 export function createR2HarbourMediaDeps(
   bucket: NonNullable<HubEnv["MEDIA_BUCKET"]>,
 ): HarbourMediaDeps {
+  const contract = createStorageContract<
+    { did: string; hasCapability: boolean },
+    BucketKeyInputByRule
+  >({
+    specs: BUCKET_PREFIX_SPECS,
+    resolveBucket: (name) => (name === "harrhy-media" ? bucket : null),
+    resolveActorDid: (p) => p.did,
+    checkCapability: (c) => c.principal.hasCapability,
+  });
+  const mediaScope = contract.openScope("harbour-media", {
+    did: "did:harbour:router",
+    hasCapability: true,
+  });
+  const publicMediaScope = contract.openPublicReadScope("harbour-media");
   return {
     async get(key) {
-      const obj = await bucket.get(key);
+      let obj;
+      try {
+        obj = await publicMediaScope.get(key);
+      } catch {
+        return null;
+      }
       if (!obj) return null;
       return {
         body: obj.body,
@@ -122,7 +146,7 @@ export function createR2HarbourMediaDeps(
       };
     },
     async put(key, body, contentType) {
-      await bucket.put(key, body, {
+      await mediaScope.putExistingKey(key, body, {
         httpMetadata: { contentType },
       });
     },
@@ -130,8 +154,7 @@ export function createR2HarbourMediaDeps(
       const assets: HarbourMediaAsset[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < 10; page += 1) {
-        const listed = await bucket.list({
-          prefix: HARBOUR_MEDIA_PREFIX,
+        const listed = await mediaScope.list({
           cursor,
           limit: 500,
         });
@@ -151,7 +174,7 @@ export function createR2HarbourMediaDeps(
       return assets.toSorted((a, b) => b.uploadedAt - a.uploadedAt);
     },
     async delete(key) {
-      await bucket.delete(key);
+      await mediaScope.delete(key);
     },
   };
 }

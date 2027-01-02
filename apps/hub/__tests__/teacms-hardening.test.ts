@@ -18,6 +18,7 @@ import {
   createTeaCmsRouter,
 } from "@harrhy/teacms";
 import type { SiteOrbEnv, SiteOrbPrincipal } from "@harrhy/teacms/site-orb";
+import { createHubStorageContract } from "../src/storage/contract.ts";
 import { redact, type HubContext } from "../src/context.ts";
 import { checkCsrfOrigin, type HubEnv } from "../src/env.ts";
 import { ALL_SITE_PLUGINS } from "../src/plugins/registry.tsx";
@@ -528,6 +529,7 @@ function makeFakeTeaCmsHub(opts: { writeAllowed: boolean }): HubContext {
   };
   return {
     env: {} as HubEnv,
+    storage: createHubStorageContract({} as HubEnv),
     secrets: {
       sessionSecret: redact("teacms-hardening-test-secret"),
       lastFmApiKey: null,

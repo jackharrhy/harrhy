@@ -1,3 +1,5 @@
+import type { BucketLike } from "@harrhy/orbit/buckets";
+import { createSingleBucketInternalScope } from "../../storage/contract.ts";
 import { type ArchiveBucket, type FeedFetch } from "../../shared/feed-fetch.ts";
 import { and, asc, eq, gte, inArray, lt, lte } from "drizzle-orm";
 import {
@@ -378,13 +380,16 @@ export async function createPlowSourceStore(
           k: meta.get(r.vehicle_id)?.vehicle_type,
         })),
       ];
-      await bucket.put(key, await gzipNdjson(merged), {
+      const receipt = await createSingleBucketInternalScope(
+        "plow-positions",
+        bucket as unknown as BucketLike,
+      ).putExistingKey(key, await gzipNdjson(merged), {
         httpMetadata: { contentType: "application/x-ndjson" },
       });
       db.insert(plowArchives)
         .values({
           archive_day: day,
-          r2_key: key,
+          r2_key: receipt.dbValue,
           position_count: merged.length,
           archived_at: clock(),
         })

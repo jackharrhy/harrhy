@@ -368,6 +368,46 @@ structure ContentUrlRule where
   forbiddenLegacyPrefixes : List String := []
   deriving DecidableEq, Repr, BEq
 
+inductive CapabilityTarget where
+  | systemOrStatic (objId : Option String := none)
+  | fromLeadingSegment
+  | anyInstance
+  deriving DecidableEq, Repr, BEq
+
+inductive WritePolicy where
+  | orbInternal
+  | operator
+  | authenticated (scopedToActor : Bool := false)
+  | capability (modelId : String) (objType : String) (rel : String) (target : CapabilityTarget := .systemOrStatic none)
+  deriving DecidableEq, Repr, BEq
+
+inductive TimePartitionStyle where
+  | isoDay
+  | slashYmd
+  deriving DecidableEq, Repr, BEq
+
+def TimePartitionStyle.label : TimePartitionStyle → String
+  | .isoDay => "isoDay"
+  | .slashYmd => "slashYmd"
+
+inductive BlobKeyShape where
+  | flatFile
+  | nestedPath
+  | scopedSegment (segmentName : String)
+  | timePartitioned (scopeSegment : Option String := none) (style : TimePartitionStyle := .isoDay)
+  deriving DecidableEq, Repr, BEq
+
+inductive BucketReadPolicy where
+  | publicRead
+  | authenticated
+  | sameAsWrite
+  deriving DecidableEq, Repr, BEq
+
+def BucketReadPolicy.label : BucketReadPolicy → String
+  | .publicRead => "public"
+  | .authenticated => "authenticated"
+  | .sameAsWrite => "sameAsWrite"
+
 structure BucketPrefixSpec where
   id : String
   bucketName : String
@@ -379,6 +419,19 @@ structure BucketPrefixSpec where
   contentRules : List ContentUrlRule := []
   graceHours : Nat := 24
   auditSchedule : AuditSchedule := .daily
+  writePolicy : WritePolicy := .operator
+  readPolicy : BucketReadPolicy := .sameAsWrite
+  keyShape : BlobKeyShape := .nestedPath
+  publicUrlPrefix : Option String := none
+  allowActiveContent : Bool := false
+  /-- Optional hard upper bound on uploaded byte length. -/
+  maxBytes : Option Nat := none
+  /-- Write-once / no-overwrite constraint (delete still permitted for retention/tiering). -/
+  immutable : Bool := false
+  /-- Optional MIME allowlist (exact match like `"application/pdf"` or prefix like `"image/"`). Empty = any non-active type. -/
+  allowedContentTypes : List String := []
+  /-- Optional lowercase extension allowlist (e.g. `[".pdf"]`, `[".jpg", ".h264"]`, `[".ndjson.gz"]`). Empty = any non-active extension. -/
+  allowedExtensions : List String := []
   deriving DecidableEq, Repr, BEq
 
 /-! ## Orb Specs -/

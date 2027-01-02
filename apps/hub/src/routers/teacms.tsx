@@ -1,5 +1,9 @@
 import { currentLog } from "@harrhy/logger";
 import {
+  createHubStorageContract,
+  siteMediaRuleId,
+} from "../storage/contract.ts";
+import {
   validateTeaCmsAssetUpload,
   type SiteId,
   type TeaCmsRouterDeps,
@@ -334,60 +338,97 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           error: `Upload (${Math.ceil(bytes.byteLength / 1024)} KB) exceeds site storage limit (${Math.round(stats.quotaBytes / (1024 * 1024))} MB).`,
         };
       }
-      const r2Key = hub.media.mediaKey(siteId, safeName);
       const bucket = hub.media.getBucket(siteId);
-      const existedBefore =
-        typeof bucket.head === "function"
-          ? Boolean(await bucket.head(r2Key))
-          : Boolean(await bucket.get(r2Key));
-      await bucket.put(r2Key, bytes, {
-        httpMetadata: { contentType: file.type || "application/octet-stream" },
+      const bucketName =
+        siteId === "andrew"
+          ? "andrew-media"
+          : siteId === "luke"
+            ? "luke-media"
+            : "harrhy-media";
+      const storage = createHubStorageContract(hub.env, {
+        bucketOverrides: { [bucketName]: bucket },
       });
+      const isRefKey = siteId === "jack" && safeName.startsWith("ref/");
+      const principal = { did: session.did, hasCapability: true };
+      const contentType = file.type || "application/octet-stream";
       const uploadedAt = new Date().toISOString();
-      const rpc = await hub.sites.callRpc(
-        siteId,
-        { did: session.did, handle: session.handle },
-        "registerAsset",
-        {
-          name: safeName,
-          mimeType: file.type || "application/octet-stream",
-          sizeBytes: bytes.byteLength,
-          r2Key,
-          uploadedAt,
-        },
-      );
-      if (!rpc.ok) {
-        if (!existedBefore) {
-          await bucket.delete(r2Key).catch((err) => {
-            warnCurrentLog("asset.rollback_delete_failed", err, {
-              "site.id": siteId,
-              "r2.key": r2Key,
-            });
-          });
+
+      const rpcHolder: {
+        current: { ok: boolean; status: number; error?: string } | null;
+      } = { current: null };
+      const registerAsset = async (r: { r2Key: string }) => {
+        const rpc = await hub.sites.callRpc(
+          siteId,
+          { did: session.did, handle: session.handle },
+          "registerAsset",
+          {
+            name: safeName,
+            mimeType: contentType,
+            sizeBytes: bytes.byteLength,
+            r2Key: r.r2Key,
+            uploadedAt,
+          },
+        );
+        rpcHolder.current = rpc;
+        if (!rpc.ok) {
+          throw new Error(rpc.error ?? "Upload failed");
         }
-        const status =
-          rpc.status === 400 &&
-          rpc.error &&
-          /storage quota|storage limit|exceed/i.test(rpc.error)
-            ? 413
-            : rpc.status;
+        return rpc;
+      };
+      const putOpts = {
+        httpMetadata: { contentType },
+        rawFilename: file.name,
+      };
+      try {
+        const { receipt } = isRefKey
+          ? await (() => {
+              const rest = safeName.slice("ref/".length);
+              const slash = rest.indexOf("/");
+              return storage.openScope("ref-board-media", principal).putAndTrack(
+                {
+                  segment: slash === -1 ? rest : rest.slice(0, slash),
+                  path: slash === -1 ? "" : rest.slice(slash + 1),
+                },
+                bytes,
+                putOpts,
+                registerAsset,
+              );
+            })()
+          : await storage
+              .openScope(siteMediaRuleId(siteId), principal)
+              .putAndTrack({ path: safeName }, bytes, putOpts, registerAsset);
+        const url = receipt.publicUrl ?? buildSiteAssetUrl(siteId, safeName);
+        return {
+          ok: true,
+          asset: {
+            name: safeName,
+            size: bytes.byteLength,
+            kind: kindFromName(safeName),
+            url,
+            source: "uploaded",
+          },
+        };
+      } catch (err) {
+        const failedRpc = rpcHolder.current;
+        if (failedRpc && !failedRpc.ok) {
+          const status =
+            failedRpc.status === 400 &&
+            failedRpc.error &&
+            /storage quota|storage limit|exceed/i.test(failedRpc.error)
+              ? 413
+              : failedRpc.status;
+          return {
+            ok: false,
+            status,
+            error: failedRpc.error ?? "Upload failed",
+          };
+        }
         return {
           ok: false,
-          status,
-          error: rpc.error ?? "Upload failed",
+          status: 400,
+          error: err instanceof Error ? err.message : "Upload failed",
         };
       }
-      const url = buildSiteAssetUrl(siteId, safeName);
-      return {
-        ok: true,
-        asset: {
-          name: safeName,
-          size: bytes.byteLength,
-          kind: kindFromName(safeName),
-          url,
-          source: "uploaded",
-        },
-      };
     },
     async devImportSite(siteId, body) {
       currentLog()?.set({ "site.id": siteId });
@@ -429,7 +470,22 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         }
         const contentType = asset.contentType || "application/octet-stream";
         const r2Key = hub.media.mediaKey(siteId, safeName);
-        await bucket.put(r2Key, bytes, {
+        const importBucketName =
+          siteId === "andrew"
+            ? "andrew-media"
+            : siteId === "luke"
+              ? "luke-media"
+              : "harrhy-media";
+        const importStorage = createHubStorageContract(hub.env, {
+          bucketOverrides: { [importBucketName]: bucket },
+        });
+        const importScope = importStorage.openScope(
+          siteId === "jack" && safeName.startsWith("ref/")
+            ? "ref-board-media"
+            : siteMediaRuleId(siteId),
+          { did: operatorActor.did, isOperator: true },
+        );
+        await importScope.putExistingKey(r2Key, bytes, {
           httpMetadata: { contentType },
         });
         await hub.sites.callRpc(siteId, operatorActor, "registerAsset", {

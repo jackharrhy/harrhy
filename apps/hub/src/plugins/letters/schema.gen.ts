@@ -6,10 +6,7 @@ export const letterIssues = sqliteTable("letter_issues", {
   id: text("id").primaryKey(),
   title: text("title").notNull().default(""),
   response: text("response").notNull().default(""),
-  state: text("state")
-    .$type<"draft" | "published">()
-    .notNull()
-    .default("draft"),
+  state: text("state").$type<"draft" | "published">().notNull().default("draft"),
   created_at: integer("created_at").notNull(),
   updated_at: integer("updated_at").notNull(),
   published_at: integer("published_at"),
@@ -18,21 +15,15 @@ export const letterIssues = sqliteTable("letter_issues", {
 export const letterSubmissions = sqliteTable(
   "letter_submissions",
   {
-    id: text("id").primaryKey(),
-    author: text("author").notNull(),
-    email: text("email"),
-    body: text("body").notNull(),
-    font_key: text("font_key")
-      .$type<"handwritten" | "book" | "plain">()
-      .notNull()
-      .default("handwritten"),
-    can_publish: integer("can_publish").notNull().default(1),
-    state: text("state")
-      .$type<"inbox" | "draft" | "published" | "archived">()
-      .notNull()
-      .default("inbox"),
-    issue_id: text("issue_id"),
-    created_at: integer("created_at").notNull(),
+  id: text("id").primaryKey(),
+  author: text("author").notNull(),
+  email: text("email"),
+  body: text("body").notNull(),
+  font_key: text("font_key").$type<"handwritten" | "book" | "plain">().notNull().default("handwritten"),
+  can_publish: integer("can_publish").notNull().default(1),
+  state: text("state").$type<"inbox" | "draft" | "published" | "archived">().notNull().default("inbox"),
+  issue_id: text("issue_id"),
+  created_at: integer("created_at").notNull(),
   },
   (table) => [
     index("idx_letter_submissions_state").on(table.state, table.created_at),

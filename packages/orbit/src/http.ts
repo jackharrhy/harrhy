@@ -219,13 +219,20 @@ export const ACTIVE_ASSET_EXTENSIONS = new Set<string>([
   ".swf",
   ".xml",
   ".xsl",
+  ".xslt",
+  ".mathml",
+  ".mml",
+  ".rdf",
+  ".atom",
+  ".rss",
   ".js",
   ".mjs",
   ".cjs",
 ]);
 
 export function extractAssetExtension(candidate: string): string {
-  const trimmed = candidate
+  const withoutQueryOrFragment = candidate.split(/[?#]/)[0] ?? "";
+  const trimmed = withoutQueryOrFragment
     .trim()
     .toLowerCase()
     .replace(/[\s./\\]+$/, "");
@@ -236,19 +243,29 @@ export function extractAssetExtension(candidate: string): string {
   return dot >= 0 ? leaf.slice(dot) : "";
 }
 
+/**
+ * Strictly parses a `Content-Type` header into its lowercase `type/subtype`
+ * essence using Remix's `ContentType.from`, rejecting CR/LF, comma-smuggling,
+ * whitespace-only values, or malformed tokens. Returns `null` if invalid.
+ */
+export function parseStrictMimeEssence(rawType: string): string | null {
+  const trimmed = rawType.trim();
+  if (!trimmed || /[\r\n,]/.test(trimmed)) return null;
+  const baseMime = (ContentType.from(trimmed).mediaType ?? "")
+    .trim()
+    .toLowerCase();
+  if (!SINGLE_MIME_ESSENCE_RE.test(baseMime)) return null;
+  return baseMime;
+}
+
 export function isActiveAssetType(input: {
   readonly filename?: string | null;
   readonly contentType?: string | null;
 }): boolean {
   const rawType = input.contentType?.trim() ?? "";
   if (rawType) {
-    if (/[\r\n,]/.test(rawType)) {
-      return true;
-    }
-    const baseMime = (ContentType.from(rawType).mediaType ?? "")
-      .trim()
-      .toLowerCase();
-    if (!SINGLE_MIME_ESSENCE_RE.test(baseMime)) {
+    const baseMime = parseStrictMimeEssence(rawType);
+    if (!baseMime) {
       return true;
     }
     if (ACTIVE_ASSET_MIME_TYPES.has(baseMime) || baseMime.endsWith("+xml")) {
@@ -262,6 +279,63 @@ export function isActiveAssetType(input: {
     }
   }
   return false;
+}
+
+const ACTIVE_MARKUP_PREFIX_RE =
+  /^(?:<!--|<!doctype(?:\s|>|$)|<\?xml(?:[\s?>]|$)|<(?:html|svg|script|iframe|object|embed|math|body|head|meta|style|frameset)(?:[\s/>]|$))/i;
+
+/**
+ * Zero-copy active-markup polyglot sniffer over the first 512 bytes of a body.
+ * Detects HTML, SVG, XML, script/embed tags, HTML comments (`<!--`), `<!doctype`,
+ * and UTF-8 / UTF-16BE / UTF-16LE BOM or NUL-interleaved encodings.
+ */
+export function sniffActiveMarkupBytes(bytes: Uint8Array): boolean {
+  if (bytes.byteLength === 0) return false;
+  const head = bytes.byteLength > 512 ? bytes.subarray(0, 512) : bytes;
+
+  let decoded: string;
+  if (head.byteLength >= 2 && head[0] === 0xfe && head[1] === 0xff) {
+    decoded = new TextDecoder("utf-16be").decode(head.subarray(2));
+  } else if (head.byteLength >= 2 && head[0] === 0xff && head[1] === 0xfe) {
+    decoded = new TextDecoder("utf-16le").decode(head.subarray(2));
+  } else if (
+    head.byteLength >= 3 &&
+    head[0] === 0xef &&
+    head[1] === 0xbb &&
+    head[2] === 0xbf
+  ) {
+    decoded = new TextDecoder("utf-8").decode(head.subarray(3));
+  } else {
+    // Detect BOM-less UTF-16LE/BE NUL-interleaved `<` (e.g. `3C 00 73 00` or `00 3C 00 73`)
+    let firstNonWs = 0;
+    while (
+      firstNonWs < head.byteLength &&
+      (head[firstNonWs] === 0x20 ||
+        head[firstNonWs] === 0x09 ||
+        head[firstNonWs] === 0x0a ||
+        head[firstNonWs] === 0x0d)
+    ) {
+      firstNonWs += 1;
+    }
+    if (
+      firstNonWs + 1 < head.byteLength &&
+      head[firstNonWs] === 0x00 &&
+      head[firstNonWs + 1] === 0x3c
+    ) {
+      decoded = new TextDecoder("utf-16be").decode(head.subarray(firstNonWs));
+    } else if (
+      firstNonWs + 1 < head.byteLength &&
+      head[firstNonWs] === 0x3c &&
+      head[firstNonWs + 1] === 0x00
+    ) {
+      decoded = new TextDecoder("utf-16le").decode(head.subarray(firstNonWs));
+    } else {
+      decoded = new TextDecoder("utf-8").decode(head);
+    }
+  }
+
+  const trimmed = decoded.replace(/^[\uFEFF\s]+/, "");
+  return ACTIVE_MARKUP_PREFIX_RE.test(trimmed);
 }
 
 const SANDBOX_ASSET_CSP = new ContentSecurityPolicy({

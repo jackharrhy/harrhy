@@ -1,3 +1,5 @@
+import type { BucketLike } from "@harrhy/orbit/buckets";
+import { createSingleBucketInternalScope } from "../../storage/contract.ts";
 import {
   FEED_USER_AGENT,
   NL511_ORIGIN,
@@ -582,28 +584,34 @@ export async function createCameraStore(
         if (lastModified && lastModified === cam.last_modified) {
           state = step(state, "unchanged");
         } else {
-          if (
-            options.bucket &&
-            cam.archive_enabled &&
-            shouldArchiveFrame(cam.last_frame_at, now)
-          ) {
-            const img = await options.fetchFn(cam.image_url!, {
-              headers,
-              signal: AbortSignal.timeout(15_000),
-            });
-            if (!img.ok) throw new Error(`image responded ${img.status}`);
-            const bytes = new Uint8Array(await img.arrayBuffer());
-            if (bytes.byteLength > 0) {
-              const key = frameKey(cam.camera_id, now, "jpg");
-              await options.bucket.put(key, bytes, {
-                httpMetadata: { contentType: "image/jpeg" },
-              });
+      const warmCameraScope = options.bucket
+        ? createSingleBucketInternalScope(
+            "plow-cameras",
+            options.bucket as unknown as BucketLike,
+          )
+        : null;
+      if (
+        warmCameraScope &&
+        cam.archive_enabled &&
+        shouldArchiveFrame(cam.last_frame_at, now)
+      ) {
+        const img = await options.fetchFn(cam.image_url!, {
+          headers,
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!img.ok) throw new Error(`image responded ${img.status}`);
+        const bytes = new Uint8Array(await img.arrayBuffer());
+        if (bytes.byteLength > 0) {
+          const key = frameKey(cam.camera_id, now, "jpg");
+          const receipt = await warmCameraScope.putExistingKey(key, bytes, {
+            httpMetadata: { contentType: "image/jpeg" },
+          });
               const inserted = db
                 .insert(cameraFrames)
                 .values({
                   camera_id: cam.camera_id,
                   captured_at: now,
-                  r2_key: key,
+                  r2_key: receipt.dbValue,
                   byte_size: bytes.byteLength,
                   content_type: "image/jpeg",
                 })
@@ -643,7 +651,10 @@ export async function createCameraStore(
         });
         if (options.bucket && annexB.byteLength > 0) {
           const key = frameKey(cam.camera_id, now, "h264");
-          await options.bucket.put(key, annexB, {
+          const receipt = await createSingleBucketInternalScope(
+            "plow-cameras",
+            options.bucket as unknown as BucketLike,
+          ).putExistingKey(key, annexB, {
             httpMetadata: { contentType: "video/h264" },
           });
           const inserted = db
@@ -651,7 +662,7 @@ export async function createCameraStore(
             .values({
               camera_id: cam.camera_id,
               captured_at: now,
-              r2_key: key,
+              r2_key: receipt.dbValue,
               byte_size: annexB.byteLength,
               content_type: "video/h264",
             })
@@ -727,6 +738,11 @@ export async function createCameraStore(
     let skipped = 0;
     let errors = 0;
 
+    const coldCameraScope = createSingleBucketInternalScope(
+      "plow-cold-cameras",
+      cold as unknown as BucketLike,
+    );
+
     async function moveOne(f: (typeof candidates)[number]) {
       try {
         const obj = await warm!.get!(f.r2_key);
@@ -750,9 +766,22 @@ export async function createCameraStore(
           return;
         }
         const bytes = new Uint8Array(await obj.arrayBuffer());
-        await cold!.put(f.r2_key, bytes, {
-          httpMetadata: { contentType: f.content_type || "image/jpeg" },
-        });
+        try {
+          await coldCameraScope.putExistingKey(f.r2_key, bytes, {
+            httpMetadata: { contentType: f.content_type || "image/jpeg" },
+          });
+        } catch (err) {
+          // Immutable write-once rule: 409 means a prior run already uploaded this frame to cold storage.
+          if (
+            !(
+              err instanceof Error &&
+              "status" in err &&
+              (err as { status?: number }).status === 409
+            )
+          ) {
+            throw err;
+          }
+        }
         db.update(cameraFrames)
           .set({ storage_tier: "remote" })
           .where(

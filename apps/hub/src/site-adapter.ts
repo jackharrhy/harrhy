@@ -1,3 +1,7 @@
+import {
+  createHubStorageContract,
+  siteMediaRuleId,
+} from "./storage/contract.ts";
 import { AtprotoAuthExpiredError, type PdsSession } from "@harrhy/atproto";
 import {
   applySandboxedAssetHeaders,
@@ -355,17 +359,27 @@ export function createSiteOrbAssetsAdapter(
         newUrl: buildSiteAssetUrl(siteId, toName),
       };
     },
-    async copyObject(fromR2Key, toR2Key, mimeTypeHint) {
-      const obj = await bucket.get(fromR2Key);
-      if (!obj) return false;
-      await bucket.put(toR2Key, obj.body, {
-        httpMetadata: {
-          contentType:
-            obj.httpMetadata?.contentType ??
-            mimeTypeHint ??
-            "application/octet-stream",
-        },
+    async copyObject(fromR2Key, toR2Key) {
+      const bucketName =
+        siteId === "andrew"
+          ? "andrew-media"
+          : siteId === "luke"
+            ? "luke-media"
+            : "harrhy-media";
+      const storage = createHubStorageContract(env, {
+        bucketOverrides: { [bucketName]: bucket },
       });
+      const ruleId =
+        siteId === "jack" && fromR2Key.startsWith("jack/ref/")
+          ? "ref-board-media"
+          : siteMediaRuleId(siteId);
+      const scope = storage.openScope(ruleId, {
+        did: "did:teacms:site-orb",
+        hasCapability: true,
+      });
+      const head = await scope.head(fromR2Key);
+      if (!head) return false;
+      await scope.copyObject(fromR2Key, toR2Key, { overwrite: true });
       return true;
     },
     async deleteObject(r2Key) {

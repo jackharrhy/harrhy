@@ -54,6 +54,7 @@ export interface RemoteR2GetOptions {
 export interface RemoteR2PutOptions {
   httpMetadata?: RemoteR2HTTPMetadata | Headers;
   customMetadata?: Record<string, string>;
+  onlyIf?: RemoteR2Conditional | Headers;
 }
 
 export interface RemoteR2ListOptions {
@@ -703,6 +704,13 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
     );
   }
 
+  async function evictCacheNow(key: string): Promise<void> {
+    if (!options.cache) return;
+    await options.cache
+      .delete(cacheRequestFor(endpointHost, options.bucket, key))
+      .catch(() => {});
+  }
+
   async function head(key: string): Promise<RemoteR2Object | null> {
     encodeObjectPath(options.bucket, key);
     if (options.cache) {
@@ -946,6 +954,7 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
     key: string,
     headers: Headers,
     body: BodyInit | null,
+    knownByteLength?: number,
   ): Promise<RemoteR2Object | null> {
     const res = await s3FetchObject("PUT", key, {
       headers,
@@ -969,6 +978,21 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
     if (!resHeaders.has("content-type") && headers.has("content-type")) {
       resHeaders.set("content-type", headers.get("content-type")!);
     }
+    const byteLength =
+      knownByteLength ??
+      (body === null
+        ? 0
+        : typeof body === "string"
+          ? new TextEncoder().encode(body).byteLength
+          : body instanceof ArrayBuffer
+            ? body.byteLength
+            : ArrayBuffer.isView(body)
+              ? body.byteLength
+              : body instanceof Blob
+                ? body.size
+                : 0);
+    // S3 PUT 200 returns an empty response body (Content-Length: 0); report the uploaded object's byte length.
+    resHeaders.set("content-length", String(byteLength));
     return buildR2Object(key, resHeaders);
   }
 
@@ -987,7 +1011,7 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
         firstPart.byteOffset,
         firstPart.byteOffset + firstPart.byteLength,
       ) as ArrayBuffer;
-      return putSingle(key, headers, singleBody);
+      return putSingle(key, headers, singleBody, firstPart.byteLength);
     }
 
     let uploadId: string;
@@ -1058,6 +1082,38 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
         headers.set(`x-amz-meta-${mk.toLowerCase()}`, mv);
       }
     }
+    if (putOptions?.onlyIf) {
+      if (putOptions.onlyIf instanceof Headers) {
+        for (const h of [
+          "if-match",
+          "if-none-match",
+          "if-modified-since",
+          "if-unmodified-since",
+        ]) {
+          const v = putOptions.onlyIf.get(h);
+          if (v !== null) headers.set(h, v);
+        }
+      } else {
+        if (putOptions.onlyIf.etagMatches !== undefined) {
+          headers.set("if-match", putOptions.onlyIf.etagMatches);
+        }
+        if (putOptions.onlyIf.etagDoesNotMatch !== undefined) {
+          headers.set("if-none-match", putOptions.onlyIf.etagDoesNotMatch);
+        }
+        if (putOptions.onlyIf.uploadedAfter !== undefined) {
+          headers.set(
+            "if-modified-since",
+            putOptions.onlyIf.uploadedAfter.toUTCString(),
+          );
+        }
+        if (putOptions.onlyIf.uploadedBefore !== undefined) {
+          headers.set(
+            "if-unmodified-since",
+            putOptions.onlyIf.uploadedBefore.toUTCString(),
+          );
+        }
+      }
+    }
 
     if (value instanceof ReadableStream) {
       return putStream(key, value, headers);
@@ -1073,7 +1129,20 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
             ) as ArrayBuffer)
           : (value as BodyInit);
 
-    return putSingle(key, headers, body);
+    const knownByteLength =
+      value === null
+        ? 0
+        : typeof value === "string"
+          ? new TextEncoder().encode(value).byteLength
+          : value instanceof ArrayBuffer
+            ? value.byteLength
+            : ArrayBuffer.isView(value)
+              ? value.byteLength
+              : value instanceof Blob
+                ? value.size
+                : undefined;
+
+    return putSingle(key, headers, body, knownByteLength);
   }
 
   async function del(keys: string | string[]): Promise<void> {
@@ -1146,7 +1215,7 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
     headers.set("x-amz-copy-source", srcPath);
     headers.set("x-amz-metadata-directive", "COPY");
     if (!copyOptions?.overwrite) {
-      headers.set("x-amz-copy-source-if-none-match", "*");
+      headers.set("If-None-Match", "*");
     }
     const res = await s3FetchObject("PUT", toKey, { headers });
     if (res.status === 412) {
@@ -1160,7 +1229,7 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
       );
     }
     await res.body?.cancel();
-    evictCache(toKey);
+    await evictCacheNow(toKey);
     return head(toKey);
   }
 

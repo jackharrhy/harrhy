@@ -278,10 +278,15 @@ private def mkSharedSitePrefixSpec (siteId : String) : BucketPrefixSpec :=
           colName := "r2_key" } ]
     contentRules := teacmsContentRules siteId
     graceHours := 24
-    auditSchedule := .daily }
+    auditSchedule := .daily
+    writePolicy := .capability "teacms" "site" "editor" (.systemOrStatic (some siteId))
+    readPolicy := .publicRead
+    keyShape := .nestedPath
+    publicUrlPrefix := some s!"/asset/site/{siteId}/"
+    allowActiveContent := false }
 
 /-- Canonical folder/prefix ownership specs across every Hub and Infra R2 bucket.
-    Proved disjoint, boundary-valid, and 100% aligned with `harrhyCrossDbRefs` in `Proofs/System.lean`. -/
+    Proved disjoint, boundary-valid, write-contract-valid, and 100% aligned with `harrhyCrossDbRefs` in `Proofs/System.lean`. -/
 def bucketPrefixSpecs : List BucketPrefixSpec :=
   sharedMediaSiteIds.map mkSharedSitePrefixSpec ++
   [ { id := "ref-board-media"
@@ -315,7 +320,12 @@ def bucketPrefixSpecs : List BucketPrefixSpec :=
             forbiddenLegacyPrefixes := ["/asset/ref/", "/previews/"] }
         ]
       graceHours := 24
-      auditSchedule := .daily }
+      auditSchedule := .daily
+      writePolicy := .capability "teacms" "site" "editor" (.systemOrStatic (some "jack"))
+      readPolicy := .publicRead
+      keyShape := .scopedSegment "boardId"
+      publicUrlPrefix := some "/asset/site/jack/ref/"
+      allowActiveContent := false }
   , { id := "harbour-media"
       bucketName := "harrhy-media"
       keyPrefix := "harbour/"
@@ -326,7 +336,15 @@ def bucketPrefixSpecs : List BucketPrefixSpec :=
         , { orbNodeId := "do:HarbourOrbObject", target := .single "singleton", tableName := "news_items", colName := "cover_r2_key", transform := .rewritePrefix "/media/" "harbour/" }
         ]
       graceHours := 24
-      auditSchedule := .daily }
+      auditSchedule := .daily
+      writePolicy := .capability "harbour" "entity" "moderator" .anyInstance
+      readPolicy := .publicRead
+      keyShape := .scopedSegment "folder"
+      publicUrlPrefix := some "/media/"
+      allowActiveContent := false
+      maxBytes := some 5242880
+      allowedContentTypes := ["image/"]
+      allowedExtensions := [".webp", ".png", ".jpg", ".jpeg", ".gif", ".avif"] }
   , { id := "harbour-pdfs"
       bucketName := "harrhy-media"
       keyPrefix := "harbour/pdfs/"
@@ -334,13 +352,23 @@ def bucketPrefixSpecs : List BucketPrefixSpec :=
       ownership := .tracked
         [ { orbNodeId := "do:HarbourOrbObject", target := .single "singleton", tableName := "jobs", colName := "pdf_r2_key" } ]
       graceHours := 24
-      auditSchedule := .daily }
+      auditSchedule := .daily
+      writePolicy := .capability "harbour" "system" "manage_jobs" (.systemOrStatic none)
+      keyShape := .nestedPath
+      publicUrlPrefix := none
+      allowActiveContent := false
+      allowedContentTypes := ["application/pdf"]
+      allowedExtensions := [".pdf"] }
   , { id := "plugin-8mb-runtime"
       bucketName := "harrhy-media"
       keyPrefix := "_runtime/8mb/"
       ownership := .staticAssets
       graceHours := 24
-      auditSchedule := .daily }
+      auditSchedule := .daily
+      writePolicy := .operator
+      keyShape := .nestedPath
+      publicUrlPrefix := none
+      allowActiveContent := true }
   , { id := "andrew-media"
       bucketName := "andrew-media"
       keyPrefix := ""
@@ -348,7 +376,12 @@ def bucketPrefixSpecs : List BucketPrefixSpec :=
         [ { orbNodeId := "do:SiteOrbObject", target := .single "site:andrew", tableName := "site_assets", colName := "r2_key" } ]
       contentRules := teacmsContentRules "andrew"
       graceHours := 24
-      auditSchedule := .daily }
+      auditSchedule := .daily
+      writePolicy := .capability "teacms" "site" "editor" (.systemOrStatic (some "andrew"))
+      readPolicy := .publicRead
+      keyShape := .nestedPath
+      publicUrlPrefix := some "/asset/site/andrew/"
+      allowActiveContent := false }
   , { id := "luke-media"
       bucketName := "luke-media"
       keyPrefix := ""
@@ -356,14 +389,25 @@ def bucketPrefixSpecs : List BucketPrefixSpec :=
         [ { orbNodeId := "do:SiteOrbObject", target := .single "site:luke", tableName := "site_assets", colName := "r2_key" } ]
       contentRules := teacmsContentRules "luke"
       graceHours := 24
-      auditSchedule := .daily }
+      auditSchedule := .daily
+      writePolicy := .capability "teacms" "site" "editor" (.systemOrStatic (some "luke"))
+      readPolicy := .publicRead
+      keyShape := .nestedPath
+      publicUrlPrefix := some "/asset/site/luke/"
+      allowActiveContent := false }
   , { id := "fourm-media"
       bucketName := "harrhy-fourm"
       keyPrefix := ""
       ownership := .tracked
         [ { orbNodeId := "do:FourmOrbObject", target := .single "singleton", tableName := "fourm_media", colName := "storage_path" } ]
       graceHours := 24
-      auditSchedule := .daily }
+      auditSchedule := .daily
+      writePolicy := .authenticated true
+      readPolicy := .publicRead
+      keyShape := .scopedSegment "username"
+      publicUrlPrefix := some "/media/"
+      allowActiveContent := false
+      maxBytes := some 104857600 }
   , { id := "artbin-files"
       bucketName := "harrhy-artbin"
       keyPrefix := ""
@@ -377,20 +421,34 @@ def bucketPrefixSpecs : List BucketPrefixSpec :=
         , .replaceExt ".bsp" ".tea-maps-walkability.json"
         ]
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .operator
+      keyShape := .nestedPath
+      publicUrlPrefix := none
+      allowActiveContent := true }
   , { id := "sluggers-assets"
       bucketName := "harrhy-sluggers"
       keyPrefix := ""
       ownership := .staticAssets
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .operator
+      keyShape := .nestedPath
+      publicUrlPrefix := none
+      allowActiveContent := false }
   , { id := "plow-positions"
       bucketName := "harrhy-plow"
       keyPrefix := "plow/positions/"
       ownership := .timeSeriesArchive
         [ { orbNodeId := "do:PlowSourceOrbObject", target := .allInstances, tableName := "plow_archives", colName := "r2_key" } ]
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .orbInternal
+      keyShape := .timePartitioned (some "sourceId") .isoDay
+      publicUrlPrefix := none
+      allowActiveContent := false
+      allowedContentTypes := ["application/x-ndjson"]
+      allowedExtensions := [".ndjson.gz", ".ndjson"] }
   , { id := "plow-cameras"
       bucketName := "harrhy-plow"
       keyPrefix := "plow/cameras/"
@@ -398,48 +456,92 @@ def bucketPrefixSpecs : List BucketPrefixSpec :=
         [ { orbNodeId := "do:CameraOrbObject", target := .single "cameras", tableName := "camera_frames", colName := "r2_key" } ]
         (some "harrhy-plow-cold")
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .orbInternal
+      keyShape := .timePartitioned (some "cameraId") .isoDay
+      publicUrlPrefix := none
+      allowActiveContent := false
+      immutable := true
+      allowedContentTypes := ["image/jpeg", "video/h264"]
+      allowedExtensions := [".jpg", ".h264"] }
   , { id := "plow-radar"
       bucketName := "harrhy-plow"
       keyPrefix := "plow/weather/radar/"
       ownership := .timeSeriesArchive
         [ { orbNodeId := "do:WeatherOrbObject", target := .single "weather", tableName := "weather_frames", colName := "r2_key" } ]
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .orbInternal
+      keyShape := .timePartitioned (some "kind") .isoDay
+      publicUrlPrefix := none
+      allowActiveContent := false
+      allowedContentTypes := ["image/png"]
+      allowedExtensions := [".png"] }
   , { id := "plow-transit"
       bucketName := "harrhy-plow"
       keyPrefix := "plow/transit/metrobus/"
       ownership := .timeSeriesArchive
         [ { orbNodeId := "do:TransitOrbObject", target := .single "metrobus", tableName := "bus_archives", colName := "r2_key" } ]
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .orbInternal
+      keyShape := .timePartitioned none .isoDay
+      publicUrlPrefix := none
+      allowActiveContent := false
+      allowedContentTypes := ["application/x-ndjson"]
+      allowedExtensions := [".ndjson.gz", ".ndjson"] }
   , { id := "plow-marine"
       bucketName := "harrhy-plow"
       keyPrefix := "marine/"
       ownership := .timeSeriesArchive
         [ { orbNodeId := "do:MarineOrbObject", target := .single "marine", tableName := "marine_archives", colName := "r2_key" } ]
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .orbInternal
+      keyShape := .timePartitioned (some "stream") .isoDay
+      publicUrlPrefix := none
+      allowActiveContent := false
+      allowedContentTypes := ["application/x-ndjson"]
+      allowedExtensions := [".ndjson.gz", ".ndjson"] }
   , { id := "plow-cold-cameras"
       bucketName := "harrhy-plow-cold"
       keyPrefix := "plow/cameras/"
       ownership := .timeSeriesArchive
         [ { orbNodeId := "do:CameraOrbObject", target := .single "cameras", tableName := "camera_frames", colName := "r2_key" } ]
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .orbInternal
+      keyShape := .timePartitioned (some "cameraId") .isoDay
+      publicUrlPrefix := none
+      allowActiveContent := false
+      immutable := true
+      allowedContentTypes := ["image/jpeg", "video/h264"]
+      allowedExtensions := [".jpg", ".h264"] }
   , { id := "telemetry-logs"
       bucketName := "harrhy-telemetry"
       keyPrefix := "logs/"
       ownership := .timeSeriesArchive
         [ { orbNodeId := "do:InfraOrbObject", target := .single "default", tableName := "telemetry_archives", colName := "key" } ]
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .orbInternal
+      keyShape := .timePartitioned none .slashYmd
+      publicUrlPrefix := none
+      allowActiveContent := false
+      immutable := true
+      allowedContentTypes := ["application/x-ndjson"]
+      allowedExtensions := [".ndjson.gz", ".ndjson"] }
   , { id := "telemetry-geo"
       bucketName := "harrhy-telemetry"
       keyPrefix := "geo/"
       ownership := .staticAssets
       graceHours := 24
-      auditSchedule := .onDemand }
+      auditSchedule := .onDemand
+      writePolicy := .orbInternal
+      keyShape := .flatFile
+      publicUrlPrefix := none
+      allowActiveContent := false
+      allowedExtensions := [".mmdb"] }
   ]
 
 end HarrhyFormal.Data.Topology

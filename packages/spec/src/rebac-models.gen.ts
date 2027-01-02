@@ -3,495 +3,490 @@
 import type { RebacModel } from "@harrhy/orbit/rebac";
 
 export const TEACMS_REBAC_MODEL: RebacModel = {
-  system: {
-    superadmin: {
-      kind: "direct",
-    },
+  "system": {
+    "superadmin": {
+      "kind": "direct"
+    }
   },
-  site: {
-    owner: {
-      rules: [
+  "site": {
+    "owner": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "superadmin",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "superadmin"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    editor: {
-      rules: [
+    "editor": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "owner",
-          kind: "computed",
-        },
+          "relation": "owner",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
-    },
+      "kind": "union"
+    }
   },
-  plugin: {
-    viewer: {
-      rules: [
+  "plugin": {
+    "viewer": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          tuplesetRelation: "site",
-          kind: "tupleToUserset",
-          computedRelation: "owner",
-        },
+          "tuplesetRelation": "site",
+          "kind": "tupleToUserset",
+          "computedRelation": "owner"
+        }
       ],
-      kind: "union",
-    },
+      "kind": "union"
+    }
   },
-  folder: {
-    editor: {
-      rules: [
+  "folder": {
+    "editor": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          tuplesetRelation: "parent",
-          kind: "tupleToUserset",
-          computedRelation: "editor",
+          "tuplesetRelation": "parent",
+          "kind": "tupleToUserset",
+          "computedRelation": "editor"
         },
         {
-          tuplesetRelation: "site",
-          kind: "tupleToUserset",
-          computedRelation: "editor",
-        },
+          "tuplesetRelation": "site",
+          "kind": "tupleToUserset",
+          "computedRelation": "editor"
+        }
       ],
-      kind: "union",
-    },
-  },
+      "kind": "union"
+    }
+  }
 };
 
 export const SLUGGERS_REBAC_MODEL: RebacModel = {
-  team: {
-    manager: {
-      kind: "direct",
+  "team": {
+    "manager": {
+      "kind": "direct"
     },
-    league: {
-      kind: "direct",
+    "league": {
+      "kind": "direct"
     },
-    edit_lineup: {
-      rules: [
+    "edit_lineup": {
+      "rules": [
         {
-          relation: "manager",
-          kind: "computed",
+          "relation": "manager",
+          "kind": "computed"
         },
         {
-          tuplesetRelation: "league",
-          kind: "tupleToUserset",
-          computedRelation: "commissioner",
-        },
+          "tuplesetRelation": "league",
+          "kind": "tupleToUserset",
+          "computedRelation": "commissioner"
+        }
       ],
-      kind: "union",
-    },
+      "kind": "union"
+    }
   },
-  system: {
-    operator: {
-      kind: "direct",
+  "system": {
+    "operator": {
+      "kind": "direct"
     },
-    create_league: {
-      rules: [
+    "create_league": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "app_admin",
-          kind: "computed",
-        },
+          "relation": "app_admin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    app_admin: {
-      rules: [
+    "app_admin": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "operator",
-          kind: "computed",
-        },
+          "relation": "operator",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
-    },
+      "kind": "union"
+    }
   },
-  league: {
-    viewer: {
-      rules: [
+  "league": {
+    "viewer": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "manager",
-          kind: "computed",
-        },
+          "relation": "manager",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    system: {
-      kind: "direct",
+    "system": {
+      "kind": "direct"
     },
-    manager: {
-      rules: [
+    "manager": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "commissioner",
-          kind: "computed",
-        },
+          "relation": "commissioner",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    commissioner: {
-      rules: [
+    "commissioner": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "app_admin",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "app_admin"
+        }
       ],
-      kind: "union",
-    },
-  },
+      "kind": "union"
+    }
+  }
 };
 
 export const PLOW_REBAC_MODEL: RebacModel = {
-  system: {
-    superadmin: {
-      kind: "direct",
+  "system": {
+    "superadmin": {
+      "kind": "direct"
     },
-    send_campaigns: {
-      rules: [
+    "send_campaigns": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_subscribers: {
-      rules: [
+    "manage_subscribers": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    ingest_live: {
-      kind: "direct",
-    },
-  },
+    "ingest_live": {
+      "kind": "direct"
+    }
+  }
 };
 
 export const LISTS_REBAC_MODEL: RebacModel = {
-  system: {
-    superadmin: {
-      rules: [
+  "system": {
+    "superadmin": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "admin",
-          kind: "computed",
-        },
+          "relation": "admin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    send_campaigns: {
-      rules: [
+    "send_campaigns": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_subscribers: {
-      rules: [
+    "manage_subscribers": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    admin: {
-      kind: "direct",
-    },
+    "admin": {
+      "kind": "direct"
+    }
   },
-  list: {
-    send_campaigns: {
-      rules: [
+  "list": {
+    "send_campaigns": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "send_campaigns",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "send_campaigns"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_subscribers: {
-      rules: [
+    "manage_subscribers": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "manage_subscribers",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "manage_subscribers"
+        }
       ],
-      kind: "union",
-    },
-  },
+      "kind": "union"
+    }
+  }
 };
 
 export const HARBOUR_REBAC_MODEL: RebacModel = {
-  system: {
-    superadmin: {
-      kind: "direct",
+  "system": {
+    "superadmin": {
+      "kind": "direct"
     },
-    read_analytics: {
-      rules: [
+    "read_analytics": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_news: {
-      rules: [
+    "manage_news": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_jobs: {
-      rules: [
+    "manage_jobs": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_imports: {
-      rules: [
+    "manage_imports": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_events: {
-      rules: [
+    "manage_events": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_entities: {
-      rules: [
+    "manage_entities": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "superadmin",
-          kind: "computed",
-        },
+          "relation": "superadmin",
+          "kind": "computed"
+        }
       ],
-      kind: "union",
-    },
+      "kind": "union"
+    }
   },
-  job: {
-    moderate: {
-      rules: [
+  "job": {
+    "moderate": {
+      "rules": [
         {
-          tuplesetRelation: "entity",
-          kind: "tupleToUserset",
-          computedRelation: "moderator",
+          "tuplesetRelation": "entity",
+          "kind": "tupleToUserset",
+          "computedRelation": "moderator"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "manage_jobs",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "manage_jobs"
+        }
       ],
-      kind: "union",
-    },
+      "kind": "union"
+    }
   },
-  entity: {
-    moderator: {
-      rules: [
+  "entity": {
+    "moderator": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          relation: "admin",
-          kind: "computed",
+          "relation": "admin",
+          "kind": "computed"
         },
         {
-          tuplesetRelation: "parent",
-          kind: "tupleToUserset",
-          computedRelation: "moderator",
-        },
+          "tuplesetRelation": "parent",
+          "kind": "tupleToUserset",
+          "computedRelation": "moderator"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_news: {
-      rules: [
+    "manage_news": {
+      "rules": [
         {
-          relation: "moderator",
-          kind: "computed",
+          "relation": "moderator",
+          "kind": "computed"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "manage_news",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "manage_news"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_imports: {
-      rules: [
+    "manage_imports": {
+      "rules": [
         {
-          relation: "admin",
-          kind: "computed",
+          "relation": "admin",
+          "kind": "computed"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "manage_imports",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "manage_imports"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_events: {
-      rules: [
+    "manage_events": {
+      "rules": [
         {
-          relation: "moderator",
-          kind: "computed",
+          "relation": "moderator",
+          "kind": "computed"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "manage_events",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "manage_events"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    manage_entities: {
-      rules: [
+    "manage_entities": {
+      "rules": [
         {
-          relation: "admin",
-          kind: "computed",
+          "relation": "admin",
+          "kind": "computed"
         },
         {
-          tuplesetRelation: "parent",
-          kind: "tupleToUserset",
-          computedRelation: "admin",
+          "tuplesetRelation": "parent",
+          "kind": "tupleToUserset",
+          "computedRelation": "admin"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "manage_entities",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "manage_entities"
+        }
       ],
-      kind: "union",
+      "kind": "union"
     },
-    can_grant_moderator: {
-      relation: "admin",
-      kind: "computed",
+    "can_grant_moderator": {
+      "relation": "admin",
+      "kind": "computed"
     },
-    admin: {
-      rules: [
+    "admin": {
+      "rules": [
         {
-          kind: "direct",
+          "kind": "direct"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "superadmin",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "superadmin"
+        }
       ],
-      kind: "union",
-    },
+      "kind": "union"
+    }
   },
-  audit: {
-    read: {
-      rules: [
+  "audit": {
+    "read": {
+      "rules": [
         {
-          tuplesetRelation: "scope_entity",
-          kind: "tupleToUserset",
-          computedRelation: "moderator",
+          "tuplesetRelation": "scope_entity",
+          "kind": "tupleToUserset",
+          "computedRelation": "moderator"
         },
         {
-          tuplesetRelation: "system",
-          kind: "tupleToUserset",
-          computedRelation: "superadmin",
-        },
+          "tuplesetRelation": "system",
+          "kind": "tupleToUserset",
+          "computedRelation": "superadmin"
+        }
       ],
-      kind: "union",
-    },
-  },
+      "kind": "union"
+    }
+  }
 };
 
-export type HarbourEntityKind =
-  | "person"
-  | "group"
-  | "company"
-  | "education"
-  | "umbrella";
+export type HarbourEntityKind = "person" | "group" | "company" | "education" | "umbrella";
 
 export interface HarbourEntityAccessPolicy {
   readonly kind: HarbourEntityKind;
@@ -507,74 +502,72 @@ export interface HarbourEntityAccessPolicy {
   readonly directPublish: boolean;
 }
 
-export const HARBOUR_ENTITY_ACCESS_POLICIES: Readonly<
-  Record<HarbourEntityKind, HarbourEntityAccessPolicy>
-> = {
-  person: {
-    reviewMemberJobs: false,
-    manageTeam: false,
-    manageNews: false,
-    manageJobs: false,
-    manageEvents: true,
-    manageCompanies: false,
-    manageAffiliations: true,
-    label: "Person",
-    kind: "person",
-    editSelf: true,
-    directPublish: true,
+export const HARBOUR_ENTITY_ACCESS_POLICIES: Readonly<Record<HarbourEntityKind, HarbourEntityAccessPolicy>> = {
+  "person": {
+    "reviewMemberJobs": false,
+    "manageTeam": false,
+    "manageNews": false,
+    "manageJobs": false,
+    "manageEvents": true,
+    "manageCompanies": false,
+    "manageAffiliations": true,
+    "label": "Person",
+    "kind": "person",
+    "editSelf": true,
+    "directPublish": true
   },
-  group: {
-    reviewMemberJobs: false,
-    manageTeam: true,
-    manageNews: false,
-    manageJobs: false,
-    manageEvents: true,
-    manageCompanies: false,
-    manageAffiliations: false,
-    label: "Group",
-    kind: "group",
-    editSelf: true,
-    directPublish: true,
+  "group": {
+    "reviewMemberJobs": false,
+    "manageTeam": true,
+    "manageNews": false,
+    "manageJobs": false,
+    "manageEvents": true,
+    "manageCompanies": false,
+    "manageAffiliations": false,
+    "label": "Group",
+    "kind": "group",
+    "editSelf": true,
+    "directPublish": true
   },
-  company: {
-    reviewMemberJobs: true,
-    manageTeam: true,
-    manageNews: false,
-    manageJobs: true,
-    manageEvents: true,
-    manageCompanies: true,
-    manageAffiliations: true,
-    label: "Company",
-    kind: "company",
-    editSelf: true,
-    directPublish: true,
+  "company": {
+    "reviewMemberJobs": true,
+    "manageTeam": true,
+    "manageNews": false,
+    "manageJobs": true,
+    "manageEvents": true,
+    "manageCompanies": true,
+    "manageAffiliations": true,
+    "label": "Company",
+    "kind": "company",
+    "editSelf": true,
+    "directPublish": true
   },
-  education: {
-    reviewMemberJobs: false,
-    manageTeam: true,
-    manageNews: false,
-    manageJobs: true,
-    manageEvents: true,
-    manageCompanies: false,
-    manageAffiliations: true,
-    label: "Education",
-    kind: "education",
-    editSelf: true,
-    directPublish: true,
+  "education": {
+    "reviewMemberJobs": false,
+    "manageTeam": true,
+    "manageNews": false,
+    "manageJobs": true,
+    "manageEvents": true,
+    "manageCompanies": false,
+    "manageAffiliations": true,
+    "label": "Education",
+    "kind": "education",
+    "editSelf": true,
+    "directPublish": true
   },
-  umbrella: {
-    reviewMemberJobs: true,
-    manageTeam: true,
-    manageNews: false,
-    manageJobs: true,
-    manageEvents: true,
-    manageCompanies: true,
-    manageAffiliations: true,
-    label: "Umbrella",
-    kind: "umbrella",
-    editSelf: true,
-    directPublish: true,
-  },
+  "umbrella": {
+    "reviewMemberJobs": true,
+    "manageTeam": true,
+    "manageNews": false,
+    "manageJobs": true,
+    "manageEvents": true,
+    "manageCompanies": true,
+    "manageAffiliations": true,
+    "label": "Umbrella",
+    "kind": "umbrella",
+    "editSelf": true,
+    "directPublish": true
+  }
 };
 
 export function normalizeHarbourEntityKind(kind: string): HarbourEntityKind {
@@ -590,8 +583,6 @@ export function normalizeHarbourEntityKind(kind: string): HarbourEntityKind {
   }
 }
 
-export function getHarbourEntityAccessPolicy(
-  kind: string,
-): HarbourEntityAccessPolicy {
+export function getHarbourEntityAccessPolicy(kind: string): HarbourEntityAccessPolicy {
   return HARBOUR_ENTITY_ACCESS_POLICIES[normalizeHarbourEntityKind(kind)];
 }

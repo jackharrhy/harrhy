@@ -76,7 +76,7 @@ describe("TeaCMS upload allowlist, role checks & sandbox headers", () => {
     let putCalls = 0;
     let deleteCalls = 0;
     const stored = new Map<string, Uint8Array>([
-      ["sites/jack/existing.png", new Uint8Array([1, 2, 3])],
+      ["jack/existing.png", new Uint8Array([1, 2, 3])],
     ]);
     const fakeBucket = {
       async head(key: string) {
@@ -138,7 +138,7 @@ describe("TeaCMS upload allowlist, role checks & sandbox headers", () => {
         },
         media: {
           getBucket: () => fakeBucket as unknown as R2Bucket,
-          mediaKey: (siteId: string, name: string) => `sites/${siteId}/${name}`,
+          mediaKey: (siteId: string, name: string) => `${siteId}/${name}`,
         },
         auth: {
           readSession: async () => null,
@@ -178,7 +178,7 @@ describe("TeaCMS upload allowlist, role checks & sandbox headers", () => {
       0,
       "must not delete pre-existing object on rollback",
     );
-    assert.equal(stored.has("sites/jack/existing.png"), true);
+    assert.equal(stored.has("jack/existing.png"), true);
   });
 
   it("enforces upload allowlist in createTeaCmsRouter /api/site/assets/upload", async () => {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readSessionFromRequest, sealAuthBounce } from "@harrhy/atproto";
 import { OrbValidationError } from "@harrhy/orbit";
+import { unsafeStorageDbValue } from "@harrhy/orbit/storage";
 import { formatMediaSnippet } from "../src/client/fourm/lib/media.ts";
 import { checkCsrfOrigin, type HubEnv } from "../src/env.ts";
 import { postContent } from "../src/fourm/rendering.ts";
@@ -913,7 +914,7 @@ describe("FourmOrb store", () => {
           {
             id: 1,
             user_id: 1,
-            storage_path: "gump/MingLi.woff",
+            storage_path: unsafeStorageDbValue<"fourm-media">("gump/MingLi.woff"),
             mime_type: "application/font-woff",
             width: null,
             height: null,
@@ -924,7 +925,7 @@ describe("FourmOrb store", () => {
           {
             id: 2,
             user_id: 1,
-            storage_path: "harrhy/legacy.svg",
+            storage_path: unsafeStorageDbValue<"fourm-media">("harrhy/legacy.svg"),
             mime_type: "image/svg+xml",
             width: null,
             height: null,

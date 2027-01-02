@@ -271,6 +271,37 @@ export interface IrContentUrlRule {
   readonly forbiddenLegacyPrefixes: readonly string[];
 }
 
+export type IrCapabilityTarget =
+  | { readonly kind: "systemOrStatic"; readonly objectId: string | null }
+  | { readonly kind: "fromLeadingSegment" }
+  | { readonly kind: "anyInstance" };
+
+export type IrWritePolicy =
+  | { readonly kind: "orbInternal" }
+  | { readonly kind: "operator" }
+  | { readonly kind: "authenticated"; readonly scopedToActor: boolean }
+  | {
+      readonly kind: "capability";
+      readonly modelId: string;
+      readonly objectType: string;
+      readonly relation: string;
+      readonly target: IrCapabilityTarget;
+    };
+
+export type IrTimePartitionStyle = "isoDay" | "slashYmd";
+
+export type IrBlobKeyShape =
+  | { readonly kind: "flatFile" }
+  | { readonly kind: "nestedPath" }
+  | { readonly kind: "scopedSegment"; readonly segmentName: string }
+  | {
+      readonly kind: "timePartitioned";
+      readonly scopeSegment: string | null;
+      readonly style: IrTimePartitionStyle;
+    };
+
+export type IrBucketReadPolicy = "public" | "authenticated" | "sameAsWrite";
+
 export interface IrBucketPrefixSpec {
   readonly id: string;
   readonly bucketName: string;
@@ -280,6 +311,35 @@ export interface IrBucketPrefixSpec {
   readonly contentRules: readonly IrContentUrlRule[];
   readonly graceHours: number;
   readonly auditSchedule: "daily" | "onDemand";
+  readonly writePolicy?: IrWritePolicy;
+  readonly readPolicy?: IrBucketReadPolicy;
+  readonly keyShape?: IrBlobKeyShape;
+  readonly publicUrlPrefix?: string | null;
+  readonly allowActiveContent?: boolean;
+  readonly maxBytes?: number | null;
+  readonly immutable?: boolean;
+  readonly allowedContentTypes?: readonly string[];
+  readonly allowedExtensions?: readonly string[];
+}
+
+export interface IrStorageDrtVectors {
+  readonly matchPrefixCases: readonly {
+    readonly bucketName: string;
+    readonly key: string;
+    readonly expectedRuleId: string | null;
+  }[];
+  readonly transformCases: readonly {
+    readonly label: string;
+    readonly transform: IrKeyTransform;
+    readonly raw: string;
+    readonly expectedApplied: string;
+    readonly expectedInverted: string;
+  }[];
+  readonly activeAssetCases: readonly {
+    readonly filename: string;
+    readonly contentType: string | null;
+    readonly expectedActive: boolean;
+  }[];
 }
 
 export interface OrbitFormalIr {
@@ -308,6 +368,7 @@ export interface OrbitFormalIr {
     readonly machineSuites: readonly { readonly machine: string }[];
     readonly rowTransitions: readonly unknown[];
     readonly parentMints: readonly unknown[];
+    readonly storageVectors?: IrStorageDrtVectors;
   };
 }
 

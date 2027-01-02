@@ -56,149 +56,99 @@ export interface HubOrbBindings {
   STORAGE_ORBS: DurableObjectNamespace<StorageOrbObject>;
 }
 
-export function getAuthStoreStub(
-  env: HubOrbBindings,
-): DurableObjectStub<AuthStoreOrbObject> {
+export function getAuthStoreStub(env: HubOrbBindings): DurableObjectStub<AuthStoreOrbObject> {
   return env.AUTH_STORE.getByName("default");
 }
 
-export function getHarbourOrbStub(
-  env: HubOrbBindings,
-): DurableObjectStub<HarbourOrbObject> {
+export function getHarbourOrbStub(env: HubOrbBindings): DurableObjectStub<HarbourOrbObject> {
   return env.HARBOUR_ORBS.getByName("singleton");
 }
 
-export function getPlowOrbStub(
-  env: HubOrbBindings,
-): DurableObjectStub<PlowOrbObject> {
+export function getPlowOrbStub(env: HubOrbBindings): DurableObjectStub<PlowOrbObject> {
   return env.PLOW_ORBS.getByName("plow");
 }
 
-export function getPlowSourceStub(
-  env: HubOrbBindings,
-  sourceId: string,
-): DurableObjectStub<PlowSourceOrbObject> {
+export function getPlowSourceStub(env: HubOrbBindings, sourceId: string): DurableObjectStub<PlowSourceOrbObject> {
   return env.PLOW_SOURCE_ORBS.getByName(`source:${sourceId}`);
 }
 
-export function getCameraStub(
-  env: HubOrbBindings,
-): DurableObjectStub<CameraOrbObject> {
+export function getCameraStub(env: HubOrbBindings): DurableObjectStub<CameraOrbObject> {
   return env.CAMERA_ORBS.getByName("cameras");
 }
 
-export function getWeatherStub(
-  env: HubOrbBindings,
-): DurableObjectStub<WeatherOrbObject> {
+export function getWeatherStub(env: HubOrbBindings): DurableObjectStub<WeatherOrbObject> {
   return env.WEATHER_ORBS.getByName("weather");
 }
 
-export function getStreetsStub(
-  env: HubOrbBindings,
-): DurableObjectStub<StreetsOrbObject> {
+export function getStreetsStub(env: HubOrbBindings): DurableObjectStub<StreetsOrbObject> {
   return env.STREETS_ORBS.getByName("streets");
 }
 
-export function getPowerStub(
-  env: HubOrbBindings,
-): DurableObjectStub<PowerOrbObject> {
+export function getPowerStub(env: HubOrbBindings): DurableObjectStub<PowerOrbObject> {
   return env.POWER_ORBS.getByName("power");
 }
 
-export function getClosuresStub(
-  env: HubOrbBindings,
-): DurableObjectStub<ClosuresOrbObject> {
+export function getClosuresStub(env: HubOrbBindings): DurableObjectStub<ClosuresOrbObject> {
   return env.CLOSURES_ORBS.getByName("closures");
 }
 
-export function getTransitStub(
-  env: HubOrbBindings,
-): DurableObjectStub<TransitOrbObject> {
+export function getTransitStub(env: HubOrbBindings): DurableObjectStub<TransitOrbObject> {
   return env.TRANSIT_ORBS.getByName("metrobus");
 }
 
-export function getMarineStub(
-  env: HubOrbBindings,
-): DurableObjectStub<MarineOrbObject> {
+export function getMarineStub(env: HubOrbBindings): DurableObjectStub<MarineOrbObject> {
   return env.MARINE_ORBS.getByName("marine");
 }
 
-export function getFuelStub(
-  env: HubOrbBindings,
-): DurableObjectStub<FuelOrbObject> {
+export function getFuelStub(env: HubOrbBindings): DurableObjectStub<FuelOrbObject> {
   return env.FUEL_ORBS.getByName("fuel");
 }
 
-export function getCouncilStub(
-  env: HubOrbBindings,
-): DurableObjectStub<CouncilOrbObject> {
+export function getCouncilStub(env: HubOrbBindings): DurableObjectStub<CouncilOrbObject> {
   return env.COUNCIL_ORBS.getByName("council");
 }
 
-export function getFoodStub(
-  env: HubOrbBindings,
-): DurableObjectStub<FoodOrbObject> {
+export function getFoodStub(env: HubOrbBindings): DurableObjectStub<FoodOrbObject> {
   return env.FOOD_ORBS.getByName("food");
 }
 
-export function getRoadsStub(
-  env: HubOrbBindings,
-): DurableObjectStub<RoadsOrbObject> {
+export function getRoadsStub(env: HubOrbBindings): DurableObjectStub<RoadsOrbObject> {
   return env.ROADS_ORBS.getByName("roads");
 }
 
-export function getFerriesStub(
-  env: HubOrbBindings,
-): DurableObjectStub<FerriesOrbObject> {
+export function getFerriesStub(env: HubOrbBindings): DurableObjectStub<FerriesOrbObject> {
   return env.FERRIES_ORBS.getByName("ferries");
 }
 
-export function getFourmOrbStub(
-  env: HubOrbBindings,
-): DurableObjectStub<FourmOrbObject> {
+export function getFourmOrbStub(env: HubOrbBindings): DurableObjectStub<FourmOrbObject> {
   return env.FOURM_ORBS.getByName("fourm");
 }
 
-export function getListsOrbStub(
-  env: HubOrbBindings,
-): DurableObjectStub<ListsOrbObject> {
+export function getListsOrbStub(env: HubOrbBindings): DurableObjectStub<ListsOrbObject> {
   return env.LISTS_ORBS.getByName("lists");
 }
 
-export function getFireOrbStub(
-  env: HubOrbBindings,
-): DurableObjectStub<FireOrbObject> {
+export function getFireOrbStub(env: HubOrbBindings): DurableObjectStub<FireOrbObject> {
   return env.FIRE_ORBS.getByName("fire");
 }
 
-export function getArtbinOrbStub(
-  env: HubOrbBindings,
-): DurableObjectStub<ArtbinOrbObject> {
+export function getArtbinOrbStub(env: HubOrbBindings): DurableObjectStub<ArtbinOrbObject> {
   return env.ARTBIN_ORBS.getByName("artbin");
 }
 
-export function getAwsOrbStub(
-  env: HubOrbBindings,
-): DurableObjectStub<AwsOrbObject> {
+export function getAwsOrbStub(env: HubOrbBindings): DurableObjectStub<AwsOrbObject> {
   return env.AWS_ORBS.getByName("aws");
 }
 
-export function getSluggersDirectoryOrbStub(
-  env: HubOrbBindings,
-): DurableObjectStub<SluggersDirectoryOrbObject> {
+export function getSluggersDirectoryOrbStub(env: HubOrbBindings): DurableObjectStub<SluggersDirectoryOrbObject> {
   return env.SLUGGERS_DIRECTORY_ORBS.getByName("directory");
 }
 
-export function getSluggersOrbStub(
-  env: HubOrbBindings,
-  leagueSlug: string,
-): DurableObjectStub<SluggersOrbObject> {
+export function getSluggersOrbStub(env: HubOrbBindings, leagueSlug: string): DurableObjectStub<SluggersOrbObject> {
   return env.SLUGGERS_ORBS.getByName(`league:${leagueSlug}`);
 }
 
-export function getStorageOrbStub(
-  env: HubOrbBindings,
-): DurableObjectStub<StorageOrbObject> {
+export function getStorageOrbStub(env: HubOrbBindings): DurableObjectStub<StorageOrbObject> {
   return env.STORAGE_ORBS.getByName("storage");
 }
 

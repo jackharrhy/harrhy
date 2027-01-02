@@ -31,6 +31,12 @@ import {
   ARTBIN_VIEW_POLICIES,
 } from "@harrhy/spec/read-policies";
 import {
+  parseStorageDbValue,
+  unsafeStorageDbValue,
+  type StorageDbValue,
+} from "@harrhy/orbit/storage";
+import { BUCKET_PREFIX_SPECS } from "@harrhy/spec/bucket-layout";
+import {
   artbinFiles,
   artbinFileTags,
   artbinFolders,
@@ -1698,10 +1704,15 @@ export async function createArtbinStore(
         const upper = incrementLastCodePoint(cleanPrefix);
         if (upper) {
           conditions.push(
-            and(gte(artbinFiles.path, cleanPrefix), lt(artbinFiles.path, upper))!,
+            and(
+              gte(artbinFiles.path, unsafeStorageDbValue<"artbin-files">(cleanPrefix)),
+              lt(artbinFiles.path, unsafeStorageDbValue<"artbin-files">(upper)),
+            )!,
           );
         } else {
-          conditions.push(gte(artbinFiles.path, cleanPrefix));
+          conditions.push(
+            gte(artbinFiles.path, unsafeStorageDbValue<"artbin-files">(cleanPrefix)),
+          );
         }
       }
     }
@@ -2195,7 +2206,7 @@ export async function createArtbinStore(
       : db
           .select()
           .from(artbinFiles)
-          .where(eq(artbinFiles.path, cleanPath))
+          .where(eq(artbinFiles.path, unsafeStorageDbValue<"artbin-files">(cleanPath)))
           .get();
 
     if (!file) return null;
@@ -2482,7 +2493,9 @@ export async function createArtbinStore(
       if (cleanedPreview && hasUnsafeStoragePath(cleanedPreview)) {
         throw new OrbValidationError([{ message: "Invalid preview path" }]);
       }
-      patch.preview_path = cleanedPreview;
+      patch.preview_path = cleanedPreview
+        ? parseStorageDbValue(BUCKET_PREFIX_SPECS, "artbin-files", cleanedPreview)
+        : null;
     }
 
     if (Object.keys(patch).length > 0) {
@@ -2589,14 +2602,20 @@ export async function createArtbinStore(
       const sub = byId.get(subId)!;
       const oldSlug = sub.slug;
       const newSlug = newSlugById.get(subId)!;
-      let nextPreviewPath = sub.preview_path;
+      let nextPreviewPath: StorageDbValue<"artbin-files"> | null = sub.preview_path;
       if (sub.preview_path) {
+        let candidate: string = sub.preview_path;
         if (sub.preview_path.startsWith(`${oldSlug}/`)) {
-          nextPreviewPath = `${newSlug}${sub.preview_path.slice(oldSlug.length)}`;
+          candidate = `${newSlug}${sub.preview_path.slice(oldSlug.length)}`;
         } else if (sub.preview_path.startsWith(`${oldRootSlug}/`)) {
-          nextPreviewPath = `${newRootSlug}${sub.preview_path.slice(oldRootSlug.length)}`;
+          candidate = `${newRootSlug}${sub.preview_path.slice(oldRootSlug.length)}`;
         }
-        if (nextPreviewPath && nextPreviewPath !== sub.preview_path) {
+        if (candidate !== sub.preview_path) {
+          nextPreviewPath = parseStorageDbValue(
+            BUCKET_PREFIX_SPECS,
+            "artbin-files",
+            candidate,
+          );
           addRename(sub.preview_path, nextPreviewPath);
         }
       }
@@ -2654,11 +2673,16 @@ export async function createArtbinStore(
       }
 
       if (nextPath !== file.path) {
+        const brandedNext = parseStorageDbValue(
+          BUCKET_PREFIX_SPECS,
+          "artbin-files",
+          nextPath,
+        );
         db.update(artbinFiles)
-          .set({ path: nextPath })
+          .set({ path: brandedNext })
           .where(eq(artbinFiles.id, file.id))
           .run();
-        addRename(file.path, nextPath);
+        addRename(file.path, brandedNext);
         if (file.has_preview) {
           addRename(`${file.path}.preview.png`, `${nextPath}.preview.png`);
           addRename(
@@ -2791,10 +2815,15 @@ export async function createArtbinStore(
     const hasPreview = input.hasPreview ? 1 : 0;
     const uploaderDid = actorDid?.trim() || operatorDid;
 
+    const brandedPath = parseStorageDbValue(
+      BUCKET_PREFIX_SPECS,
+      "artbin-files",
+      cleanPath,
+    );
     const existing = db
       .select()
       .from(artbinFiles)
-      .where(eq(artbinFiles.path, cleanPath))
+      .where(eq(artbinFiles.path, brandedPath))
       .get();
 
     let fileId: string;
@@ -2838,7 +2867,7 @@ export async function createArtbinStore(
       fileId = crypto.randomUUID();
       const row: ArtbinFileRow = {
         id: fileId,
-        path: cleanPath,
+        path: brandedPath,
         name: cleanName,
         ext,
         mime_type: mimeType,

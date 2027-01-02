@@ -3,6 +3,7 @@
  * and remote S3/VersityGW `RemoteR2Bucket` instances.
  */
 
+import { ContentDisposition } from "remix/headers/content-disposition";
 import { applySandboxedAssetHeaders } from "./http.ts";
 
 export interface BucketHttpMetadata {
@@ -35,9 +36,21 @@ export interface BucketListPageLike {
   readonly delimitedPrefixes?: readonly string[];
 }
 
+export interface BucketGetRange {
+  readonly offset: number;
+  readonly length?: number;
+}
+
+export interface BucketGetOptions {
+  readonly range?: BucketGetRange;
+}
+
 export interface BucketLike {
   head(key: string): Promise<BucketObjectLike | null>;
-  get(key: string): Promise<BucketObjectBodyLike | null>;
+  get(
+    key: string,
+    options?: BucketGetOptions,
+  ): Promise<BucketObjectBodyLike | null>;
   put(
     key: string,
     value:
@@ -50,6 +63,10 @@ export interface BucketLike {
     options?: {
       httpMetadata?: BucketHttpMetadata;
       customMetadata?: Record<string, string>;
+      onlyIf?: {
+        etagMatches?: string;
+        etagDoesNotMatch?: string;
+      };
     },
   ): Promise<BucketObjectLike | null>;
   delete(keys: string | string[]): Promise<void>;
@@ -177,14 +194,38 @@ export function validateBucketKey(
       "Object key must not contain control characters or NUL bytes",
     );
   }
+  if (/[\p{Cc}\p{Cf}\p{Cs}\p{NChar}\u2028\u2029]/u.test(rawKey)) {
+    throw new BucketAccessError(
+      400,
+      "Object key must not contain Unicode control, BiDi, surrogate, non-character, or invisible format characters",
+    );
+  }
   if (rawKey.includes("\\")) {
     throw new BucketAccessError(400, "Object key must not contain backslashes");
   }
   if (mode === "write") {
-    if (rawKey.startsWith("/")) {
+    if (/[?#\uff0f\uff0e]/.test(rawKey)) {
       throw new BucketAccessError(
         400,
-        "Destination object key must not start with '/'",
+        "Object key must not contain '?', '#', or fullwidth path confusables",
+      );
+    }
+    if (/%2e|%2f|%5c|%00/i.test(rawKey)) {
+      throw new BucketAccessError(
+        400,
+        "Object key must not contain percent-encoded path separators or traversal",
+      );
+    }
+    if (rawKey.normalize("NFC") !== rawKey) {
+      throw new BucketAccessError(
+        400,
+        "Object key must be Unicode NFC-normalized",
+      );
+    }
+    if (rawKey.startsWith("/") || rawKey.endsWith("/")) {
+      throw new BucketAccessError(
+        400,
+        "Destination object key must not start or end with '/'",
       );
     }
     if (rawKey.includes("//")) {
@@ -200,6 +241,27 @@ export function validateBucketKey(
       throw new BucketAccessError(
         400,
         "Object key must not contain '.' or '..' path segments",
+      );
+    }
+    if (mode === "write" && (seg.trim() !== seg || seg.length === 0)) {
+      throw new BucketAccessError(
+        400,
+        "Object key path segments must not be empty or have leading/trailing whitespace",
+      );
+    }
+    if (mode === "write" && seg.endsWith(".")) {
+      throw new BucketAccessError(
+        400,
+        "Object key path segments must not end with '.'",
+      );
+    }
+    if (
+      mode === "write" &&
+      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(seg)
+    ) {
+      throw new BucketAccessError(
+        400,
+        `Object key path segment '${seg}' is a reserved device name`,
       );
     }
   }
@@ -225,15 +287,21 @@ export function compileSafeScanRegex(pattern: string): RegExp {
       `Scan match pattern exceeds ${MAX_MATCH_LENGTH} characters`,
     );
   }
-  // Reject backreferences (\1..\9) and lookbehinds/lookaheads with quantifiers.
-  if (/(^|[^\\])(\\\\)*\\[1-9]/.test(pattern)) {
+  // Reject backreferences (\1..\9, \k<name>) and lookarounds ((?=...), (?!...), (?<=...), (?<!...)).
+  if (/(^|[^\\])(\\\\)*(\\[1-9]|\\k<)/.test(pattern)) {
     throw new BucketAccessError(
       400,
       "Backreferences are not allowed in scan match patterns",
     );
   }
+  if (/(^|[^\\])(\\\\)*\(\?(?:<?[=!])/.test(pattern)) {
+    throw new BucketAccessError(
+      400,
+      "Lookarounds are not allowed in scan match patterns",
+    );
+  }
 
-  // Track group stack to detect nested quantifiers (e.g. `(a+)+`, `(.*-.*)+`).
+  // Track group stack to detect nested quantifiers or quantified alternations (e.g. `(a+)+`, `(a?)+`, `(a|a)+`).
   const groupHasQuantifier: boolean[] = [];
   let inCharClass = false;
   let i = 0;
@@ -255,6 +323,11 @@ export function compileSafeScanRegex(pattern: string): RegExp {
     }
     if (ch === "(") {
       groupHasQuantifier.push(false);
+      // Skip non-capturing/named group prefix `(?:` or `(?<name>` so `?` is not treated as a quantifier
+      if (pattern[i + 1] === "?") {
+        i += 2;
+        continue;
+      }
       i++;
       continue;
     }
@@ -266,7 +339,7 @@ export function compileSafeScanRegex(pattern: string): RegExp {
       if (innerHadQuantifier && groupQuantified) {
         throw new BucketAccessError(
           400,
-          "Nested quantifiers are not allowed in scan match patterns (ReDoS guard)",
+          "Nested quantifiers or quantified alternations are not allowed in scan match patterns (ReDoS guard)",
         );
       }
       if (
@@ -278,7 +351,7 @@ export function compileSafeScanRegex(pattern: string): RegExp {
       i++;
       continue;
     }
-    if (ch === "+" || ch === "*" || ch === "{") {
+    if (ch === "+" || ch === "*" || ch === "?" || ch === "{" || ch === "|") {
       if (groupHasQuantifier.length > 0) {
         groupHasQuantifier[groupHasQuantifier.length - 1] = true;
       }
@@ -457,7 +530,13 @@ function streamWithFixedLength(
 export async function copyBucketObject(
   bucket: BucketLike,
   bucketName: string,
-  options: { from: string; to: string; overwrite?: boolean },
+  options: {
+    from: string;
+    to: string;
+    overwrite?: boolean;
+    /** Optional pre-fetched source metadata to avoid a duplicate HEAD RTT. */
+    srcHead?: BucketObjectLike;
+  },
 ): Promise<BucketCopyResult> {
   const fromKey = validateBucketKey(options.from, "read");
   const toKey = validateBucketKey(options.to, "write");
@@ -481,7 +560,7 @@ export async function copyBucketObject(
 
   // Prefer native server-side S3 copy on RemoteR2Bucket (zero Tailscale bandwidth).
   if (typeof bucket.copy === "function") {
-    const srcHead = await bucket.head(fromKey);
+    const srcHead = options.srcHead ?? (await bucket.head(fromKey));
     if (!srcHead) {
       throw new BucketAccessError(404, `Source key not found: ${fromKey}`);
     }
@@ -507,10 +586,17 @@ export async function copyBucketObject(
     throw new BucketAccessError(404, `Source key not found: ${fromKey}`);
   }
   const stream = streamWithFixedLength(src.body, src.size);
-  await bucket.put(toKey, stream, {
+  const putRes = await bucket.put(toKey, stream, {
     httpMetadata: src.httpMetadata,
     customMetadata: src.customMetadata,
+    ...(!overwrite ? { onlyIf: { etagDoesNotMatch: "*" } } : {}),
   });
+  if (putRes === null) {
+    throw new BucketAccessError(
+      409,
+      `Destination key already exists: ${toKey}`,
+    );
+  }
   const dst = await bucket.head(toKey);
   if (!dst || dst.size !== src.size) {
     throw new BucketAccessError(
@@ -531,7 +617,12 @@ export async function copyBucketObject(
 export async function moveBucketObject(
   bucket: BucketLike,
   bucketName: string,
-  options: { from: string; to: string; overwrite?: boolean },
+  options: {
+    from: string;
+    to: string;
+    overwrite?: boolean;
+    srcHead?: BucketObjectLike;
+  },
 ): Promise<BucketMoveResult> {
   const copied = await copyBucketObject(bucket, bucketName, options);
   await bucket.delete(copied.from);
@@ -567,10 +658,9 @@ export function buildSandboxedObjectHeaders(
     .split(";")[0]!
     .trim()
     .toLowerCase();
-  const filename = (key.split("/").pop() || "object").replace(
-    /["\\\r\n]/g,
-    "_",
-  );
+  const rawLeaf = key.split("/").pop() || "object";
+  const asciiFilename = rawLeaf.replace(/[^\x20-\x7e]|["\\]/g, "_") || "object";
+  const hasNonAscii = /[^\x20-\x7e]/.test(rawLeaf);
   const canInline =
     options?.inline === true && PASSIVE_INLINE_MIME_TYPES.has(rawType);
 
@@ -579,12 +669,20 @@ export function buildSandboxedObjectHeaders(
   headers.set("Cross-Origin-Resource-Policy", "same-origin");
   applySandboxedAssetHeaders(headers, {
     contentType: obj.httpMetadata?.contentType ?? "application/octet-stream",
-    filename,
+    filename: rawLeaf,
     cacheControl: "private, no-store",
   });
+  const encodedRfc8187 = encodeURIComponent(rawLeaf).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  const baseDisp = new ContentDisposition({
+    type: canInline ? "inline" : "attachment",
+    filename: asciiFilename,
+  }).toString();
   headers.set(
     "Content-Disposition",
-    `${canInline ? "inline" : "attachment"}; filename="${filename}"`,
+    hasNonAscii ? `${baseDisp}; filename*=UTF-8''${encodedRfc8187}` : baseDisp,
   );
   // Ensure strict sandbox CSP is always present on operator bucket downloads/previews.
   headers.set("Content-Security-Policy", "default-src 'none'; sandbox");

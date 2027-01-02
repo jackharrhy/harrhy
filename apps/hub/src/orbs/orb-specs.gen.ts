@@ -3,113 +3,113 @@
 
 /** Each scheduled Orb's jobs (cadence in ms) and alarm tick (its fastest job). */
 export const ORB_SCHEDULES = {
-  CameraOrbObject: {
-    tickMs: 300000,
-    jobs: {
-      poll: 300000,
-      registry: 21600000,
-      prune: 3600000,
-    },
+  "CameraOrbObject": {
+    "tickMs": 300000,
+    "jobs": {
+      "poll": 300000,
+      "registry": 21600000,
+      "prune": 3600000
+    }
   },
-  WeatherOrbObject: {
-    tickMs: 240000,
-    jobs: {
-      radar: 240000,
-      alerts: 240000,
-      observations: 240000,
-      prune: 3600000,
-      forecast: 1800000,
-    },
+  "WeatherOrbObject": {
+    "tickMs": 240000,
+    "jobs": {
+      "radar": 240000,
+      "alerts": 240000,
+      "observations": 240000,
+      "prune": 3600000,
+      "forecast": 1800000
+    }
   },
-  StreetsOrbObject: {
-    tickMs: 120000,
-    jobs: {
-      sync: 86400000,
-      match: 120000,
-      snow_removal: 900000,
-      prune: 86400000,
-    },
+  "StreetsOrbObject": {
+    "tickMs": 120000,
+    "jobs": {
+      "sync": 86400000,
+      "match": 120000,
+      "snow_removal": 900000,
+      "prune": 86400000
+    }
   },
-  PowerOrbObject: {
-    tickMs: 120000,
-    jobs: {
-      poll: 120000,
-    },
+  "PowerOrbObject": {
+    "tickMs": 120000,
+    "jobs": {
+      "poll": 120000
+    }
   },
-  ClosuresOrbObject: {
-    tickMs: 300000,
-    jobs: {
-      schools: 300000,
-      notices: 900000,
-    },
+  "ClosuresOrbObject": {
+    "tickMs": 300000,
+    "jobs": {
+      "schools": 300000,
+      "notices": 900000
+    }
   },
-  TransitOrbObject: {
-    tickMs: 20000,
-    jobs: {
-      poll: 20000,
-      routes: 86400000,
-      bulletins: 900000,
-      archive: 21600000,
-    },
+  "TransitOrbObject": {
+    "tickMs": 20000,
+    "jobs": {
+      "poll": 20000,
+      "routes": 86400000,
+      "bulletins": 900000,
+      "archive": 21600000
+    }
   },
-  MarineOrbObject: {
-    tickMs: 900000,
-    jobs: {
-      tides: 900000,
-      buoys: 1800000,
-      archive: 21600000,
-    },
+  "MarineOrbObject": {
+    "tickMs": 900000,
+    "jobs": {
+      "tides": 900000,
+      "buoys": 1800000,
+      "archive": 21600000
+    }
   },
-  FuelOrbObject: {
-    tickMs: 21600000,
-    jobs: {
-      poll: 21600000,
-    },
+  "FuelOrbObject": {
+    "tickMs": 21600000,
+    "jobs": {
+      "poll": 21600000
+    }
   },
-  CouncilOrbObject: {
-    tickMs: 21600000,
-    jobs: {
-      poll: 21600000,
-    },
+  "CouncilOrbObject": {
+    "tickMs": 21600000,
+    "jobs": {
+      "poll": 21600000
+    }
   },
-  FoodOrbObject: {
-    tickMs: 86400000,
-    jobs: {
-      poll: 86400000,
-    },
+  "FoodOrbObject": {
+    "tickMs": 86400000,
+    "jobs": {
+      "poll": 86400000
+    }
   },
-  RoadsOrbObject: {
-    tickMs: 300000,
-    jobs: {
-      conditions: 300000,
-      events: 300000,
-    },
+  "RoadsOrbObject": {
+    "tickMs": 300000,
+    "jobs": {
+      "conditions": 300000,
+      "events": 300000
+    }
   },
-  FerriesOrbObject: {
-    tickMs: 300000,
-    jobs: {
-      poll: 300000,
-    },
+  "FerriesOrbObject": {
+    "tickMs": 300000,
+    "jobs": {
+      "poll": 300000
+    }
   },
-  FireOrbObject: {
-    tickMs: 300000,
-    jobs: {
-      prune: 300000,
-      feeds: 3600000,
-    },
+  "FireOrbObject": {
+    "tickMs": 300000,
+    "jobs": {
+      "prune": 300000,
+      "feeds": 3600000
+    }
   },
-  AwsOrbObject: {
-    tickMs: 21600000,
-    jobs: {
-      poll: 21600000,
-    },
+  "AwsOrbObject": {
+    "tickMs": 21600000,
+    "jobs": {
+      "poll": 21600000
+    }
   },
-  StorageOrbObject: {
-    tickMs: 86400000,
-    jobs: {
-      audit: 86400000,
-    },
-  },
+  "StorageOrbObject": {
+    "tickMs": 86400000,
+    "jobs": {
+      "audit": 86400000
+    }
+  }
 } as const;
 
 export type ScheduledOrbClass = keyof typeof ORB_SCHEDULES;
@@ -121,107 +121,107 @@ export type OrbJobName<C extends ScheduledOrbClass> = Extract<
 /** Worker DO classes and their bindings, checked against `wrangler.jsonc`. */
 export const HUB_ORB_CLASSES = [
   {
-    className: "SiteOrbObject",
-    binding: "SITE_ORBS",
+    "className": "SiteOrbObject",
+    "binding": "SITE_ORBS"
   },
   {
-    className: "PluginOrbObject",
-    binding: "PLUGIN_ORBS",
+    "className": "PluginOrbObject",
+    "binding": "PLUGIN_ORBS"
   },
   {
-    className: "AuthStoreOrbObject",
-    binding: "AUTH_STORE",
+    "className": "AuthStoreOrbObject",
+    "binding": "AUTH_STORE"
   },
   {
-    className: "HarbourOrbObject",
-    binding: "HARBOUR_ORBS",
+    "className": "HarbourOrbObject",
+    "binding": "HARBOUR_ORBS"
   },
   {
-    className: "PlowOrbObject",
-    binding: "PLOW_ORBS",
+    "className": "PlowOrbObject",
+    "binding": "PLOW_ORBS"
   },
   {
-    className: "PlowSourceOrbObject",
-    binding: "PLOW_SOURCE_ORBS",
+    "className": "PlowSourceOrbObject",
+    "binding": "PLOW_SOURCE_ORBS"
   },
   {
-    className: "CameraOrbObject",
-    binding: "CAMERA_ORBS",
+    "className": "CameraOrbObject",
+    "binding": "CAMERA_ORBS"
   },
   {
-    className: "WeatherOrbObject",
-    binding: "WEATHER_ORBS",
+    "className": "WeatherOrbObject",
+    "binding": "WEATHER_ORBS"
   },
   {
-    className: "StreetsOrbObject",
-    binding: "STREETS_ORBS",
+    "className": "StreetsOrbObject",
+    "binding": "STREETS_ORBS"
   },
   {
-    className: "PowerOrbObject",
-    binding: "POWER_ORBS",
+    "className": "PowerOrbObject",
+    "binding": "POWER_ORBS"
   },
   {
-    className: "ClosuresOrbObject",
-    binding: "CLOSURES_ORBS",
+    "className": "ClosuresOrbObject",
+    "binding": "CLOSURES_ORBS"
   },
   {
-    className: "TransitOrbObject",
-    binding: "TRANSIT_ORBS",
+    "className": "TransitOrbObject",
+    "binding": "TRANSIT_ORBS"
   },
   {
-    className: "MarineOrbObject",
-    binding: "MARINE_ORBS",
+    "className": "MarineOrbObject",
+    "binding": "MARINE_ORBS"
   },
   {
-    className: "FuelOrbObject",
-    binding: "FUEL_ORBS",
+    "className": "FuelOrbObject",
+    "binding": "FUEL_ORBS"
   },
   {
-    className: "CouncilOrbObject",
-    binding: "COUNCIL_ORBS",
+    "className": "CouncilOrbObject",
+    "binding": "COUNCIL_ORBS"
   },
   {
-    className: "FoodOrbObject",
-    binding: "FOOD_ORBS",
+    "className": "FoodOrbObject",
+    "binding": "FOOD_ORBS"
   },
   {
-    className: "RoadsOrbObject",
-    binding: "ROADS_ORBS",
+    "className": "RoadsOrbObject",
+    "binding": "ROADS_ORBS"
   },
   {
-    className: "FerriesOrbObject",
-    binding: "FERRIES_ORBS",
+    "className": "FerriesOrbObject",
+    "binding": "FERRIES_ORBS"
   },
   {
-    className: "FourmOrbObject",
-    binding: "FOURM_ORBS",
+    "className": "FourmOrbObject",
+    "binding": "FOURM_ORBS"
   },
   {
-    className: "ListsOrbObject",
-    binding: "LISTS_ORBS",
+    "className": "ListsOrbObject",
+    "binding": "LISTS_ORBS"
   },
   {
-    className: "FireOrbObject",
-    binding: "FIRE_ORBS",
+    "className": "FireOrbObject",
+    "binding": "FIRE_ORBS"
   },
   {
-    className: "ArtbinOrbObject",
-    binding: "ARTBIN_ORBS",
+    "className": "ArtbinOrbObject",
+    "binding": "ARTBIN_ORBS"
   },
   {
-    className: "AwsOrbObject",
-    binding: "AWS_ORBS",
+    "className": "AwsOrbObject",
+    "binding": "AWS_ORBS"
   },
   {
-    className: "SluggersDirectoryOrbObject",
-    binding: "SLUGGERS_DIRECTORY_ORBS",
+    "className": "SluggersDirectoryOrbObject",
+    "binding": "SLUGGERS_DIRECTORY_ORBS"
   },
   {
-    className: "SluggersOrbObject",
-    binding: "SLUGGERS_ORBS",
+    "className": "SluggersOrbObject",
+    "binding": "SLUGGERS_ORBS"
   },
   {
-    className: "StorageOrbObject",
-    binding: "STORAGE_ORBS",
-  },
+    "className": "StorageOrbObject",
+    "binding": "STORAGE_ORBS"
+  }
 ] as const;

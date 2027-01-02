@@ -28,6 +28,7 @@ import {
   type TeaCMSPageState,
 } from "./page-visibility.machine.gen.ts";
 import { TEACMS_OPERATIONS, TEACMS_VIEW_POLICIES } from "./site-ops.gen.ts";
+import { unsafeStorageDbValue, type StorageDbValue } from "@harrhy/orbit/storage";
 import {
   siteAssets,
   siteMembers,
@@ -801,7 +802,7 @@ export const SiteOrb = defineOrb({
           name: cleanName,
           mime_type: input.mimeType,
           size_bytes: input.sizeBytes,
-          r2_key: resolvedR2Key,
+          r2_key: unsafeStorageDbValue(resolvedR2Key),
           uploaded_at: input.uploadedAt,
         };
         ctx.db
@@ -907,7 +908,7 @@ export const SiteOrb = defineOrb({
             name: cleanTo,
             mime_type: existing.mime_type,
             size_bytes: existing.size_bytes,
-            r2_key: locations.toR2Key,
+            r2_key: unsafeStorageDbValue(locations.toR2Key),
             uploaded_at: existing.uploaded_at,
           })
           .run();

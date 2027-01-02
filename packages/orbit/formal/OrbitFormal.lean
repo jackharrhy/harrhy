@@ -8,4 +8,5 @@ import OrbitFormal.Semantics.Operations
 import OrbitFormal.Proofs.NormalForm
 import OrbitFormal.Proofs.Zanzibar
 import OrbitFormal.Proofs.Operations
+import OrbitFormal.Proofs.Storage
 import OrbitFormal.Codegen.Ir

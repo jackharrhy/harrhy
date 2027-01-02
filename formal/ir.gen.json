@@ -1261,6 +1261,15 @@
     ],
     "bucketPrefixes": [
       {
+        "writePolicy": {
+          "target": { "objectId": "jack", "kind": "systemOrStatic" },
+          "relation": "editor",
+          "objectType": "site",
+          "modelId": "teacms",
+          "kind": "capability"
+        },
+        "readPolicy": "public",
+        "publicUrlPrefix": "/asset/site/jack/",
         "prefix": "jack/",
         "parentRuleId": null,
         "ownership": {
@@ -1277,6 +1286,9 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "site-media-jack",
         "graceHours": 24,
         "contentRules": [
@@ -1300,9 +1312,21 @@
           }
         ],
         "bucketName": "harrhy-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": {
+          "target": { "objectId": "steve", "kind": "systemOrStatic" },
+          "relation": "editor",
+          "objectType": "site",
+          "modelId": "teacms",
+          "kind": "capability"
+        },
+        "readPolicy": "public",
+        "publicUrlPrefix": "/asset/site/steve/",
         "prefix": "steve/",
         "parentRuleId": null,
         "ownership": {
@@ -1319,6 +1343,9 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "site-media-steve",
         "graceHours": 24,
         "contentRules": [
@@ -1342,9 +1369,21 @@
           }
         ],
         "bucketName": "harrhy-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": {
+          "target": { "objectId": "rotund", "kind": "systemOrStatic" },
+          "relation": "editor",
+          "objectType": "site",
+          "modelId": "teacms",
+          "kind": "capability"
+        },
+        "readPolicy": "public",
+        "publicUrlPrefix": "/asset/site/rotund/",
         "prefix": "rotund/",
         "parentRuleId": null,
         "ownership": {
@@ -1361,6 +1400,9 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "site-media-rotund",
         "graceHours": 24,
         "contentRules": [
@@ -1384,9 +1426,21 @@
           }
         ],
         "bucketName": "harrhy-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": {
+          "target": { "objectId": "camera", "kind": "systemOrStatic" },
+          "relation": "editor",
+          "objectType": "site",
+          "modelId": "teacms",
+          "kind": "capability"
+        },
+        "readPolicy": "public",
+        "publicUrlPrefix": "/asset/site/camera/",
         "prefix": "camera/",
         "parentRuleId": null,
         "ownership": {
@@ -1403,6 +1457,9 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "site-media-camera",
         "graceHours": 24,
         "contentRules": [
@@ -1426,9 +1483,21 @@
           }
         ],
         "bucketName": "harrhy-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": {
+          "target": { "objectId": "jack", "kind": "systemOrStatic" },
+          "relation": "editor",
+          "objectType": "site",
+          "modelId": "teacms",
+          "kind": "capability"
+        },
+        "readPolicy": "public",
+        "publicUrlPrefix": "/asset/site/jack/ref/",
         "prefix": "jack/ref/",
         "parentRuleId": "site-media-jack",
         "ownership": {
@@ -1450,6 +1519,9 @@
           },
           "kind": "tracked"
         },
+        "maxBytes": null,
+        "keyShape": { "segmentName": "boardId", "kind": "scopedSegment" },
+        "immutable": false,
         "id": "ref-board-media",
         "graceHours": 24,
         "contentRules": [
@@ -1473,9 +1545,21 @@
           }
         ],
         "bucketName": "harrhy-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": {
+          "target": { "kind": "anyInstance" },
+          "relation": "moderator",
+          "objectType": "entity",
+          "modelId": "harbour",
+          "kind": "capability"
+        },
+        "readPolicy": "public",
+        "publicUrlPrefix": "/media/",
         "prefix": "harbour/",
         "parentRuleId": null,
         "ownership": {
@@ -1529,13 +1613,35 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": 5242880,
+        "keyShape": { "segmentName": "folder", "kind": "scopedSegment" },
+        "immutable": false,
         "id": "harbour-media",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [
+          ".webp",
+          ".png",
+          ".jpg",
+          ".jpeg",
+          ".gif",
+          ".avif"
+        ],
+        "allowedContentTypes": ["image/"],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": {
+          "target": { "objectId": null, "kind": "systemOrStatic" },
+          "relation": "manage_jobs",
+          "objectType": "system",
+          "modelId": "harbour",
+          "kind": "capability"
+        },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "harbour/pdfs/",
         "parentRuleId": "harbour-media",
         "ownership": {
@@ -1552,23 +1658,47 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "harbour-pdfs",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [".pdf"],
+        "allowedContentTypes": ["application/pdf"],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "operator" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "_runtime/8mb/",
         "parentRuleId": null,
         "ownership": { "kind": "staticAssets" },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "plugin-8mb-runtime",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": true
       },
       {
+        "writePolicy": {
+          "target": { "objectId": "andrew", "kind": "systemOrStatic" },
+          "relation": "editor",
+          "objectType": "site",
+          "modelId": "teacms",
+          "kind": "capability"
+        },
+        "readPolicy": "public",
+        "publicUrlPrefix": "/asset/site/andrew/",
         "prefix": "",
         "parentRuleId": null,
         "ownership": {
@@ -1585,6 +1715,9 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "andrew-media",
         "graceHours": 24,
         "contentRules": [
@@ -1608,9 +1741,21 @@
           }
         ],
         "bucketName": "andrew-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": {
+          "target": { "objectId": "luke", "kind": "systemOrStatic" },
+          "relation": "editor",
+          "objectType": "site",
+          "modelId": "teacms",
+          "kind": "capability"
+        },
+        "readPolicy": "public",
+        "publicUrlPrefix": "/asset/site/luke/",
         "prefix": "",
         "parentRuleId": null,
         "ownership": {
@@ -1627,6 +1772,9 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "luke-media",
         "graceHours": 24,
         "contentRules": [
@@ -1650,9 +1798,15 @@
           }
         ],
         "bucketName": "luke-media",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "scopedToActor": true, "kind": "authenticated" },
+        "readPolicy": "public",
+        "publicUrlPrefix": "/media/",
         "prefix": "",
         "parentRuleId": null,
         "ownership": {
@@ -1669,13 +1823,22 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": 104857600,
+        "keyShape": { "segmentName": "username", "kind": "scopedSegment" },
+        "immutable": false,
         "id": "fourm-media",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-fourm",
-        "auditSchedule": "daily"
+        "auditSchedule": "daily",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "operator" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "",
         "parentRuleId": null,
         "ownership": {
@@ -1712,23 +1875,41 @@
           "segmentRef": null,
           "kind": "tracked"
         },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "artbin-files",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-artbin",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": true
       },
       {
+        "writePolicy": { "kind": "operator" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "",
         "parentRuleId": null,
         "ownership": { "kind": "staticAssets" },
+        "maxBytes": null,
+        "keyShape": { "kind": "nestedPath" },
+        "immutable": false,
         "id": "sluggers-assets",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-sluggers",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "orbInternal" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "plow/positions/",
         "parentRuleId": null,
         "ownership": {
@@ -1744,13 +1925,26 @@
           "kind": "timeSeriesArchive",
           "coldBucket": null
         },
+        "maxBytes": null,
+        "keyShape": {
+          "style": "isoDay",
+          "scopeSegment": "sourceId",
+          "kind": "timePartitioned"
+        },
+        "immutable": false,
         "id": "plow-positions",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-plow",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [".ndjson.gz", ".ndjson"],
+        "allowedContentTypes": ["application/x-ndjson"],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "orbInternal" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "plow/cameras/",
         "parentRuleId": null,
         "ownership": {
@@ -1766,13 +1960,26 @@
           "kind": "timeSeriesArchive",
           "coldBucket": "harrhy-plow-cold"
         },
+        "maxBytes": null,
+        "keyShape": {
+          "style": "isoDay",
+          "scopeSegment": "cameraId",
+          "kind": "timePartitioned"
+        },
+        "immutable": true,
         "id": "plow-cameras",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-plow",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [".jpg", ".h264"],
+        "allowedContentTypes": ["image/jpeg", "video/h264"],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "orbInternal" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "plow/weather/radar/",
         "parentRuleId": null,
         "ownership": {
@@ -1788,13 +1995,26 @@
           "kind": "timeSeriesArchive",
           "coldBucket": null
         },
+        "maxBytes": null,
+        "keyShape": {
+          "style": "isoDay",
+          "scopeSegment": "kind",
+          "kind": "timePartitioned"
+        },
+        "immutable": false,
         "id": "plow-radar",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-plow",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [".png"],
+        "allowedContentTypes": ["image/png"],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "orbInternal" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "plow/transit/metrobus/",
         "parentRuleId": null,
         "ownership": {
@@ -1810,13 +2030,26 @@
           "kind": "timeSeriesArchive",
           "coldBucket": null
         },
+        "maxBytes": null,
+        "keyShape": {
+          "style": "isoDay",
+          "scopeSegment": null,
+          "kind": "timePartitioned"
+        },
+        "immutable": false,
         "id": "plow-transit",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-plow",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [".ndjson.gz", ".ndjson"],
+        "allowedContentTypes": ["application/x-ndjson"],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "orbInternal" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "marine/",
         "parentRuleId": null,
         "ownership": {
@@ -1832,13 +2065,26 @@
           "kind": "timeSeriesArchive",
           "coldBucket": null
         },
+        "maxBytes": null,
+        "keyShape": {
+          "style": "isoDay",
+          "scopeSegment": "stream",
+          "kind": "timePartitioned"
+        },
+        "immutable": false,
         "id": "plow-marine",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-plow",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [".ndjson.gz", ".ndjson"],
+        "allowedContentTypes": ["application/x-ndjson"],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "orbInternal" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "plow/cameras/",
         "parentRuleId": null,
         "ownership": {
@@ -1854,13 +2100,26 @@
           "kind": "timeSeriesArchive",
           "coldBucket": null
         },
+        "maxBytes": null,
+        "keyShape": {
+          "style": "isoDay",
+          "scopeSegment": "cameraId",
+          "kind": "timePartitioned"
+        },
+        "immutable": true,
         "id": "plow-cold-cameras",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-plow-cold",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [".jpg", ".h264"],
+        "allowedContentTypes": ["image/jpeg", "video/h264"],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "orbInternal" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "logs/",
         "parentRuleId": null,
         "ownership": {
@@ -1876,21 +2135,40 @@
           "kind": "timeSeriesArchive",
           "coldBucket": null
         },
+        "maxBytes": null,
+        "keyShape": {
+          "style": "slashYmd",
+          "scopeSegment": null,
+          "kind": "timePartitioned"
+        },
+        "immutable": true,
         "id": "telemetry-logs",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-telemetry",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [".ndjson.gz", ".ndjson"],
+        "allowedContentTypes": ["application/x-ndjson"],
+        "allowActiveContent": false
       },
       {
+        "writePolicy": { "kind": "orbInternal" },
+        "readPolicy": "sameAsWrite",
+        "publicUrlPrefix": null,
         "prefix": "geo/",
         "parentRuleId": null,
         "ownership": { "kind": "staticAssets" },
+        "maxBytes": null,
+        "keyShape": { "kind": "flatFile" },
+        "immutable": false,
         "id": "telemetry-geo",
         "graceHours": 24,
         "contentRules": [],
         "bucketName": "harrhy-telemetry",
-        "auditSchedule": "onDemand"
+        "auditSchedule": "onDemand",
+        "allowedExtensions": [".mmdb"],
+        "allowedContentTypes": [],
+        "allowActiveContent": false
       }
     ]
   },
@@ -35872,6 +36150,318 @@
     }
   ],
   "drt": {
+    "storageVectors": {
+      "transformCases": [
+        {
+          "transform": { "kind": "identity" },
+          "raw": "jack/photo.png",
+          "label": "identity",
+          "expectedInverted": "jack/photo.png",
+          "expectedApplied": "jack/photo.png"
+        },
+        {
+          "transform": {
+            "toPrefix": "harbour/",
+            "kind": "rewritePrefix",
+            "fromPrefix": "/media/"
+          },
+          "raw": "/media/logos/acme.webp",
+          "label": "rewrite-harbour",
+          "expectedInverted": "/media/logos/acme.webp",
+          "expectedApplied": "harbour/logos/acme.webp"
+        },
+        {
+          "transform": {
+            "toPrefix": "harbour/",
+            "kind": "rewritePrefix",
+            "fromPrefix": "/media/"
+          },
+          "raw": "harbour/logos/acme.webp",
+          "label": "rewrite-passthru",
+          "expectedInverted": "/media/logos/acme.webp",
+          "expectedApplied": "harbour/logos/acme.webp"
+        }
+      ],
+      "matchPrefixCases": [
+        {
+          "key": "jack/sample.png",
+          "expectedRuleId": "site-media-jack",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "jack/nested/sub/item.webp",
+          "expectedRuleId": "site-media-jack",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "steve/sample.png",
+          "expectedRuleId": "site-media-steve",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "steve/nested/sub/item.webp",
+          "expectedRuleId": "site-media-steve",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "rotund/sample.png",
+          "expectedRuleId": "site-media-rotund",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "rotund/nested/sub/item.webp",
+          "expectedRuleId": "site-media-rotund",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "camera/sample.png",
+          "expectedRuleId": "site-media-camera",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "camera/nested/sub/item.webp",
+          "expectedRuleId": "site-media-camera",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "jack/ref/sample.png",
+          "expectedRuleId": "ref-board-media",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "jack/ref/nested/sub/item.webp",
+          "expectedRuleId": "ref-board-media",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "harbour/sample.png",
+          "expectedRuleId": "harbour-media",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "harbour/nested/sub/item.webp",
+          "expectedRuleId": "harbour-media",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "harbour/pdfs/sample.png",
+          "expectedRuleId": "harbour-pdfs",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "harbour/pdfs/nested/sub/item.webp",
+          "expectedRuleId": "harbour-pdfs",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "_runtime/8mb/sample.png",
+          "expectedRuleId": "plugin-8mb-runtime",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "_runtime/8mb/nested/sub/item.webp",
+          "expectedRuleId": "plugin-8mb-runtime",
+          "bucketName": "harrhy-media"
+        },
+        {
+          "key": "sample.png",
+          "expectedRuleId": "andrew-media",
+          "bucketName": "andrew-media"
+        },
+        {
+          "key": "nested/sub/item.webp",
+          "expectedRuleId": "andrew-media",
+          "bucketName": "andrew-media"
+        },
+        {
+          "key": "sample.png",
+          "expectedRuleId": "luke-media",
+          "bucketName": "luke-media"
+        },
+        {
+          "key": "nested/sub/item.webp",
+          "expectedRuleId": "luke-media",
+          "bucketName": "luke-media"
+        },
+        {
+          "key": "sample.png",
+          "expectedRuleId": "fourm-media",
+          "bucketName": "harrhy-fourm"
+        },
+        {
+          "key": "nested/sub/item.webp",
+          "expectedRuleId": "fourm-media",
+          "bucketName": "harrhy-fourm"
+        },
+        {
+          "key": "sample.png",
+          "expectedRuleId": "artbin-files",
+          "bucketName": "harrhy-artbin"
+        },
+        {
+          "key": "nested/sub/item.webp",
+          "expectedRuleId": "artbin-files",
+          "bucketName": "harrhy-artbin"
+        },
+        {
+          "key": "sample.png",
+          "expectedRuleId": "sluggers-assets",
+          "bucketName": "harrhy-sluggers"
+        },
+        {
+          "key": "nested/sub/item.webp",
+          "expectedRuleId": "sluggers-assets",
+          "bucketName": "harrhy-sluggers"
+        },
+        {
+          "key": "plow/positions/sample.png",
+          "expectedRuleId": "plow-positions",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "plow/positions/nested/sub/item.webp",
+          "expectedRuleId": "plow-positions",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "plow/cameras/sample.png",
+          "expectedRuleId": "plow-cameras",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "plow/cameras/nested/sub/item.webp",
+          "expectedRuleId": "plow-cameras",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "plow/weather/radar/sample.png",
+          "expectedRuleId": "plow-radar",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "plow/weather/radar/nested/sub/item.webp",
+          "expectedRuleId": "plow-radar",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "plow/transit/metrobus/sample.png",
+          "expectedRuleId": "plow-transit",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "plow/transit/metrobus/nested/sub/item.webp",
+          "expectedRuleId": "plow-transit",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "marine/sample.png",
+          "expectedRuleId": "plow-marine",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "marine/nested/sub/item.webp",
+          "expectedRuleId": "plow-marine",
+          "bucketName": "harrhy-plow"
+        },
+        {
+          "key": "plow/cameras/sample.png",
+          "expectedRuleId": "plow-cold-cameras",
+          "bucketName": "harrhy-plow-cold"
+        },
+        {
+          "key": "plow/cameras/nested/sub/item.webp",
+          "expectedRuleId": "plow-cold-cameras",
+          "bucketName": "harrhy-plow-cold"
+        },
+        {
+          "key": "logs/sample.png",
+          "expectedRuleId": "telemetry-logs",
+          "bucketName": "harrhy-telemetry"
+        },
+        {
+          "key": "logs/nested/sub/item.webp",
+          "expectedRuleId": "telemetry-logs",
+          "bucketName": "harrhy-telemetry"
+        },
+        {
+          "key": "geo/sample.png",
+          "expectedRuleId": "telemetry-geo",
+          "bucketName": "harrhy-telemetry"
+        },
+        {
+          "key": "geo/nested/sub/item.webp",
+          "expectedRuleId": "telemetry-geo",
+          "bucketName": "harrhy-telemetry"
+        }
+      ],
+      "activeAssetCases": [
+        {
+          "filename": "photo.png",
+          "expectedActive": false,
+          "contentType": "image/png"
+        },
+        {
+          "filename": "xss.svg",
+          "expectedActive": true,
+          "contentType": "image/png"
+        },
+        {
+          "filename": "image.png.svg",
+          "expectedActive": true,
+          "contentType": "image/png"
+        },
+        {
+          "filename": "doc.html",
+          "expectedActive": true,
+          "contentType": "application/octet-stream"
+        },
+        {
+          "filename": "feed.rss",
+          "expectedActive": true,
+          "contentType": "application/octet-stream"
+        },
+        {
+          "filename": "transform.xslt",
+          "expectedActive": true,
+          "contentType": "application/octet-stream"
+        },
+        {
+          "filename": "math.mml",
+          "expectedActive": true,
+          "contentType": "application/octet-stream"
+        },
+        {
+          "filename": "notes.txt",
+          "expectedActive": false,
+          "contentType": "text/plain; charset=utf-8"
+        },
+        {
+          "filename": "custom.bin",
+          "expectedActive": true,
+          "contentType": "application/vnd.foo+xml"
+        },
+        {
+          "filename": "script.bin",
+          "expectedActive": true,
+          "contentType": "text/javascript"
+        },
+        {
+          "filename": "script.mjs",
+          "expectedActive": true,
+          "contentType": null
+        },
+        {
+          "filename": "resume.pdf",
+          "expectedActive": false,
+          "contentType": "application/pdf"
+        },
+        {
+          "filename": "archive.ndjson.gz",
+          "expectedActive": false,
+          "contentType": "application/x-ndjson"
+        }
+      ]
+    },
     "rowTransitions": [
       {
         "pk": "job-new-1",

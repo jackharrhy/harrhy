@@ -26,34 +26,7 @@ import { SluggersDirectoryOrbObject } from "./orbs/sluggers/directory-index.ts";
 import { SluggersOrbObject } from "./orbs/sluggers/index.ts";
 import { StorageOrbObject } from "./orbs/storage/index.ts";
 
-export {
-  SiteOrbObject,
-  PluginOrbObject,
-  AuthStoreOrbObject,
-  HarbourOrbObject,
-  PlowOrbObject,
-  PlowSourceOrbObject,
-  CameraOrbObject,
-  WeatherOrbObject,
-  StreetsOrbObject,
-  PowerOrbObject,
-  ClosuresOrbObject,
-  TransitOrbObject,
-  MarineOrbObject,
-  FuelOrbObject,
-  CouncilOrbObject,
-  FoodOrbObject,
-  RoadsOrbObject,
-  FerriesOrbObject,
-  FourmOrbObject,
-  ListsOrbObject,
-  FireOrbObject,
-  ArtbinOrbObject,
-  AwsOrbObject,
-  SluggersDirectoryOrbObject,
-  SluggersOrbObject,
-  StorageOrbObject,
-};
+export { SiteOrbObject, PluginOrbObject, AuthStoreOrbObject, HarbourOrbObject, PlowOrbObject, PlowSourceOrbObject, CameraOrbObject, WeatherOrbObject, StreetsOrbObject, PowerOrbObject, ClosuresOrbObject, TransitOrbObject, MarineOrbObject, FuelOrbObject, CouncilOrbObject, FoodOrbObject, RoadsOrbObject, FerriesOrbObject, FourmOrbObject, ListsOrbObject, FireOrbObject, ArtbinOrbObject, AwsOrbObject, SluggersDirectoryOrbObject, SluggersOrbObject, StorageOrbObject };
 
 /** Every `hub` Durable Object class, for `installInspect(HUB_DO_CLASSES)`. */
 export const HUB_DO_CLASSES = [

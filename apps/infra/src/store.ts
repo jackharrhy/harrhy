@@ -1,3 +1,5 @@
+import type { BucketLike } from "@harrhy/orbit/buckets";
+import { openInfraTelemetryLogsScope } from "./storage/contract.ts";
 import { buildSystemSnapshot, type SystemSnapshot } from "./system.ts";
 import type { HostSample, HostSnapshot } from "./host.ts";
 import { EDGE_HOST, HOSTS } from "@harrhy/host";
@@ -2985,7 +2987,9 @@ export function createTelemetryStore<TPrincipal = unknown>(
     const { body, byteSize, compressed } = await maybeGzip(rawNdjson);
     const key = buildArchiveObjectKey(rows[0]!.ts || now, compressed);
 
-    await options.bucket.put(key, body, {
+    const receipt = await openInfraTelemetryLogsScope(
+      options.bucket as unknown as BucketLike,
+    ).putExistingKey(key, body, {
       httpMetadata: {
         contentType: "application/x-ndjson; charset=utf-8",
         ...(compressed ? { contentEncoding: "gzip" } : {}),
@@ -2997,7 +3001,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
 
     db.insert(telemetryArchives)
       .values({
-        key,
+        key: receipt.dbValue,
         event_count: rows.length,
         byte_size: byteSize,
         created_at: now,
