@@ -64,7 +64,37 @@ const HELLO = 0,
 const headerSize = 32,
   pixels = 1,
   vp8 = 2;
-const pcm = [48000, 2, 50, 1];
+export function liveEncoder(hz: number) {
+  return {
+    ...opusConfig,
+    bitrate: 96000,
+    opus: {
+      frameDuration: 1000000 / hz,
+      application: hz === 400 ? ("lowdelay" as const) : ("audio" as const),
+    },
+  };
+}
+
+// One accumulator per grant. A queued PCM packet owns its bytes until ACK.
+export class AudioPacket {
+  private block: Int16Array<ArrayBuffer> | undefined;
+  private pos = 0;
+  constructor(samples: number) {
+    this.length = samples;
+  }
+  private readonly length: number;
+  push(slice: Int16Array<ArrayBuffer>) {
+    if (slice.length === this.length) return slice;
+    this.block ??= new Int16Array(this.length);
+    this.block.set(slice, this.pos);
+    this.pos += slice.length;
+    if (this.pos < this.length) return;
+    const packet = this.block;
+    this.block = undefined;
+    this.pos = 0;
+    return packet;
+  }
+}
 function header(
   op: number,
   k: number,
@@ -130,6 +160,7 @@ type Sender = {
   encoder?: VideoEncoder;
   audioEncoder?: AudioEncoder;
   audioFrames?: number;
+  audioPacket?: AudioPacket;
 };
 export function resourceRoom(
   pipe: MediaPipe,
@@ -221,11 +252,16 @@ export function resourceRoom(
   let opus: ReturnType<typeof movieAudio> | undefined,
     canEncodeOpus = false,
     canOpus = false;
-  const liveOpus = {
-    ...opusConfig,
-    bitrate: 96000,
-    opus: { frameDuration: 20000 },
-  };
+  let shortEncoder = false,
+    receiveFrames = 960;
+  function audioOffer(local: boolean) {
+    const supportsOpus = local ? canEncodeOpus : canOpus;
+    const ptr = core.wire_audio(
+      +supportsOpus,
+      Number(!local || !supportsOpus || shortEncoder),
+    );
+    return Array.from(new Uint32Array(core.memory.buffer, ptr, 4));
+  }
   const identities: (Uint8Array | undefined)[] = [];
   const localBusy = [false, false];
   const localFrames = new Set<number>();
@@ -351,7 +387,8 @@ export function resourceRoom(
     const disable = (error: unknown) => {
       if (tracks.get(t.id) !== t) return;
       console.warn("Stitch Opus encoder unavailable", String(error));
-      canEncodeOpus = false;
+      if (t.hz === 400) shortEncoder = false;
+      else canEncodeOpus = false;
       sync();
     };
     try {
@@ -365,10 +402,10 @@ export function resourceRoom(
           },
           error: disable,
         });
-        t.audioEncoder.configure(liveOpus);
+        t.audioEncoder.configure(liveEncoder(t.hz));
         t.audioFrames = 0;
       }
-      const timestamp = t.audioFrames! * 20000;
+      const timestamp = t.audioFrames! * (1000000 / t.hz);
       t.audioFrames!++;
       if (t.audioEncoder.encodeQueueSize >= t.credit) {
         stats.dropped[1]++;
@@ -378,7 +415,7 @@ export function resourceRoom(
         format: "s16",
         sampleRate: 48000,
         numberOfChannels: 2,
-        numberOfFrames: 960,
+        numberOfFrames: block.length / 2,
         timestamp,
         data: block,
       });
@@ -412,9 +449,12 @@ export function resourceRoom(
         data: { block: Int16Array<ArrayBuffer>; dropped: number };
       }) => {
         stats.tapDrops += data.dropped;
-        for (const t of tracks.values())
-          if (t.k === 1 && !t.movie && !core.wire_media(8))
-            sendMix(t, data.block);
+        for (const t of tracks.values()) {
+          if (t.k !== 1 || t.movie || core.wire_media(8)) continue;
+          t.audioPacket ??= new AudioPacket(96000 / t.hz);
+          const packet = t.audioPacket.push(data.block);
+          if (packet) sendMix(t, packet);
+        }
         tap?.port.postMessage(true);
       };
       node.connect(tap);
@@ -455,9 +495,7 @@ export function resourceRoom(
           : k
             ? local && soundtrack && movie
               ? [48000, 2, 50, movie.sound]
-              : (local ? canEncodeOpus : canOpus)
-                ? [48000, 2, 50, 1 | OPUS]
-                : pcm
+              : audioOffer(local)
             : local && publishingMovie && movie
               ? [movie.w, movie.h, movie.hz, movie.format]
               : w && h && displayHz
@@ -708,9 +746,7 @@ export function resourceRoom(
       void playLocal(1, now);
     }
     sync();
-    muteLocal(
-      !!speaker && stats.lastPCM > 0 && performance.now() - stats.lastPCM < 250,
-    );
+    muteLocal(!!speaker);
     for (const t of tracks.values()) {
       if ((t.k && !t.movie) || !(stats.offer & (1 << t.k)) || now + 0.5 < t.due)
         continue;
@@ -751,9 +787,19 @@ export function resourceRoom(
     try {
       canEncodeOpus =
         typeof AudioEncoder !== "undefined" &&
-        !!(await AudioEncoder.isConfigSupported(liveOpus)).supported;
+        !!(await AudioEncoder.isConfigSupported(liveEncoder(50))).supported;
     } catch {
       canEncodeOpus = false;
+    }
+    if (canEncodeOpus) {
+      try {
+        const probe = await AudioEncoder.isConfigSupported(liveEncoder(400));
+        const config = probe.config as ReturnType<typeof liveEncoder>;
+        shortEncoder =
+          !!probe.supported && config?.opus?.frameDuration === 2500;
+      } catch {
+        shortEncoder = false;
+      }
     }
     if (
       typeof VideoEncoder !== "undefined" &&
@@ -831,6 +877,13 @@ export function resourceRoom(
         }
         continue;
       }
+      if (
+        k &&
+        (op === START || op === MOUNT) &&
+        (w || h || hz || codec) &&
+        !core.wire_audio_grant(w, h, hz, codec)
+      )
+        throw Error("Invalid audio grant");
       if (op === START) {
         remove(id);
         if (w) {
@@ -882,13 +935,18 @@ export function resourceRoom(
         core.wire_movie_follow(k, 0, 0, 0);
         stats.epochs[k] = stats.position[k] = 0;
         if (k) {
+          receiveFrames = w ? w / hz : 960;
           opus?.close();
           opus =
             w && codec === OPUS
-              ? movieAudio(playPCM, (e) => {
-                  console.warn("Opus failed", String(e));
-                  stream.close();
-                })
+              ? movieAudio(
+                  playPCM,
+                  (e) => {
+                    console.warn("Opus failed", String(e));
+                    stream.close();
+                  },
+                  receiveFrames,
+                )
               : undefined;
           stopSpeaker();
           stats.lastPCM = 0;
@@ -998,7 +1056,7 @@ export function resourceRoom(
         (k
           ? opus
             ? w > 1275
-            : w !== 3840
+            : w !== 4 * receiveFrames
           : w > stats.width * stats.height * 4)
       )
         throw Error("Invalid payload");

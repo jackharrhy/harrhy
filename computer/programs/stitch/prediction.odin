@@ -79,6 +79,7 @@ trace_cards :: proc(r:draw.Ring) -> fe.Error {
     }
     for h in hits[:hit_count] {
         if h.kind!=HIT_FIELD_TITLE && h.kind!=HIT_TRACK && h.kind!=HIT_WIN_TITLE &&
+           h.kind!=HIT_WIN_CONTENT && h.kind!=HIT_ROOM_AUDIO && h.kind!=HIT_ROOM_CUT &&
            h.kind!=HIT_APPS_BTN && h.kind!=HIT_RIO_ACT && h.kind!=HIT_PIN_IN &&
            h.kind!=HIT_PIN_OUT && h.kind!=HIT_GROUP && h.kind!=HIT_FIT_BTN && h.kind!=HIT_WIRE_DEL {continue}
         id:=h.a

@@ -134,7 +134,10 @@ The media service matches an output offer to an input request of the same kind. 
 declarations before interpreting the format words. Refuse other pairs
 with Unsupported and preserve the previous result in the caller's buffer.
 Select Opus when both audio endpoints offer it. Fall back to PCM when
-it is their only common format. Reject disjoint offers. A fixed-size
+it is their only common format. Reject disjoint offers. For live audio
+choose the lower of the two advertised packet rates. Two endpoints
+offering 400 packets per second must agree on 120 frames. Pairing either
+with a 50 packet endpoint must yield 960 frames. A fixed-size
 encoded picture that exceeds the receiver's limits must be rejected.
 }
 
@@ -191,10 +194,36 @@ Mask   Image                           Audio
   32                                   Opus
 }
 
-The current relay offers stereo PCM and Opus at 48,000 frames per second.
-One 20 ms audio packet covers 960 frames. That packet spans several audio
-processing requests. The receiver must schedule decoded samples on the
-playback clock independently of packet arrival.
+@section[Audio cables]{
+An audio cable carries the stereo signal defined under Audio processing.
+Its endpoints, gain and routing belong to the project. Codec, packet size
+and queue state belong to the hosts. Moving the signal across a granted
+room connection must not require editing the patch or adding a codec cart.
+A local connection on one chip passes samples directly. A room connection
+uses the publishing mixer and the receiving audio device. An ordinary
+local connection cannot grant permission to publish.
+
+@pic[Only the hosts choose the encoding of a room cable.]{
+Sampler -> Mixer : stereo samples
+Mixer -> Sender : granted output
+Sender -> Receiver : negotiated audio
+Receiver -> Speakers : stereo samples
+}
+
+Live stereo runs at 48,000 frames per second. A rate of 50 offers 20 ms
+packets. A rate of 400 additionally supports 2.5 ms packets. Other rates
+are unsupported. A host may restrict its offer to PCM for lossless
+transport of signed 16-bit samples. Encoded movies keep their original
+20 ms packets. A receiver must validate the negotiated frame count.
+
+Packet boundaries are independent of processor blocks. Preserve residual
+frames in order per subscription. A slow receiver cannot stall other
+listeners. Codec history and queued samples must not cross a grant change.
+A gap while a room feed owns the speakers produces silence. Only
+disconnecting the feed restores local monitoring.
+The receiver schedules decoded samples on its playback clock independently
+of packet arrival. The packet duration alone does not measure latency.
+}
 
 For video, a receiver can offer a maximum image size. If the sender offers
 only an already encoded VP8 stream, the receiver must accept its original

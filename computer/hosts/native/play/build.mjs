@@ -19,8 +19,8 @@ const defines = [];
 // Use the local static VP8 library when available. Unpackaged machines
 // still negotiate lossless pixels without a new runtime dependency.
 const video = [];
-const pkg = (v) =>
-  run("pkg-config", ["--variable=" + v, "vpx"], {
+const pkg = (v, name = "vpx") =>
+  run("pkg-config", ["--variable=" + v, name], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   }).trim();
@@ -38,19 +38,16 @@ if (player > 0 && !plan && process.env.COMPUTER_VPX !== "0") {
     throw Error("Requested libvpx headers and static library unavailable");
 }
 if (player > 0 && !plan && process.env.COMPUTER_OPUS !== "0") {
-  let opus;
+  let opus, inc;
   try {
-    const dir = run("pkg-config", ["--variable=libdir", "opus"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    opus = resolve(dir, "libopus.a");
+    inc = pkg("includedir", "opus");
+    opus = resolve(pkg("libdir", "opus"), "libopus.a");
   } catch {}
-  if (opus && existsSync(opus)) {
+  if (inc && existsSync(inc + "/opus/opus.h") && opus && existsSync(opus)) {
     defines.push("-define:COMPUTER_OPUS=true");
-    video.push(opus);
+    video.push("-I" + inc, "hosts/native/odin/player/live_audio.c", opus);
   } else if (process.env.COMPUTER_OPUS === "1")
-    throw Error("Requested static libopus unavailable");
+    throw Error("Requested libopus headers and static library unavailable");
 }
 const gpu = player > 0 || process.argv.includes("--gpu");
 const dir = player > 0 ? process.argv[player + 1] + "/" : "target/direct/",

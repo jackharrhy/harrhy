@@ -58,7 +58,7 @@ read :: proc(src:[]byte)->(h:Header) {copy(bytes(&h),src);return}
 
 valid :: proc(kind:u32,p:Profile)->bool {
     if p=={} {return true}
-    if kind==AUDIO {return p==PCM || p==OPUS_STEREO || p==AUDIO_ANY}
+    if kind==AUDIO {return audio_offer(p)}
     if p.formats&EXACT_VP8!=0 && p.formats!=EXACT_VP8|VP8 {return false}
     return kind==IMAGE && p.w>0 && p.h>0 && p.hz>0 && p.formats&(PIXELS|VP8)!=0 &&
            p.formats &~ (PIXELS|VP8|SIGNAL|FILTERED_SIGNAL|EXACT_VP8)==0 &&
@@ -76,8 +76,8 @@ negotiate :: proc(offer, request: Endpoint) -> Profile {
     formats:=src.formats & dst.formats
     if !valid(kind,src) || !valid(kind,dst) {return {}}
     if kind==AUDIO {
-        if formats&OPUS!=0 {return OPUS_STEREO}
-        return PCM if formats&1!=0 else Profile{}
+        if formats==0 {return {}}
+        return {48000,2,min(src.hz,dst.hz),OPUS if formats&OPUS!=0 else 1}
     }
     if formats&3==0 {return {}}
     // Already compressed media cannot be resized in the relay.
@@ -99,14 +99,18 @@ negotiate :: proc(offer, request: Endpoint) -> Profile {
 }
 
 // Allow enough frames to cover a 50 ms path without allocating more than
-// one admission window of decoded pictures. Sound has 160 ms of credit.
+// one admission window of decoded pictures. Audio credit covers 160 ms at either
+// rate. This limits unacknowledged data, not the receiver’s playout lead.
 limit :: proc(kind:u32,p:Profile)->int {
-    if kind==1 {return 8}
+    if kind==AUDIO {return 64 if p.hz==LIVE_HZ else 8}
     if p.w==0 || p.h==0 {return 0}
     return min(int((u64(p.hz)+19)/20),MAX_BYTES/4/int(p.w)/int(p.h))
 }
 fits :: proc(kind:u32,p:Profile,n:int)->bool {
-    if kind==AUDIO {return (p==PCM && n==BLOCK) || (p==OPUS_STEREO && n>0 && n<=MAX_OPUS)}
+    if kind==AUDIO {
+        frames:=audio_frames(p)
+        return frames>0 && ((p.formats==1 && n==4*frames) || (p.formats==OPUS && n>0 && n<=MAX_OPUS))
+    }
     if kind!=IMAGE {return false}
     if size:=signal_bytes(p.formats);size!=0 {return n==size}
     if p.formats!=PIXELS && p.formats!=VP8 && p.formats!=VP8|EXACT_VP8 {return false}

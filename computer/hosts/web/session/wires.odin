@@ -5,6 +5,21 @@ import desk "../../../shared/session"
 import res "../../../shared/resource"
 import relay "../../../shared/relay"
 
+audio_profile: relay.Profile
+
+@(export)
+wire_audio :: proc "c" (opus, short: bool) -> uintptr {
+    context = runtime.default_context()
+    audio_profile = relay.live_audio(opus, short)
+    return uintptr(&audio_profile)
+}
+
+@(export)
+wire_audio_grant :: proc "c" (w,h,hz,codec:u32) -> bool {
+    context=runtime.default_context()
+    return relay.audio_grant({u32le(w),u32le(h),u32le(hz),u32le(codec)})
+}
+
 @(export)
 wire_window :: proc "c" (kind,w,h,hz:u32)->int {
     context=runtime.default_context()

@@ -48,5 +48,8 @@ room_read :: proc(q:^Room_Queue,dst:[]$T)->bool {
 
 room_mix :: proc(m:^Mixer, out:[]f32) {
     room_write(&m.broadcast,out)
-    room_read(&m.reception,out)
+    // A late packet must not route the local tap back into the selected feed.
+    if intrinsics.atomic_load(&m.reception.enabled) && !room_read(&m.reception,out) {
+        for &v in out {v=0}
+    }
 }

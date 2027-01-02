@@ -72,15 +72,17 @@ export const opusConfig = {
 // Timestamp metadata stays with each asynchronous decode. Preroll packets
 // update Opus state without reaching the audio worklet.
 // Chromium occasionally rounds a WebCodecs output timestamp down by 1 µs.
-// Our decoder inputs carry sequential 20 ms packet IDs on this clock.
-export function opusPacket(timestamp: number) {
-  return Math.floor((timestamp + 10000) / 20000);
+// Decode serials use the grant's packet duration, including short live audio.
+export function opusPacket(timestamp: number, duration = 20000) {
+  return Math.floor((timestamp + duration / 2) / duration);
 }
 
 export function movieAudio(
   output: (pcm: Float32Array, ms: number, epoch: number) => void,
   fail: (e: unknown) => void,
+  frames = 960,
 ) {
+  const duration = (frames * 1000) / 48;
   let epoch = 0;
   const pending = new Map<
     number,
@@ -90,19 +92,19 @@ export function movieAudio(
   const decoder = new AudioDecoder({
     output(frame) {
       try {
-        const packet = opusPacket(frame.timestamp);
+        const packet = opusPacket(frame.timestamp, duration);
         const meta = pending.get(packet);
         pending.delete(packet);
         if (!meta || meta.discard || meta.epoch !== epoch) return;
         if (
           frame.numberOfChannels !== 2 ||
-          frame.numberOfFrames !== 960 ||
+          frame.numberOfFrames !== frames ||
           frame.sampleRate !== 48000
         ) {
           fail(Error("Unexpected Opus output"));
           return;
         }
-        const pcm = new Float32Array(1920);
+        const pcm = new Float32Array(frames * 2);
         frame.copyTo(pcm, { planeIndex: 0, format: "f32" });
         output(pcm, meta.ms, meta.epoch);
       } finally {
@@ -119,7 +121,7 @@ export function movieAudio(
         epoch = seq;
         decoder.configure(opusConfig);
       }
-      const timestamp = serial * 20000;
+      const timestamp = serial * duration;
       pending.set(serial++, { ms, epoch, discard });
       decoder.decode(
         new EncodedAudioChunk({ type: "key", timestamp, data: bytes }),

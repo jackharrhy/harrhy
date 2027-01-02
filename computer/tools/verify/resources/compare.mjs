@@ -103,6 +103,13 @@ for (const [i, name] of clients.entries()) {
     m.received,
   );
   const tx = Object.values(m.profiles);
+  const audio = tx.find(([, kind]) => kind === 1);
+  assert.ok(audio, "missing active audio grant");
+  const [, , rate, channels, packets, format] = audio;
+  assert.equal(rate, 48000);
+  assert.equal(channels, 2);
+  assert.ok([50, 400].includes(packets));
+  assert.ok([1, 32].includes(format));
   for (let k = 0; k < 2; k++) {
     const peer = [
       [3, 2],
@@ -152,7 +159,12 @@ for (const [i, name] of clients.entries()) {
       delta("encodeMs") / sent,
       delta("ackMs") / delta("acks"),
     ].map((v) => (Number.isFinite(v) ? v.toFixed(2) : "-")),
-    "drops",
+    "audio sent",
+    format === 32 ? "Opus" : "PCM",
+    rate / packets,
+    "frames, audio drops in interval",
+    p.interval.drops[1] - p.drops[1],
+    "total drops",
     m.dropped,
     "tap drops",
     m.tapDrops,

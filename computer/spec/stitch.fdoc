@@ -163,6 +163,18 @@ One output can have several routes and the current index shows the
 first matching transport. A route count does not establish that a
 processor produced samples or a device presented them.
 
+In Resources the operator can patch the mixer to the room or the mounted
+room feed to the speakers. A cable gesture uses the same revision and
+Connect rights as the corresponding command. A drag begun on an older
+revision must not publish to a replacement endpoint. Disconnecting through
+another authorized name for the same endpoint removes that cable. Neither
+the cable nor its saved project grants access to a new listener.
+
+@code{
+connect /dev/mix /net/to/room/audio
+connect /mnt/room/audio /dev/speakers
+}
+
 @code[files]{
 programs/stitch/resources.odin
 shared/session/graph.odin

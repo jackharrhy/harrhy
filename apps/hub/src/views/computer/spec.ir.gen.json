@@ -36,6 +36,7 @@
     { "id": "input-and-execution", "title": "Input and execution", "depth": 1 },
     { "id": "audio-processing", "title": "Audio processing", "depth": 1 },
     { "id": "media-streams", "title": "Media streams", "depth": 1 },
+    { "id": "audio-cables", "title": "Audio cables", "depth": 2 },
     {
       "id": "connecting-an-instrument",
       "title": "Connecting an instrument",
@@ -233,7 +234,7 @@
       "file": "spec/interface.fdoc",
       "line": 137,
       "backlinks": [
-        { "kind": "ref", "file": "spec/services.fdoc", "line": 155 }
+        { "kind": "ref", "file": "spec/services.fdoc", "line": 158 }
       ]
     },
     {
@@ -303,19 +304,19 @@
     {
       "id": "abi/stream-direction",
       "file": "spec/services.fdoc",
-      "line": 146,
+      "line": 149,
       "backlinks": []
     },
     {
       "id": "abi/stream-kind",
       "file": "spec/services.fdoc",
-      "line": 154,
+      "line": 157,
       "backlinks": []
     },
     {
       "id": "abi/stream-profile",
       "file": "spec/services.fdoc",
-      "line": 162,
+      "line": 165,
       "backlinks": [
         { "kind": "ref", "file": "spec/interface.fdoc", "line": 75 }
       ]
@@ -323,7 +324,7 @@
     {
       "id": "abi/endpoint",
       "file": "spec/services.fdoc",
-      "line": 174,
+      "line": 177,
       "backlinks": [
         { "kind": "ref", "file": "spec/interface.fdoc", "line": 74 }
       ]
@@ -2119,7 +2120,7 @@
           "children": [
             {
               "kind": "text",
-              "text": "\nThe media service matches an output offer to an input request of the same kind. Check both\ndeclarations before interpreting the format words. Refuse other pairs\nwith Unsupported and preserve the previous result in the caller's buffer.\nSelect Opus when both audio endpoints offer it. Fall back to PCM when\nit is their only common format. Reject disjoint offers. A fixed-size\nencoded picture that exceeds the receiver's limits must be rejected.\n"
+              "text": "\nThe media service matches an output offer to an input request of the same kind. Check both\ndeclarations before interpreting the format words. Refuse other pairs\nwith Unsupported and preserve the previous result in the caller's buffer.\nSelect Opus when both audio endpoints offer it. Fall back to PCM when\nit is their only common format. Reject disjoint offers. For live audio\nchoose the lower of the two advertised packet rates. Two endpoints\noffering 400 packets per second must agree on 120 frames. Pairing either\nwith a 50 packet endpoint must yield 960 frames. A fixed-size\nencoded picture that exceeds the receiver's limits must be rejected.\n"
             }
           ]
         },
@@ -2132,7 +2133,7 @@
           "name": "def",
           "args": "abi/stream-direction",
           "file": "spec/services.fdoc",
-          "line": 146,
+          "line": 149,
           "children": [
             {
               "kind": "text",
@@ -2143,7 +2144,7 @@
               "name": "enum",
               "args": "CJ_Stream_Direction u32",
               "file": "spec/services.fdoc",
-              "line": 148,
+              "line": 151,
               "children": [
                 { "kind": "text", "text": "\n  Offer = 1\n  Request = 2\n" }
               ]
@@ -2157,7 +2158,7 @@
           "name": "def",
           "args": "abi/stream-kind",
           "file": "spec/services.fdoc",
-          "line": 154,
+          "line": 157,
           "children": [
             {
               "kind": "text",
@@ -2168,7 +2169,7 @@
               "name": "ref",
               "args": "abi/kind",
               "file": "spec/services.fdoc",
-              "line": 155,
+              "line": 158,
               "children": [{ "kind": "text", "text": "CJ_Kind" }]
             },
             { "kind": "text", "text": ".\n" },
@@ -2177,7 +2178,7 @@
               "name": "enum",
               "args": "CJ_Stream_Kind u32",
               "file": "spec/services.fdoc",
-              "line": 156,
+              "line": 159,
               "children": [
                 { "kind": "text", "text": "\n  Image = 0\n  Audio = 1\n" }
               ]
@@ -2191,7 +2192,7 @@
           "name": "def",
           "args": "abi/stream-profile",
           "file": "spec/services.fdoc",
-          "line": 162,
+          "line": 165,
           "children": [
             {
               "kind": "text",
@@ -2202,7 +2203,7 @@
               "name": "struct",
               "args": "CJ_Stream_Profile align=4 size=16",
               "file": "spec/services.fdoc",
-              "line": 166,
+              "line": 169,
               "children": [
                 {
                   "kind": "text",
@@ -2219,7 +2220,7 @@
           "name": "def",
           "args": "abi/endpoint",
           "file": "spec/services.fdoc",
-          "line": 174,
+          "line": 177,
           "children": [
             {
               "kind": "text",
@@ -2230,7 +2231,7 @@
               "name": "struct",
               "args": "CJ_Endpoint align=4 size=24",
               "file": "spec/services.fdoc",
-              "line": 177,
+              "line": 180,
               "children": [
                 {
                   "kind": "text",
@@ -2247,7 +2248,7 @@
           "name": "code",
           "args": "",
           "file": "spec/services.fdoc",
-          "line": 184,
+          "line": 187,
           "children": [
             {
               "kind": "text",
@@ -2255,9 +2256,44 @@
             }
           ]
         },
+        { "kind": "text", "text": "\n\n" },
+        {
+          "kind": "tag",
+          "name": "section",
+          "args": "Audio cables",
+          "file": "spec/services.fdoc",
+          "line": 197,
+          "sectionId": "audio-cables",
+          "depth": 2,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nAn audio cable carries the stereo signal defined under Audio processing.\nIts endpoints, gain and routing belong to the project. Codec, packet size\nand queue state belong to the hosts. Moving the signal across a granted\nroom connection must not require editing the patch or adding a codec cart.\nA local connection on one chip passes samples directly. A room connection\nuses the publishing mixer and the receiving audio device. An ordinary\nlocal connection cannot grant permission to publish.\n\n"
+            },
+            {
+              "kind": "tag",
+              "name": "pic",
+              "args": "Only the hosts choose the encoding of a room cable.",
+              "mermaid": "flowchart LR\n  n0[\"Sampler\"]\n  n1[\"Mixer\"]\n  n2[\"Sender\"]\n  n3[\"Receiver\"]\n  n4[\"Speakers\"]\n  n0 -->|\"stereo samples\"| n1\n  n1 -->|\"granted output\"| n2\n  n2 -->|\"negotiated audio\"| n3\n  n3 -->|\"stereo samples\"| n4\n",
+              "file": "spec/services.fdoc",
+              "line": 206,
+              "children": [
+                {
+                  "kind": "text",
+                  "text": "\nSampler -> Mixer : stereo samples\nMixer -> Sender : granted output\nSender -> Receiver : negotiated audio\nReceiver -> Speakers : stereo samples\n"
+                }
+              ],
+              "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1066.153 93.6\" width=\"1066.153\" height=\"93.6\" style=\"--bg:THEME_BG;--fg:THEME_FG;--line:THEME_LINE;--accent:THEME_ACCENT;--muted:THEME_MUTED;--surface:THEME_SURFACE;--border:THEME_BORDER\">\n<style>\n  text { font-family: 'Inter', system-ui, sans-serif; }\n  svg {\n    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */\n    --_text:          var(--fg);\n    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));\n    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));\n    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));\n    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));\n    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));\n    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));\n    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));\n    --_group-fill:    var(--bg);\n    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));\n    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));\n    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));\n  }\n</style>\n<defs>\n  <marker id=\"arrowhead\" markerWidth=\"8\" markerHeight=\"5\" refX=\"7\" refY=\"2.5\" orient=\"auto\">\n    <polygon points=\"0 0, 8 2.5, 0 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n  <marker id=\"arrowhead-start\" markerWidth=\"8\" markerHeight=\"5\" refX=\"1\" refY=\"2.5\" orient=\"auto-start-reverse\">\n    <polygon points=\"8 0, 0 2.5, 8 5\" fill=\"var(--_arrow)\" stroke=\"var(--_arrow)\" stroke-width=\"0.75\" stroke-linejoin=\"round\" />\n  </marker>\n</defs>\n<polyline class=\"edge\" data-from=\"n0\" data-to=\"n1\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"stereo samples\" points=\"106.856,34.45 252.38,34.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n1\" data-to=\"n2\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"granted output\" points=\"329.157,34.45 469.92900000000003,34.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n2\" data-to=\"n3\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"negotiated audio\" points=\"556.3389999999999,34.45 706.615,34.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<polyline class=\"edge\" data-from=\"n3\" data-to=\"n4\" data-style=\"solid\" data-arrow-start=\"false\" data-arrow-end=\"true\" data-label=\"stereo samples\" points=\"803.3990000000001,34.45 948.923,34.45\" fill=\"none\" stroke=\"var(--_line)\" stroke-width=\"1\" marker-end=\"url(#arrowhead)\" />\n<g class=\"edge-label\" data-from=\"n0\" data-to=\"n1\" data-label=\"stereo samples\">\n  <rect x=\"134.856\" y=\"18.450000000000003\" width=\"89.524\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"179.618\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">stereo samples</text>\n</g>\n<g class=\"edge-label\" data-from=\"n1\" data-to=\"n2\" data-label=\"granted output\">\n  <rect x=\"357.157\" y=\"18.450000000000003\" width=\"84.77200000000002\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"399.543\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">granted output</text>\n</g>\n<g class=\"edge-label\" data-from=\"n2\" data-to=\"n3\" data-label=\"negotiated audio\">\n  <rect x=\"584.3389999999999\" y=\"18.450000000000003\" width=\"94.27600000000002\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"631.477\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">negotiated audio</text>\n</g>\n<g class=\"edge-label\" data-from=\"n3\" data-to=\"n4\" data-label=\"stereo samples\">\n  <rect x=\"831.3990000000001\" y=\"18.450000000000003\" width=\"89.524\" height=\"30.3\" rx=\"2\" ry=\"2\" fill=\"var(--bg)\" stroke=\"var(--_inner-stroke)\" stroke-width=\"1\" />\n  <text x=\"876.1610000000001\" y=\"33.6\" text-anchor=\"middle\" font-size=\"11\" font-weight=\"400\" fill=\"var(--_text-sec)\" dy=\"3.8499999999999996\">stereo samples</text>\n</g>\n<g class=\"node\" data-id=\"n0\" data-label=\"Sampler\" data-shape=\"rectangle\">\n  <rect x=\"16\" y=\"16\" width=\"90.856\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"61.428\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Sampler</text>\n</g>\n<g class=\"node\" data-id=\"n1\" data-label=\"Mixer\" data-shape=\"rectangle\">\n  <rect x=\"252.38\" y=\"16\" width=\"76.777\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"290.7685\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Mixer</text>\n</g>\n<g class=\"node\" data-id=\"n2\" data-label=\"Sender\" data-shape=\"rectangle\">\n  <rect x=\"469.92900000000003\" y=\"16\" width=\"86.41\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"513.134\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Sender</text>\n</g>\n<g class=\"node\" data-id=\"n3\" data-label=\"Receiver\" data-shape=\"rectangle\">\n  <rect x=\"706.615\" y=\"16\" width=\"96.78399999999999\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"755.0070000000001\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Receiver</text>\n</g>\n<g class=\"node\" data-id=\"n4\" data-label=\"Speakers\" data-shape=\"rectangle\">\n  <rect x=\"948.923\" y=\"16\" width=\"101.22999999999999\" height=\"36.900000000000006\" rx=\"0\" ry=\"0\" fill=\"var(--_node-fill)\" stroke=\"var(--_node-stroke)\" stroke-width=\"0.75\" />\n  <text x=\"999.538\" y=\"34.45\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"500\" fill=\"var(--_text)\" dy=\"4.55\">Speakers</text>\n</g>\n</svg>"
+            },
+            {
+              "kind": "text",
+              "text": "\n\nLive stereo runs at 48,000 frames per second. A rate of 50 offers 20 ms\npackets. A rate of 400 additionally supports 2.5 ms packets. Other rates\nare unsupported. A host may restrict its offer to PCM for lossless\ntransport of signed 16-bit samples. Encoded movies keep their original\n20 ms packets. A receiver must validate the negotiated frame count.\n\nPacket boundaries are independent of processor blocks. Preserve residual\nframes in order per subscription. A slow receiver cannot stall other\nlisteners. Codec history and queued samples must not cross a grant change.\nA gap while a room feed owns the speakers produces silence. Only\ndisconnecting the feed restores local monitoring.\nThe receiver schedules decoded samples on its playback clock independently\nof packet arrival. The packet duration alone does not measure latency.\n"
+            }
+          ]
+        },
         {
           "kind": "text",
-          "text": "\n\nThe current relay offers stereo PCM and Opus at 48,000 frames per second.\nOne 20 ms audio packet covers 960 frames. That packet spans several audio\nprocessing requests. The receiver must schedule decoded samples on the\nplayback clock independently of packet arrival.\n\nFor video, a receiver can offer a maximum image size. If the sender offers\nonly an already encoded VP8 stream, the receiver must accept its original\ndimensions or decline it. A relay cannot resize compressed frames by\nchanging their headers. Only an offer can carry the fixed flag, paired\nwith VP8 alone. Every image endpoint must support pixels or VP8. Reject\nunknown formats. When both parties agree to a visualizer plan, prefer\ntwo passes over one if the record fits. Otherwise prefer VP8 at even\ndimensions when available, then pixels.\n\nRevoking a subscription must stop new delivery. The receiver must discard\nlate packets for that subscription after reconnecting. Packet layouts,\nclock recovery and the handling of missing frames require separate tests.\n"
+          "text": "\n\nFor video, a receiver can offer a maximum image size. If the sender offers\nonly an already encoded VP8 stream, the receiver must accept its original\ndimensions or decline it. A relay cannot resize compressed frames by\nchanging their headers. Only an offer can carry the fixed flag, paired\nwith VP8 alone. Every image endpoint must support pixels or VP8. Reject\nunknown formats. When both parties agree to a visualizer plan, prefer\ntwo passes over one if the record fits. Otherwise prefer VP8 at even\ndimensions when available, then pixels.\n\nRevoking a subscription must stop new delivery. The receiver must discard\nlate packets for that subscription after reconnecting. Packet layouts,\nclock recovery and the handling of missing frames require separate tests.\n"
         }
       ]
     },
@@ -3366,14 +3402,28 @@
         },
         {
           "kind": "text",
-          "text": "\n\nA stale revision returns Stale. Refresh the graph before proposing\nanother edit. Shared Workshop document edits go through the room\nauthority. The graph revision, a score revision and a playback position\nmeasure different things.\n\nThe transport shown next to a port describes a negotiated route.\nOne output can have several routes and the current index shows the\nfirst matching transport. A route count does not establish that a\nprocessor produced samples or a device presented them.\n\n"
+          "text": "\n\nA stale revision returns Stale. Refresh the graph before proposing\nanother edit. Shared Workshop document edits go through the room\nauthority. The graph revision, a score revision and a playback position\nmeasure different things.\n\nThe transport shown next to a port describes a negotiated route.\nOne output can have several routes and the current index shows the\nfirst matching transport. A route count does not establish that a\nprocessor produced samples or a device presented them.\n\nIn Resources the operator can patch the mixer to the room or the mounted\nroom feed to the speakers. A cable gesture uses the same revision and\nConnect rights as the corresponding command. A drag begun on an older\nrevision must not publish to a replacement endpoint. Disconnecting through\nanother authorized name for the same endpoint removes that cable. Neither\nthe cable nor its saved project grants access to a new listener.\n\n"
         },
+        {
+          "kind": "tag",
+          "name": "code",
+          "args": "",
+          "file": "spec/stitch.fdoc",
+          "line": 173,
+          "children": [
+            {
+              "kind": "text",
+              "text": "\nconnect /dev/mix /net/to/room/audio\nconnect /mnt/room/audio /dev/speakers\n"
+            }
+          ]
+        },
+        { "kind": "text", "text": "\n\n" },
         {
           "kind": "tag",
           "name": "code",
           "args": "files",
           "file": "spec/stitch.fdoc",
-          "line": 166,
+          "line": 178,
           "children": [
             {
               "kind": "text",
@@ -3390,7 +3440,7 @@
       "name": "section",
       "args": "Showing an image in a room",
       "file": "spec/stitch.fdoc",
-      "line": 174,
+      "line": 186,
       "sectionId": "showing-an-image-in-a-room",
       "depth": 1,
       "children": [
@@ -4731,7 +4781,7 @@
     },
     {
       "id": "media",
-      "source": "static const int actors[] = { Owner };\nstatic int choose(CJ_Endpoint src, CJ_Endpoint dst, CJ_Stream_Profile *out) {\n    return cj_negotiate(src, dst, (uint8_t *)out, sizeof *out);\n}\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    CJ_Endpoint a = {CJ_Stream_Direction_Offer, CJ_Stream_Kind_Audio, {48000,2,50,33}};\n    CJ_Endpoint b = {CJ_Stream_Direction_Request, CJ_Stream_Kind_Audio, a.profile};\n    CJ_Stream_Profile result;\n    CHECK(choose(a,b,&result) == 16 && result.formats == 32);\n    b.profile.formats = 1;\n    CHECK(choose(a,b,&result) == 16 && result.formats == 1);\n    a.profile.formats = 32;\n    CHECK(choose(a,b,&result) == -6 && result.formats == 1);\n    /* Identical payloads with different declarations must still fail. */\n    a.profile = b.profile;\n    b.kind = CJ_Stream_Kind_Image;\n    result.width = 77;\n    CHECK(choose(a,b,&result) == -6 && result.width == 77);\n    a.kind = CJ_Stream_Kind_Image;\n    CHECK(choose(b,a,&result) == -6 && result.width == 77);\n    CHECK(cj_negotiate(a,b,(uint8_t *)&result,15) == -1 && result.width == 77);\n    CHECK(choose(a,b,&result) == 16 && result.width == 48000);\n    a.profile = (CJ_Stream_Profile){1920,1080,60,18};\n    b.profile = (CJ_Stream_Profile){640,480,30,2};\n    CHECK(choose(a,b,&result) == -6);\n    a.profile.formats = 2;\n    CHECK(choose(a,b,&result) == 16);\n    CHECK(result.width == 640 && result.height == 360 && result.rate == 30 && result.formats == 2);\n    /* Send a black and white split through the selected codec. */\n    a.profile.width = a.profile.height = 32;\n    CHECK(choose(a,b,&result) == 16 && result.width == 32 && result.height == 32 && result.formats == 2);\n    uint8_t pixels[32*32*4];\n    for (unsigned j = 0; j < sizeof pixels; j += 4) {\n        pixels[j] = pixels[j+1] = pixels[j+2] = j % 128 < 64 ? 0 : 255;\n        pixels[j+3] = 255;\n    }\n    uint32_t surface = FE_ALLOC_MAKE(1,1);\n    CHECK(!fe_cmd_push_surface_create(ring, surface, 32, 32));\n    CHECK(!fe_cmd_push_surface_upload_rect(ring, surface, 0, 0, 32, 32, pixels, sizeof pixels));\n    return 0;\n}"
+      "source": "static const int actors[] = { Owner };\nstatic int choose(CJ_Endpoint src, CJ_Endpoint dst, CJ_Stream_Profile *out) {\n    return cj_negotiate(src, dst, (uint8_t *)out, sizeof *out);\n}\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    CJ_Endpoint a = {CJ_Stream_Direction_Offer, CJ_Stream_Kind_Audio, {48000,2,50,33}};\n    CJ_Endpoint b = {CJ_Stream_Direction_Request, CJ_Stream_Kind_Audio, a.profile};\n    CJ_Stream_Profile result;\n    CHECK(choose(a,b,&result) == 16 && result.formats == 32);\n    a.profile.rate = b.profile.rate = 400;\n    CHECK(choose(a,b,&result) == 16 && result.rate == 400 && result.formats == 32);\n    b.profile.formats = 1;\n    CHECK(choose(a,b,&result) == 16 && result.rate == 400 && result.formats == 1);\n    b.profile.rate = 50;\n    CHECK(choose(a,b,&result) == 16 && result.rate == 50 && result.formats == 1);\n    b.profile.rate = 375;\n    CHECK(choose(a,b,&result) == -6 && result.rate == 50);\n    a.profile.rate = b.profile.rate = 50;\n    b.profile.formats = 1;\n    CHECK(choose(a,b,&result) == 16 && result.formats == 1);\n    a.profile.formats = 32;\n    CHECK(choose(a,b,&result) == -6 && result.formats == 1);\n    /* Identical payloads with different declarations must still fail. */\n    a.profile = b.profile;\n    b.kind = CJ_Stream_Kind_Image;\n    result.width = 77;\n    CHECK(choose(a,b,&result) == -6 && result.width == 77);\n    a.kind = CJ_Stream_Kind_Image;\n    CHECK(choose(b,a,&result) == -6 && result.width == 77);\n    CHECK(cj_negotiate(a,b,(uint8_t *)&result,15) == -1 && result.width == 77);\n    CHECK(choose(a,b,&result) == 16 && result.width == 48000);\n    a.profile = (CJ_Stream_Profile){1920,1080,60,18};\n    b.profile = (CJ_Stream_Profile){640,480,30,2};\n    CHECK(choose(a,b,&result) == -6);\n    a.profile.formats = 2;\n    CHECK(choose(a,b,&result) == 16);\n    CHECK(result.width == 640 && result.height == 360 && result.rate == 30 && result.formats == 2);\n    /* Send a black and white split through the selected codec. */\n    a.profile.width = a.profile.height = 32;\n    CHECK(choose(a,b,&result) == 16 && result.width == 32 && result.height == 32 && result.formats == 2);\n    uint8_t pixels[32*32*4];\n    for (unsigned j = 0; j < sizeof pixels; j += 4) {\n        pixels[j] = pixels[j+1] = pixels[j+2] = j % 128 < 64 ? 0 : 255;\n        pixels[j+3] = 255;\n    }\n    uint32_t surface = FE_ALLOC_MAKE(1,1);\n    CHECK(!fe_cmd_push_surface_create(ring, surface, 32, 32));\n    CHECK(!fe_cmd_push_surface_upload_rect(ring, surface, 0, 0, 32, 32, pixels, sizeof pixels));\n    return 0;\n}"
     },
     {
       "id": "surface-hit",

@@ -69,7 +69,7 @@ try {
     channel: process.platform === "win32" ? "msedge" : "chrome",
     args: [
       "--enable-unsafe-webgpu",
-      ...(mode === "songs"
+      ...(mode === "songs" || mode === "cable"
         ? [
             "--disable-renderer-backgrounding",
             "--disable-backgrounding-occluded-windows",
@@ -113,6 +113,14 @@ try {
 }
 
 async function projection(page) {
+  const { find, click } = await traceCanvas(page);
+  async function startSweep() {
+    const hit = await find(12, 0);
+    // The transport is the first of three buttons along the pane's bottom edge.
+    await page.mouse.click(hit.x - hit.width / 3, hit.y + hit.height / 2 - 12, {
+      delay: 160,
+    });
+  }
   await page.addInitScript((peerMode) => {
     window.studyMode = peerMode;
     const proof = (window.proof = {
@@ -157,7 +165,7 @@ async function projection(page) {
     };
     const post = MessagePort.prototype.postMessage;
     MessagePort.prototype.postMessage = function (data, ...rest) {
-      if (data?.type === "pcm" && data.samples?.length === 1920) {
+      if (data?.type === "pcm" && [240, 1920].includes(data.samples?.length)) {
         const pcm = Int16Array.from(data.samples, (v) => v * 32768);
         proof.received[1].push(digest(new Uint8Array(pcm.buffer)));
         if (peerMode === "cinema") {
@@ -303,7 +311,7 @@ async function projection(page) {
           "Ok",
         );
       }
-      if (name === "newport") await page.mouse.click(505, 359, { delay: 120 });
+      if (name === "newport") await startSweep();
       const captures = [];
       for (const [epoch, target, label] of [
         [1, 0, "start"],
@@ -336,10 +344,17 @@ async function projection(page) {
           { timeout: 45000 },
         );
         if (epoch === 1 && name === "newport") {
-          await page.mouse.move(1129, 797);
+          const source = await page.evaluate(() =>
+            window.__fbStitchDebug.slots.findIndex(
+              (s) => s.terminal === "Room feed",
+            ),
+          );
+          const start = await find(30, source),
+            end = await find(31, 10);
+          await page.mouse.move(start.x, start.y);
           await page.mouse.down();
           await page.waitForTimeout(140);
-          await page.mouse.move(1267, 496, { steps: 16 });
+          await page.mouse.move(end.x, end.y, { steps: 16 });
           await page.waitForTimeout(180);
           await page.mouse.up();
         }
@@ -411,7 +426,13 @@ async function projection(page) {
         if (patchName === "newport") d.select(2, 3);
         else if (patchName === "mac") d.select(3, 1);
         else d.select(1, 2);
-        d.study?.(window.studyMode === "movie" ? "signal" : window.studyMode);
+        d.study?.(
+          window.studyMode === "movie"
+            ? "signal"
+            : window.studyMode === "cable"
+              ? "auto"
+              : window.studyMode,
+        );
         console.log(
           "wires",
           JSON.stringify(
@@ -439,26 +460,76 @@ async function projection(page) {
               ? "connect /dev/movie /net/to/room/image"
               : "connect /proc/" + slot.port + "/out/image /net/to/room/image",
           ),
-          d.patch("connect /dev/mix /net/to/room/audio"),
+          ...(window.studyMode === "cable"
+            ? []
+            : [d.patch("connect /dev/mix /net/to/room/audio")]),
         ];
       }, name);
       console.log("patch", patches);
-      assert.deepEqual(patches, ["Ok", "Ok"]);
-      if (name === "newport") await page.mouse.click(505, 359, { delay: 120 });
+      if (mode === "cable") {
+        assert.deepEqual(patches, ["Ok"]);
+        // The native Mac publishes first. Windows connects next, then
+        // Newport. A peer arriving mid-drag changes the namespace revision.
+        if (name !== "mac")
+          await page.waitForFunction(
+            (peer) => window.__fbStitchDebug.media.sources[1] === peer,
+            name === "windows" ? 2 : 3,
+            { timeout: 32000 },
+          );
+        await click(2);
+        await page.keyboard.type("resources", { delay: 65 });
+        await click(24, 19);
+        const from = await find(91, 0),
+          to = await find(91, 1);
+        const plug = async () => {
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.waitForTimeout(130);
+          await page.mouse.move(to.x, to.y, { steps: 12 });
+          await page.waitForTimeout(130);
+          await page.mouse.up();
+          await find(92, 2);
+        };
+        await plug();
+        // Cycle one publisher. Simultaneous changes can legitimately
+        // invalidate a drag on an older namespace revision.
+        if (name === "newport") {
+          await page.waitForTimeout(500);
+          await click(92, 2);
+          await find(91, 0);
+          await plug();
+        }
+        await snap("cable");
+        // Escape releases focus from the wall. Dismiss the menu on blank canvas.
+        await page.mouse.click(1090, 418, { delay: 155 });
+        await page.waitForTimeout(350);
+      } else assert.deepEqual(patches, ["Ok", "Ok"]);
+      if (name === "newport") await startSweep();
+      // A temporary auto-selected feed may already have played before the
+      // selected peer joins. Measure only once the requested grant is live.
+      const peer = name === "newport" ? 3 : name === "mac" ? 1 : 2;
       await page.waitForFunction(
-        () =>
+        (player) =>
+          window.__fbStitchDebug.media.sources[1] === player &&
           window.__fbStitchDebug.media.sent[0] >= 8 &&
           window.__fbStitchDebug.media.sent[1] >= 16 &&
           window.__fbStitchDebug.media.received[0] >= 8 &&
           window.proof.received[1].length >= 16,
-        null,
+        peer,
         { timeout: 42000 },
       );
       if (name === "newport") {
-        await page.mouse.move(1129, 797);
+        const source = await page.evaluate(() =>
+          window.__fbStitchDebug.slots.findIndex(
+            (s) => s.terminal === "Room feed",
+          ),
+        );
+        const start = await find(30, source),
+          end = await find(31, 10);
+        await page.mouse.move(start.x, start.y);
         await page.mouse.down();
         await page.waitForTimeout(140);
-        await page.mouse.move(1267, 496, { steps: 16 });
+        await page.mouse.move(end.x, end.y, { steps: 16 });
         await page.waitForTimeout(180);
         await page.mouse.up();
       }
@@ -484,6 +555,7 @@ async function projection(page) {
         window.proof.meters = structuredClone(
           window.__fbStitchDebug.media.timing,
         );
+        window.proof.drops = [...window.__fbStitchDebug.media.dropped];
         window.proof.from = performance.now();
       });
       await page.waitForTimeout(5500);
@@ -494,6 +566,7 @@ async function projection(page) {
           sent: [...window.__fbStitchDebug.media.sent],
           received: [...window.__fbStitchDebug.media.received],
           bytes: window.__fbStitchDebug.media.videoBytes,
+          drops: [...window.__fbStitchDebug.media.dropped],
         };
       });
       console.log("live", await summary());
@@ -534,7 +607,7 @@ async function projection(page) {
   }
 }
 
-async function songs(page) {
+async function traceCanvas(page) {
   await page.addInitScript(() => {
     window.scene = { hits: [], draws: 0 };
     const v = window.scene;
@@ -558,6 +631,12 @@ async function songs(page) {
                 return {
                   a: e.target,
                   k: view.getUint32(0, true),
+                  width:
+                    (view.getFloat32(12, true) - view.getFloat32(4, true)) *
+                    dpr,
+                  height:
+                    (view.getFloat32(16, true) - view.getFloat32(8, true)) *
+                    dpr,
                   b: view.getUint32(20, true),
                   id: view.getUint32(24, true),
                   x:
@@ -603,6 +682,11 @@ async function songs(page) {
     await page.mouse.click(h.x, h.y, { delay: 165 });
     await page.waitForTimeout(500);
   }
+  return { snapshot, find, click };
+}
+
+async function songs(page) {
+  const { snapshot, find, click } = await traceCanvas(page);
   async function measure(tag) {
     const result = await page.evaluate(async () => {
       const f0 = scene.draws;

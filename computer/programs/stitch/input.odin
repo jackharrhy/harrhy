@@ -95,6 +95,7 @@ handle_pointer_down :: proc(x, y: f32, btns, mods: u32) {
     hr := find_top_hit(x, y)
 
     mouse_x, mouse_y = x, y
+    if room_audio_down(hr) {return}
     if type_down(hr) {return}
     if output_down(hr) {return}
     if plug_from < u32(len(wins)) {
@@ -279,6 +280,7 @@ update_hover :: proc(x, y: f32) {
 
 handle_pointer_move :: proc(x, y: f32, btns: u32) {
     mouse_x, mouse_y = x, y
+    if terminal.cable!=0 {dirty=true;return}
     if typography.dragging!=0 {type_drag(x);return}
     if graph_move(x,y) { return }
     if cap_kind == CAP_WIRE_DRAG {
@@ -345,6 +347,7 @@ handle_pointer_move :: proc(x, y: f32, btns: u32) {
 
 handle_pointer_up :: proc(x, y: f32, btns: u32) {
     mouse_x,mouse_y=x,y
+    if terminal.cable!=0 {room_audio_up(x,y);return}
     if typography.dragging!=0 {type_drag(x);typography.dragging=0;return}
     if graph_up(x,y) { cap_kind=CAP_NONE; return }
     // The last motion can be coalesced into the release.

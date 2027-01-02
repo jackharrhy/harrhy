@@ -14,10 +14,44 @@ terminal: struct {
     seen, sent: u64,
     watch: []byte,
     watching: int,
+    cable: u32,
+    cable_revision: u64,
+    patch: string,
+}
+
+HIT_ROOM_AUDIO :: 91
+HIT_ROOM_CUT :: 92
+SEND_PAIR :: "/dev/mix /net/to/room/audio"
+LISTEN_PAIR :: "/mnt/room/audio /dev/speakers"
+ROOM_AUDIO :: [2]string{SEND_PAIR, LISTEN_PAIR}
+
+// Keep a user's half-typed terminal command separate from a cable gesture.
+room_audio_down :: proc(hit: ^Hit) -> bool {
+    terminal.cable=0
+    if !terminal.open || !rio_menu_open || hit==nil ||
+       (hit.kind!=HIT_ROOM_AUDIO && hit.kind!=HIT_ROOM_CUT) {return false}
+    if terminal.pending || terminal.patch!="" {return true}
+    terminal.cable_revision=terminal.seen
+    terminal.cable=1+hit.a
+    dirty=true
+    return true
+}
+
+room_audio_up :: proc(x,y:f32) {
+    cable:=terminal.cable-1
+    terminal.cable,dirty=0,true
+    if !terminal.open || !rio_menu_open || terminal.pending || terminal.seen!=terminal.cable_revision {return}
+    hit:=find_top_hit(x,y)
+    if hit==nil || hit.a/3!=cable/3 {return}
+    if hit.kind==HIT_ROOM_CUT && cable%3==2 {
+        terminal.patch="disconnect "+SEND_PAIR if cable<3 else "disconnect "+LISTEN_PAIR
+    } else if hit.kind==HIT_ROOM_AUDIO && cable%3<2 && hit.a%3!=cable%3 {
+        terminal.patch="connect "+SEND_PAIR if cable<3 else "connect "+LISTEN_PAIR
+    } else {return}
 }
 
 terminal_text :: proc(text:[]byte) {
-    if terminal.pending {return}
+    if terminal.pending || terminal.patch!="" {return}
     for c in text {
         if c<32 || c>126 {continue}
         if terminal.length==len(terminal.input) && !extend(&terminal.input,max(128,2*terminal.length)) {return}
@@ -29,12 +63,12 @@ terminal_text :: proc(text:[]byte) {
 
 terminal_key :: proc(code:u32) {
     switch code {
-    case 41: rio_menu_open,terminal.open=false,false
+    case 41: rio_menu_open,terminal.open,terminal.cable=false,false,0
     case 42: if !terminal.pending {terminal.length=max(0,terminal.length-1)}
     case 75: run_page-=1
     case 78: run_page+=1
     case 40:
-        if terminal.pending {return}
+        if terminal.pending || terminal.patch!="" {return}
         command:=string(terminal.input[:terminal.length])
         op,arg:=pins.split(command,' ')
         if op=="watch" {
@@ -75,18 +109,25 @@ sync_terminal :: proc(h:fe.Host,r:draw.Ring) -> fe.Error {
         }
         terminal.seen,dirty=graph_revision,true
     }
-    if terminal.pending {
-        n:=20+terminal.length
+    if terminal.pending || terminal.patch!="" {
+        command:=string(terminal.input[:terminal.length])
+        revision:=graph_revision
+        if terminal.patch!="" {
+            revision=terminal.cable_revision
+            command=terminal.patch
+        }
+        n:=20+len(command)
         if !extend(&wire_data,n) {return .No_Memory}
         b:=wire_data[:n]
         put(b,0,canvas.RESOURCE_REQUEST)
         put(b,4,0)
         put(b,8,u32(n-12))
-        put(b,12,u32(graph_revision))
-        put(b,16,u32(graph_revision>>32))
-        copy(b[20:],terminal.input[:terminal.length])
+        put(b,12,u32(revision))
+        put(b,16,u32(revision>>32))
+        copy(b[20:],command)
         draw.submit(r,.World_Event,b) or_return
-        terminal.pending,terminal.length,terminal.sent=false,0,graph_revision
+        if terminal.patch=="" {terminal.pending,terminal.length=false,0}
+        terminal.sent,terminal.patch,terminal.cable=revision,"",0
     }
     return .None
 }
@@ -94,8 +135,24 @@ sync_terminal :: proc(h:fe.Host,r:draw.Ring) -> fe.Error {
 draw_terminal :: proc(b:v.Canvas,t:^v.Theme) {
     x,y:=rio_x,rio_y
     w:=min(f32(610),f32(vp_w)-x-8)
-    rows:=max(1,min(15,(int(vp_h)-int(y)-170)/25))
-    h:=f32(rows*25+153)
+    audio: [2][2]bool
+    rest:=string(terminal.rows[:terminal.used])
+    for rest!="" {
+        line,tail:=pins.split(rest,'\n')
+        rest=tail
+        path,data:=pins.split(line,'\t')
+        _,meta:=pins.split(data,'\t')
+        kind,method:=pins.split(meta,'\t')
+        if kind!="Audio" {continue}
+        for pair,i in ROOM_AUDIO {
+            src,dst:=pins.split(pair,' ')
+            if path==src {audio[i][0]=true;audio[i][1]=method=="Stream"}
+            if path==dst && i==0 {audio[i][0]=true}
+        }
+    }
+    panel:=60 if audio[0][0] && w>=360 && f32(vp_h)-y>=260 else 0
+    rows:=max(1,min(15,(int(vp_h)-int(y)-170-panel)/25))
+    h:=f32(rows*25+153+panel)
     v.rect(b,x+4,y+5,w,h,t.scrim)
     v.rect(b,x,y,w,h,t.bg_surface)
     v.border(b,x,y,w,h,1,t.border_subtle)
@@ -104,6 +161,36 @@ draw_terminal :: proc(b:v.Canvas,t:^v.Theme) {
     watch:=string(terminal.watch[:terminal.watching])
     text_clip(b,.Mono,11,x+148,y+25,w-225,watch if watch!="" else "/",t.ink_secondary)
     text_run(b,.Mono,10,x+w-42,y+25,"Esc",t.ink_muted)
+    if panel!=0 {
+        disc:=v.unit_disc(b)
+        for route,i in audio {
+            left,right:=x+124,x+w-124
+            cy:=y+49+f32(i)*27
+            ink:=t.wire_copper if route[0] else t.ink_muted
+            text_run(b,.UI,12,x+16,cy+4,"Local mix" if i==0 else "Room feed",t.ink_primary)
+            text_run(b,.UI,12,right+18,cy+4,"Broadcast" if i==0 else "Speakers",t.ink_primary)
+            key:=3*u32(i)
+            if route[1] {
+                draw_wire(b,t,disc,left,cy,right,cy,"",max(u32),ink)
+                cx:=x+w/2
+                v.rect(b,cx-29,cy-10,58,20,t.bg_control)
+                text_run(b,.UI,11,cx-19,cy+4,"Unplug",t.ink_primary)
+                push_hit(HIT_ROOM_CUT,cx-29,cy-10,cx+29,cy+10,key+2)
+            } else if route[0] && terminal.cable==key+1 {
+                draw_wire(b,t,disc,left,cy,mouse_x,mouse_y,"",max(u32),ink)
+            } else if route[0] && terminal.cable==key+2 {
+                draw_wire(b,t,disc,mouse_x,mouse_y,right,cy,"",max(u32),ink)
+            } else {
+                text_run(b,.UI,11,x+w/2-36,cy+4,"Drag to link" if route[0] else "No source",t.ink_muted)
+            }
+            for px,j in ([2]f32{left,right}) {
+                socket(b,disc,px,cy,6,3,ink,t.bg_surface)
+                if route[0] && !route[1] {push_hit(HIT_ROOM_AUDIO,px-16,cy-13,px+16,cy+13,key+u32(j))}
+            }
+        }
+        y+=f32(panel)
+        h-=f32(panel)
+    }
     v.rect(b,x+1,y+39,w-2,23,t.bg_control)
     text_run(b,.Mono,10,x+16,y+55,"PATH",t.ink_secondary)
     if w>=460 {
@@ -112,7 +199,7 @@ draw_terminal :: proc(b:v.Canvas,t:^v.Theme) {
         text_run(b,.Mono,10,x+w-74,y+55,"LINK",t.ink_secondary)
     }
     run_page=max(0,run_page)
-    rest:=string(terminal.rows[:terminal.used])
+    rest=string(terminal.rows[:terminal.used])
     index:=0
     for rest!="" {
         line,tail:=pins.split(rest,'\n')

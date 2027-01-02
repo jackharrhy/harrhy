@@ -65,6 +65,7 @@ Broadcast :: struct {
 }
 
 Delivery :: struct {
+    audio_packet:relay.Audio_Packet,
     header:relay.Header,
     encoder,audio_encoder:rawptr,
     cursor:relay.Cursor,
@@ -94,6 +95,8 @@ consume_resources :: proc(d:^Desktop,s:^q.Client) {
         h:=relay.read(data)
         k,peer,g:=int(h.kind),u32(h.peer),u32(h.grant)
         if k>1 {s.failed=true;return}
+        if k==relay.AUDIO && (h.op==relay.START || h.op==relay.MOUNT) &&
+           h.profile!={} && !relay.audio_grant(h.profile) {s.failed=true;return}
         n:=0
         switch h.op {
         case relay.HELLO:
@@ -153,7 +156,7 @@ consume_resources :: proc(d:^Desktop,s:^q.Client) {
             if dst,ok:=&b.outputs[g];ok && dst.pending>0 {
                 dst.pending-=1
                 if k==1 && len(dst.delayed)>0 {
-                    if b.offers[1]!={} && !session.movie_track(&d.graph,1) {post_pcm(s,b,dst,dst.delayed[0][:])}
+                    if b.offers[1]!={} && !session.movie_track(&d.graph,1) {post_pcm(s,b,dst,dst.delayed[0][:4*relay.audio_frames(dst.header.profile)])}
                     ordered_remove(&dst.delayed,0)
                 }
             }
@@ -252,12 +255,12 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     if m.rx[0].epoch!=0 && int(m.rx[0].port)<len(d.slots) {
         requests[0]=image_profile(d.slots[m.rx[0].port].size,b.rate,b.formats)
     }
-    if m.tx[1].src.token.generation!=0 {offers[1]=relay.AUDIO_ANY if HAS_OPUS else relay.PCM}
+    if m.tx[1].src.token.generation!=0 {offers[1]=relay.live_audio(HAS_OPUS)}
     film:=session.movie_track(&d.graph,0)
     sound:=session.movie_track(&d.graph,1)
     if film {offers[0]=m.film.image}
     if sound {offers[1]=relay.OPUS_STEREO}
-    if m.rx[1].src.token.generation!=0 {requests[1]=relay.AUDIO_ANY if HAS_OPUS else relay.PCM}
+    if m.rx[1].src.token.generation!=0 {requests[1]=relay.live_audio(HAS_OPUS)}
     for offer,i in offers {
         if b.offers[i]!=offer {
             b.offers[i]=offer
@@ -276,12 +279,14 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     for _,dst in b.outputs {if dst.header.kind==1 {live=true}}
     intrinsics.atomic_store(&mixer.broadcast.enabled,!sound && offers[1]!={} && live)
     intrinsics.atomic_store(&mixer.reception.enabled,requests[1]!={} && b.incoming[1].profile!={})
-    samples:[1920]i16le
+    samples:[relay.LIVE_FRAMES*2]i16le
     for audio.room_read(&mixer.broadcast,samples[:]) {
         if sound || offers[1]=={} {continue}
         for v in samples {b.peak=max(b.peak,abs(f32(v))/32768)}
         for _,&dst in b.outputs {
-            if dst.header.kind==1 && !dst.movie {post_pcm(s,b,&dst,transmute([]byte)samples[:])}
+            if dst.header.kind!=1 || dst.movie {continue}
+            packet:=relay.assemble(&dst.audio_packet,dst.header.profile,samples[:])
+            if len(packet)>0 {post_pcm(s,b,&dst,packet)}
         }
     }
     if b.file!=nil && !publish_film(d,s) {
@@ -369,7 +374,7 @@ start_preview :: proc(b:^Broadcast,app:^Player,key:[2]u32,img:^dev.Image) {
 // Retain at most one credit window per subscriber on a late ACK.
 // Expire the oldest block rather than delaying every other listener.
 post_pcm :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,pcm:[]byte) {
-    credit:=relay.limit(1,relay.PCM)
+    credit:=relay.limit(1,dst.header.profile)
     if dst.pending>=credit {
         if len(dst.delayed)>=credit {
             ordered_remove(&dst.delayed,0)
@@ -381,7 +386,7 @@ post_pcm :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,pcm:[]byte) {
         return
     }
     packet:[relay.SIZE+relay.BLOCK]byte
-    h:=relay.Header{op=relay.DATA,kind=1,grant=dst.header.grant,profile={w=relay.BLOCK}}
+    h:=relay.Header{op=relay.DATA,kind=1,grant=dst.header.grant,profile={w=u32le(len(pcm))}}
     if dst.header.profile.formats==relay.OPUS {
         n:=encode_live(dst,pcm,packet[relay.SIZE:])
         if n<=0 {b.dropped[1]+=1;return}

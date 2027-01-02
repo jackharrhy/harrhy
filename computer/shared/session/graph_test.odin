@@ -77,9 +77,9 @@ private_media_leases :: proc(t:^testing.T) {
     }
     g:Graph
     defer destroy_graph(&g)
-    run :: proc(t:^testing.T,g:^Graph,slots:[]Slot,cmd,expected:string,shared:=false) {
+    run :: proc(t:^testing.T,g:^Graph,slots:[]Slot,cmd,expected:string,shared:=false,stale:=false) {
         b:[128]byte
-        le.put_u64(b[:],.Little,g.revision)
+        le.put_u64(b[:],.Little,g.revision-u64(stale))
         copy(b[8:],cmd)
         graph_request(g,slots,b[:8+len(cmd)],shared)
         testing.expect_value(t,string(g.reply[:]),expected)
@@ -148,6 +148,12 @@ private_media_leases :: proc(t:^testing.T) {
     peer_offer(&g,2,3)
     publish_graph(&g,slots)
     testing.expect(t,media_peer(&g,0)==2 && media_peer(&g,1)==2)
+    run(t,&g,slots,"disconnect /net/from/player2/audio /dev/speakers","Ok",true)
+    testing.expect(t,media_peer(&g,1)==0)
+    run(t,&g,slots,"connect /mnt/room/audio /dev/speakers","Stale",true,true)
+    testing.expect(t,media_peer(&g,1)==0)
+    run(t,&g,slots,"connect /mnt/room/audio /dev/speakers","Ok",true)
+    testing.expect(t,media_peer(&g,1)==2)
     before:=g.media.rx
     choose_media(&g,{2,2})
     testing.expect(t,g.media.rx==before)

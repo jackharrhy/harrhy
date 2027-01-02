@@ -7,6 +7,15 @@ static int step(State *s, unsigned i, fe_cmd_ring_t *ring) {
     CJ_Endpoint b = {CJ_Stream_Direction_Request, CJ_Stream_Kind_Audio, a.profile};
     CJ_Stream_Profile result;
     CHECK(choose(a,b,&result) == 16 && result.formats == 32);
+    a.profile.rate = b.profile.rate = 400;
+    CHECK(choose(a,b,&result) == 16 && result.rate == 400 && result.formats == 32);
+    b.profile.formats = 1;
+    CHECK(choose(a,b,&result) == 16 && result.rate == 400 && result.formats == 1);
+    b.profile.rate = 50;
+    CHECK(choose(a,b,&result) == 16 && result.rate == 50 && result.formats == 1);
+    b.profile.rate = 375;
+    CHECK(choose(a,b,&result) == -6 && result.rate == 50);
+    a.profile.rate = b.profile.rate = 50;
     b.profile.formats = 1;
     CHECK(choose(a,b,&result) == 16 && result.formats == 1);
     a.profile.formats = 32;

@@ -2,7 +2,39 @@ import { test, expect } from "vitest";
 import { sessionCore } from "../src/session.ts";
 import { openMovie, readRange, opusPacket } from "../src/movie.ts";
 import { unpack, SIGNAL, FILTERED } from "../src/visual-stream.ts";
-import { advanceDeadline, sampleCapture } from "../src/media.ts";
+import {
+  AudioPacket,
+  liveEncoder,
+  advanceDeadline,
+  sampleCapture,
+} from "../src/media.ts";
+
+test("one mixer supplies independently clocked room cables", () => {
+  const core = sessionCore();
+  const ptr = core.wire_audio(1, 1);
+  expect([...new Uint32Array(core.memory.buffer, ptr, 4)]).toEqual([
+    48000, 2, 400, 33,
+  ]);
+  expect(core.wire_audio_grant(48000, 2, 400, 32)).toBeTruthy();
+  expect(core.wire_audio_grant(48000, 2, 50, 1)).toBeTruthy();
+  expect(core.wire_audio_grant(48000, 2, 400, 33)).toBeFalsy();
+  expect(core.wire_audio_grant(48000, 2, 375, 32)).toBeFalsy();
+  const fast = new AudioPacket(240),
+    slow = new AudioPacket(1920);
+  const packets: Int16Array[] = [];
+  for (let i = 0; i < 16; ++i) {
+    const input = new Int16Array(240).fill(i);
+    expect(fast.push(input)).toBe(input);
+    const block = slow.push(input);
+    if (block) packets.push(block);
+    expect(opusPacket(i * 2500 - 1, 2500)).toBe(i);
+  }
+  expect(packets.length).toBe(2);
+  expect(packets[0][1919]).toBe(7);
+  expect(packets[1][0]).toBe(8);
+  expect(liveEncoder(400).opus.frameDuration).toBe(2500);
+  expect(liveEncoder(50).opus.frameDuration).toBe(20000);
+});
 
 test("WebCodecs timestamp rounding keeps every Opus packet", () => {
   for (const i of [0, 13, 26, 52, 103, 205, 410, 1000000])

@@ -1,6 +1,7 @@
 package player
 
 import "core:os"
+import "core:mem"
 import "core:compress/deflate"
 import "core:time"
 import "core:fmt"
@@ -14,6 +15,7 @@ HAS_OPUS :: #config(COMPUTER_OPUS,false)
 when HAS_OPUS {
     foreign import opus_bridge "footbag.o"
     foreign opus_bridge {
+        cj_opus_live_rate :: proc "c"(e:rawptr)->i32 ---
         opus_encoder_create :: proc "c"(rate,channels,application:i32,err:^i32)->rawptr ---
         opus_encoder_destroy :: proc "c"(e:rawptr) ---
         opus_encode :: proc "c"(e:rawptr,pcm:^i16le,frames:i32,data:[^]byte,capacity:i32)->i32 ---
@@ -36,12 +38,19 @@ encode_live :: proc(dst:^Delivery,pcm,out:[]byte)->int {
         if dst.audio_encoder==nil {
             err:i32
             OPUS_APPLICATION_AUDIO :: 2049
-            dst.audio_encoder=opus_encoder_create(48000,2,OPUS_APPLICATION_AUDIO,&err)
+            OPUS_APPLICATION_RESTRICTED_LOWDELAY :: 2051
+            mode:i32=OPUS_APPLICATION_RESTRICTED_LOWDELAY if dst.header.profile.hz==relay.LIVE_HZ else OPUS_APPLICATION_AUDIO
+            dst.audio_encoder=opus_encoder_create(48000,2,mode,&err)
             if dst.audio_encoder==nil {return 0}
+            if cj_opus_live_rate(dst.audio_encoder)!=0 {
+                opus_encoder_destroy(dst.audio_encoder)
+                dst.audio_encoder=nil
+                return 0
+            }
         }
         samples:[1920]i16le
-        copy(transmute([]byte)samples[:],pcm)
-        return int(opus_encode(dst.audio_encoder,&samples[0],960,raw_data(out),relay.MAX_OPUS))
+        copy(mem.slice_to_bytes(samples[:]),pcm)
+        return int(opus_encode(dst.audio_encoder,&samples[0],i32(len(pcm)/4),raw_data(out),relay.MAX_OPUS))
     } else {return 0}
 }
 
@@ -82,19 +91,20 @@ consume_unit :: proc(d:^Desktop,k:int,p:relay.Profile,payload:[]byte,stamp:relay
         b.seq+=1
     } else {
         block:[1920]i16le
-        if p==relay.OPUS_STEREO {
+        frames:=relay.audio_frames(p)
+        if p.formats==relay.OPUS {
             when HAS_OPUS {
                 if b.opus==nil {
                     err:i32
                     b.opus=opus_decoder_create(48000,2,&err)
                     if b.opus==nil {return false}
                 }
-                if opus_decode(b.opus,raw_data(payload),i32(n),&block[0],960,0)!=960 {return false}
+                if opus_decode(b.opus,raw_data(payload),i32(n),&block[0],i32(frames),0)!=i32(frames) {return false}
                 if stamp.h!=0 {return true}
             } else {return false}
-        } else {copy(transmute([]byte)block[:],payload)}
-        for v in block {b.rx_peak=max(b.rx_peak,abs(f32(v))/32768)}
-        audio.room_write(&d.rack.sound.mixer.reception,block[:])
+        } else {copy(mem.slice_to_bytes(block[:]),payload)}
+        for v in block[:2*frames] {b.rx_peak=max(b.rx_peak,abs(f32(v))/32768)}
+        audio.room_write(&d.rack.sound.mixer.reception,block[:2*frames])
     }
     b.received[k]+=1
     return true

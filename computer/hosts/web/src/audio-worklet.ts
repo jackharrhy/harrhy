@@ -212,7 +212,7 @@ class FbHostAudioSink extends AudioWorkletProcessor {
 // re-enters this stream. Drop a block if the UI hasn't consumed the last one.
 class MixTap extends AudioWorkletProcessor {
   dropped = 0;
-  block = new Int16Array(960 * 2);
+  block = new Int16Array(120 * 2);
   pos = 0;
   pending = 0;
   constructor() {
@@ -229,7 +229,7 @@ class MixTap extends AudioWorkletProcessor {
       this.block[this.pos++] = Math.max(-1, Math.min(1, l[i])) * 32767;
       this.block[this.pos++] = Math.max(-1, Math.min(1, r[i])) * 32767;
       if (this.pos === this.block.length) {
-        if (this.pending < 4) {
+        if (this.pending < 32) {
           this.port.postMessage({ block: this.block, dropped: this.dropped });
           this.dropped = 0;
           this.pending++;

@@ -203,7 +203,8 @@ route_media :: proc(g:^Graph,slots:[]Slot,src,dst:res.File,a,b:res.Description,r
     local:=b if rx else a
     target:=&g.media.rx[i] if rx else &g.media.tx[i]
     if remove {
-        if target.src.token!=src.token || target.dst.token!=dst.token {return .Absent}
+        if !res.same_endpoint(&g.ns,target.src.token,src.token) ||
+           !res.same_endpoint(&g.ns,target.dst.token,dst.token) {return .Absent}
         if rx {g.media.disabled[i]=true}
         target^={}
         return .Ok
@@ -222,6 +223,7 @@ route_media :: proc(g:^Graph,slots:[]Slot,src,dst:res.File,a,b:res.Description,r
             patch.socket=socket
         }
     } else if local.device!=.Mixer {return .Unsupported}
+    if rx {g.media.disabled[i]=false}
     target^=patch
     return .Ok
 }

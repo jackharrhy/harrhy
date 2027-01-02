@@ -118,18 +118,51 @@ library at build time or `COMPUTER_VPX=0` to test a build without it.
 VP8 uses even dimensions and each subscription owns its codec state.
 The lossless fallback uses
 horizontal prediction and DEFLATE, with raw RGBA when compression expands.
-The live stereo mix uses 20 ms blocks at 48 kHz. The two endpoints
-negotiate Opus when possible and fall back to S16LE for live mixers.
+In Stitch, open **Run → Resources** and drag **Local mix** to **Broadcast**.
+**Room feed → Speakers** monitors the selected participant. Unplug either
+cable independently. During a delivery gap the speakers stay on the chosen
+feed. Disconnecting restores the local monitor.
+
+The chip processes samples directly. The room hosts negotiate stereo at
+48 kHz, preferring Opus over S16LE when both support it. A live packet
+holds 120 frames (2.5 ms) if both support 400 packets/s, otherwise 960
+frames (20 ms). Encoded movies keep their original 20 ms packets.
 Each sender has an encoder per grant, outside the audio callback.
 Native builds look for static libopus through pkg-config. Use
 `COMPUTER_OPUS=1` to require it or `COMPUTER_OPUS=0` to omit it.
-The browser probes WebCodecs encoder and decoder support independently. Each track owns its credit. Pictures can cover 50 ms of
+The browser probes WebCodecs encoder and decoder support independently.
+Each track owns its credit. Pictures can cover 50 ms of
 flight subject to a 32 MiB decoded allocation budget per track, while audio
-has 160 ms of credit. When acknowledgements stall, each sender retains
+has 160 ms of credit at either rate. When acknowledgements stall, each sender retains
 at most one additional audio window per listener, then expires the oldest
 block. A slow reader cannot exhaust another reader's credit.
 The underlying ordered stream can still delay sound behind a large picture.
 The local mix tap precedes monitor mute and excludes received audio.
+
+### Live codec benchmark
+
+Install the libopus development files and run these commands from `computer/`.
+
+```sh
+cc -O3 tools/verify/resources/opus-bench.c $(pkg-config --cflags --libs opus) -o target/opus-bench
+target/opus-bench
+```
+
+For each setting, the probe warms up for one second and measures ten
+seconds of generated stereo noise five times in rotating order. The table
+shows the median of the five p95 encode + decode times with libopus 1.6.1
+at 96 kbit/s.
+
+| Host    | 20 ms audio | 2.5 ms restricted low delay | Short packets over 2.5 ms |
+| ------- | ----------: | --------------------------: | ------------------------: |
+| Mac     |      126 µs |                       22 µs |                0 / 20,000 |
+| Newport |      331 µs |                       75 µs |                0 / 20,000 |
+| Windows |      217 µs |                       57 µs |                0 / 20,000 |
+
+Restricted low delay reduced encoder lookahead from 312 to 120 frames.
+The short setting used more total processing per second. Measured payload
+plus the 32-byte CJRM2 header rose from 109 to 202 kbit/s, excluding ACKs
+and QUIC. These timings exclude transport, device buffers and speaker latency.
 
 ## Three-machine check
 
@@ -146,10 +179,10 @@ node tools/verify/resources/fixture.mjs target/manual-projection
 Stage `target/manual-projection/release/native/play/`, the peer script and
 the resolved `playwright-core/` package side by side on each browser host.
 Choose `peer.mjs` for the full wall or `stream-peer.mjs` for the protocol
-check below. Use the same mode for both peers. Start the Mac last.
+check below. Use the same mode for both peers. Start the Mac last. Clear old peer reports before each run.
 
 ```sh
-COMPUTER_PROJECT_DIR=target/manual-projection/world FRAMES=1450 \
+COMPUTER_PROJECT_DIR=target/manual-projection/world FRAMES=2050 \
   node tools/verify/resources/world.mjs target/manual-projection/release/native/player target/room-test TAILNET_IP
 ```
 
@@ -163,6 +196,11 @@ Only the bundle is served by HTTP. The browser pins the server certificate.
 The test uses muted browsers, a headless native player and generated Sweep
 audio. It does not verify hardware speaker playback.
 
+Pass `cable` after the peer name on both browser hosts to exercise the
+Resources cable gesture instead of entering the send command directly.
+Newport also unplugs and reconnects its sender. Build a second fixture
+with `COMPUTER_OPUS=0` on the Mac to exercise the same patch with two
+PCM links and a browser-to-browser Opus link.
 Newport starts Sweep and drags the Room feed pin to the projector.
 The Mac sends Prism to Newport, Newport sends CRT to Windows, and
 Windows sends Composite to the Mac. Audio flows in the reverse direction.
