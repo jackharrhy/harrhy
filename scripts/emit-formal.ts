@@ -12,6 +12,7 @@ import {
   emitTopologyIdsTs,
   emitTopologyMarkdown,
   emitTopologySpecTs,
+  emitBucketLayoutTs,
   emitWorkerBucketsTs,
   emitWorkerOrbBindingsTs,
   emitWorkerOrbExportsTs,
@@ -183,6 +184,10 @@ const outputs: Array<[string, string]> = [
   [
     "packages/spec/src/orb-catalog.gen.ts",
     emitOrbCatalogTs(ir, { header: HEADER }),
+  ],
+  [
+    "packages/spec/src/bucket-layout.gen.ts",
+    emitBucketLayoutTs(ir, { header: HEADER }),
   ],
   [
     "apps/hub/src/orb-bindings.gen.ts",

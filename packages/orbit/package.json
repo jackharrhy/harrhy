@@ -20,6 +20,7 @@
     "./eval": "./src/eval.ts",
     "./inspect": "./src/inspect.ts",
     "./buckets": "./src/buckets.ts",
+    "./bucket-audit": "./src/bucket-audit.ts",
     "./queue": "./src/queue.ts",
     "./aws4fetch": "./src/aws4fetch.ts",
     "./remote-r2": "./src/remote-r2.ts"

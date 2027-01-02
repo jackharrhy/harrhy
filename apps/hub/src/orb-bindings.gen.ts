@@ -24,6 +24,7 @@ import type { ArtbinOrbObject } from "./orbs/artbin/index.ts";
 import type { AwsOrbObject } from "./orbs/aws/index.ts";
 import type { SluggersDirectoryOrbObject } from "./orbs/sluggers/directory-index.ts";
 import type { SluggersOrbObject } from "./orbs/sluggers/index.ts";
+import type { StorageOrbObject } from "./orbs/storage/index.ts";
 
 /** Every `hub` worker Durable Object binding. */
 export interface HubOrbBindings {
@@ -52,6 +53,7 @@ export interface HubOrbBindings {
   AWS_ORBS: DurableObjectNamespace<AwsOrbObject>;
   SLUGGERS_DIRECTORY_ORBS: DurableObjectNamespace<SluggersDirectoryOrbObject>;
   SLUGGERS_ORBS: DurableObjectNamespace<SluggersOrbObject>;
+  STORAGE_ORBS: DurableObjectNamespace<StorageOrbObject>;
 }
 
 export function getAuthStoreStub(
@@ -194,6 +196,12 @@ export function getSluggersOrbStub(
   return env.SLUGGERS_ORBS.getByName(`league:${leagueSlug}`);
 }
 
+export function getStorageOrbStub(
+  env: HubOrbBindings,
+): DurableObjectStub<StorageOrbObject> {
+  return env.STORAGE_ORBS.getByName("storage");
+}
+
 /** Watchdog helper: arms every singleton Orb marked `watchdog` (keyed ones are armed per key). */
 export function armWatchdogOrbs(env: HubOrbBindings): Promise<void>[] {
   return [
@@ -210,5 +218,6 @@ export function armWatchdogOrbs(env: HubOrbBindings): Promise<void>[] {
     getRoadsStub(env).start(),
     getFerriesStub(env).start(),
     getAwsOrbStub(env).start(),
+    getStorageOrbStub(env).start(),
   ];
 }

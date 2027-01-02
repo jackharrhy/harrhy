@@ -307,6 +307,11 @@ export const CANONICAL_TOPOLOGY_NODES: readonly CanonicalTopologyNode[] = [
     label: "SluggersOrb (Per-League Baseball Scorebook & Archive)",
     tier: "orb",
   },
+  {
+    id: "do:StorageOrbObject",
+    label: "StorageOrb (Daily Bucket Ownership & Drift Auditor)",
+    tier: "orb",
+  },
 ];
 
 export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
@@ -743,6 +748,48 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
     from: "hub",
   },
   {
+    to: "do:StorageOrbObject",
+    protocol: "do_rpc",
+    label: "Daily storage integrity auditor",
+    from: "hub",
+  },
+  {
+    to: "r2:site_media",
+    protocol: "r2",
+    label: "Read-only media bucket audit",
+    from: "do:StorageOrbObject",
+  },
+  {
+    to: "r2:fourm_media",
+    protocol: "r2",
+    label: "Read-only 4orm bucket audit",
+    from: "do:StorageOrbObject",
+  },
+  {
+    to: "do:SiteOrbObject",
+    protocol: "do_rpc",
+    label: "Read-only site asset & page audit",
+    from: "do:StorageOrbObject",
+  },
+  {
+    to: "do:RefBoardOrbObject",
+    protocol: "do_rpc",
+    label: "Read-only ref board URL & scope audit",
+    from: "do:StorageOrbObject",
+  },
+  {
+    to: "do:HarbourOrbObject",
+    protocol: "do_rpc",
+    label: "Read-only Harbour media key audit",
+    from: "do:StorageOrbObject",
+  },
+  {
+    to: "do:FourmOrbObject",
+    protocol: "do_rpc",
+    label: "Read-only 4orm media key audit",
+    from: "do:StorageOrbObject",
+  },
+  {
     to: "do:InfraOrbObject",
     protocol: "do_rpc",
     label: "Hot SQLite ingest, rollups, policies",
@@ -834,6 +881,12 @@ export const CANONICAL_TOPOLOGY_EDGES: readonly CanonicalTopologyEdge[] = [
   },
   {
     to: "do:AwsOrbObject",
+    protocol: "do_rpc",
+    label: "Watchdog arms its alarm",
+    from: "do:PlowOrbObject",
+  },
+  {
+    to: "do:StorageOrbObject",
     protocol: "do_rpc",
     label: "Watchdog arms its alarm",
     from: "do:PlowOrbObject",

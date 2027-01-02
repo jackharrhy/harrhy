@@ -207,6 +207,81 @@ export interface IrBucketSpec {
   readonly tier: "vps" | "remote";
 }
 
+export type IrKeyTransform =
+  | { readonly kind: "identity" }
+  | {
+      readonly kind: "rewritePrefix";
+      readonly fromPrefix: string;
+      readonly toPrefix: string;
+    };
+
+export type IrOrbTarget =
+  | { readonly kind: "instance"; readonly name: string }
+  | { readonly kind: "allInstances" };
+
+export interface IrBlobColumnSource {
+  readonly orbNodeId: string;
+  readonly target: IrOrbTarget;
+  readonly tableName: string;
+  readonly colName: string;
+  readonly transform: IrKeyTransform;
+}
+
+export type IrSidecarRule =
+  | { readonly kind: "appendSuffix"; readonly suffix: string }
+  | {
+      readonly kind: "replaceExt";
+      readonly fromExt: string;
+      readonly toExt: string;
+    };
+
+export interface IrPrefixSegmentRef {
+  readonly orbNodeId: string;
+  readonly target: IrOrbTarget;
+  readonly tableName: string;
+  readonly colName: string;
+}
+
+export type IrBlobOwnership =
+  | {
+      readonly kind: "tracked";
+      readonly sources: readonly IrBlobColumnSource[];
+      readonly sidecars: readonly IrSidecarRule[];
+      readonly segmentRef: IrPrefixSegmentRef | null;
+    }
+  | {
+      readonly kind: "timeSeriesArchive";
+      readonly sources: readonly IrBlobColumnSource[];
+      readonly coldBucket: string | null;
+    }
+  | { readonly kind: "staticAssets" };
+
+export type IrContentExtractor =
+  | { readonly kind: "teacmsMarkdown"; readonly siteId: string }
+  | { readonly kind: "teacmsChromeJson"; readonly siteId: string }
+  | { readonly kind: "refBoardUrls"; readonly siteId: string };
+
+export interface IrContentUrlRule {
+  readonly orbNodeId: string;
+  readonly target: IrOrbTarget;
+  readonly tableName: string;
+  readonly columns: readonly string[];
+  readonly extractor: IrContentExtractor;
+  readonly canonicalPrefix: string;
+  readonly forbiddenLegacyPrefixes: readonly string[];
+}
+
+export interface IrBucketPrefixSpec {
+  readonly id: string;
+  readonly bucketName: string;
+  readonly prefix: string;
+  readonly parentRuleId: string | null;
+  readonly ownership: IrBlobOwnership;
+  readonly contentRules: readonly IrContentUrlRule[];
+  readonly graceHours: number;
+  readonly auditSchedule: "daily" | "onDemand";
+}
+
 export interface OrbitFormalIr {
   readonly schemas: readonly IrDomainSchema[];
   readonly tables: readonly IrTableSpec[];
@@ -224,6 +299,8 @@ export interface OrbitFormalIr {
     readonly edges: readonly IrTopologyEdge[];
     readonly crossDbRefs: readonly IrCrossDbRef[];
     readonly buckets: readonly IrBucketSpec[];
+    readonly infraBuckets?: readonly IrBucketSpec[];
+    readonly bucketPrefixes?: readonly IrBucketPrefixSpec[];
     readonly remoteDefaultS3Endpoint: string;
   };
   readonly drt: {

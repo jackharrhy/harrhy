@@ -29,6 +29,8 @@ def harrhyIrBundle : OrbitIrBundle :=
     edges := Data.Topology.harrhyEdges
     crossDbRefs := Data.Topology.harrhyCrossDbRefs
     buckets := Data.Topology.hubBuckets
+    infraBuckets := Data.Topology.infraBuckets
+    bucketPrefixes := Data.Topology.bucketPrefixSpecs
     remoteDefaultS3Endpoint := Data.Topology.remoteDefaultS3Endpoint
     rebacScenarios := Data.Drt.allRebacScenarios
     drtStore :=
@@ -46,7 +48,7 @@ private def printVerificationReport : IO Unit := do
   IO.println s!"Tables verified (non-vacuous BCNF): {totalTables}"
   IO.println s!"Intra-Orb relationships verified (SqlType + superkey FKs): {totalRels}"
   IO.println s!"Orbs declared: {Data.Orbs.allOrbs.length} ({Data.Orbs.scheduledOrbs.length} scheduled, {Data.Orbs.watchdogOrbs.length} watchdog-armed)"
-  IO.println s!"System topology verified: {Data.Topology.harrhyNodes.length} nodes, {Data.Topology.harrhyEdges.length} edges, {Data.Topology.harrhyCrossDbRefs.length} cross-DB refs, {Data.Topology.hubBuckets.length} hub R2 buckets"
+  IO.println s!"System topology verified: {Data.Topology.harrhyNodes.length} nodes, {Data.Topology.harrhyEdges.length} edges, {Data.Topology.harrhyCrossDbRefs.length} cross-DB refs, {Data.Topology.allBuckets.length} R2 buckets, {Data.Topology.bucketPrefixSpecs.length} bucket prefix ownership specs"
   IO.println s!"Zanzibar ReBAC models verified: {Data.Orbs.allRebacModels.length} ({Data.Harbour.entityAccessPolicies.length} entity-kind policies; ∀ tuples monotonicity, non-escalation & isolation)"
   IO.println s!"Domain state machines verified: {Data.Machines.allMachines.length} (plus universal prune_never_deletes_unarchived)"
   IO.println s!"Mutation catalogs verified: {Data.Operations.allMutationCatalogs.length} ({totalOps} total operations; 100% table write coverage, valid guards, append-only audit logs)"

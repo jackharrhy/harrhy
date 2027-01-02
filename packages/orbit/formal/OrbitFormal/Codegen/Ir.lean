@@ -32,6 +32,8 @@ structure OrbitIrBundle where
   edges : List TopologyEdge
   crossDbRefs : List CrossDbRef
   buckets : List BucketSpec := []
+  infraBuckets : List BucketSpec := []
+  bucketPrefixes : List BucketPrefixSpec := []
   remoteDefaultS3Endpoint : String := ""
   rebacScenarios : List RebacScenario := []
   drtStore : Store := { model := [], tuples := [], systemId := "system" }
@@ -182,6 +184,62 @@ instance : ToJson BucketSpec where
   toJson b := Json.mkObj
     [("binding", toJson b.binding), ("bucketName", toJson b.bucketName), ("nodeId", toJson b.nodeId), ("tier", toJson b.tier.label)]
 
+instance : ToJson KeyTransform where
+  toJson
+    | .identity => Json.mkObj [("kind", "identity")]
+    | .rewritePrefix fromP toP => Json.mkObj [("kind", "rewritePrefix"), ("fromPrefix", toJson fromP), ("toPrefix", toJson toP)]
+
+instance : ToJson OrbTarget where
+  toJson
+    | .single name => Json.mkObj [("kind", "instance"), ("name", toJson name)]
+    | .allInstances => Json.mkObj [("kind", "allInstances")]
+
+instance : ToJson BlobColumnSource where
+  toJson s := Json.mkObj
+    [ ("orbNodeId", toJson s.orbNodeId), ("target", toJson s.target)
+    , ("tableName", toJson s.tableName), ("colName", toJson s.colName)
+    , ("transform", toJson s.transform) ]
+
+instance : ToJson SidecarRule where
+  toJson
+    | .appendSuffix sfx => Json.mkObj [("kind", "appendSuffix"), ("suffix", toJson sfx)]
+    | .replaceExt f t => Json.mkObj [("kind", "replaceExt"), ("fromExt", toJson f), ("toExt", toJson t)]
+
+instance : ToJson PrefixSegmentRef where
+  toJson sr := Json.mkObj
+    [ ("orbNodeId", toJson sr.orbNodeId), ("target", toJson sr.target)
+    , ("tableName", toJson sr.tableName), ("colName", toJson sr.colName) ]
+
+instance : ToJson BlobOwnership where
+  toJson
+    | .tracked sources sidecars segRef => Json.mkObj
+        [ ("kind", "tracked"), ("sources", toJson sources)
+        , ("sidecars", toJson sidecars), ("segmentRef", toJson segRef) ]
+    | .timeSeriesArchive sources coldBucket => Json.mkObj
+        [ ("kind", "timeSeriesArchive"), ("sources", toJson sources)
+        , ("coldBucket", toJson coldBucket) ]
+    | .staticAssets => Json.mkObj [("kind", "staticAssets")]
+
+instance : ToJson ContentExtractor where
+  toJson
+    | .teacmsMarkdown siteId => Json.mkObj [("kind", "teacmsMarkdown"), ("siteId", toJson siteId)]
+    | .teacmsChromeJson siteId => Json.mkObj [("kind", "teacmsChromeJson"), ("siteId", toJson siteId)]
+    | .refBoardUrls siteId => Json.mkObj [("kind", "refBoardUrls"), ("siteId", toJson siteId)]
+
+instance : ToJson ContentUrlRule where
+  toJson cr := Json.mkObj
+    [ ("orbNodeId", toJson cr.orbNodeId), ("target", toJson cr.target)
+    , ("tableName", toJson cr.tableName), ("columns", toJson cr.columns)
+    , ("extractor", toJson cr.extractor), ("canonicalPrefix", toJson cr.canonicalPrefix)
+    , ("forbiddenLegacyPrefixes", toJson cr.forbiddenLegacyPrefixes) ]
+
+instance : ToJson BucketPrefixSpec where
+  toJson bp := Json.mkObj
+    [ ("id", toJson bp.id), ("bucketName", toJson bp.bucketName)
+    , ("prefix", toJson bp.keyPrefix), ("parentRuleId", toJson bp.parentRuleId)
+    , ("ownership", toJson bp.ownership), ("contentRules", toJson bp.contentRules)
+    , ("graceHours", toJson bp.graceHours), ("auditSchedule", toJson bp.auditSchedule.label) ]
+
 private def tupleToJson (t : Tuple) : Json :=
   Json.mkObj <|
     [ ("objectType", toJson t.objType), ("objectId", toJson t.objId), ("relation", toJson t.rel)
@@ -254,6 +312,8 @@ def buildIrJson (bundle : OrbitIrBundle) : Json :=
         , ("edges", toJson bundle.edges)
         , ("crossDbRefs", toJson bundle.crossDbRefs)
         , ("buckets", toJson bundle.buckets)
+        , ("infraBuckets", toJson bundle.infraBuckets)
+        , ("bucketPrefixes", toJson bundle.bucketPrefixes)
         , ("remoteDefaultS3Endpoint", toJson bundle.remoteDefaultS3Endpoint) ])
     , ("drt", Json.mkObj
         [ ("rebacScenarios", Json.arr (bundle.rebacScenarios.map evalScenarioJson).toArray)

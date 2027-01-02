@@ -7,6 +7,7 @@ import {
   type OrbInvokePrincipal,
   type OrbManifest,
 } from "@harrhy/orbit";
+import type { BucketAuditReport } from "@harrhy/orbit/bucket-audit";
 import {
   BucketAccessError,
   copyBucketObject,
@@ -24,6 +25,7 @@ import {
   type BucketObjectInfo,
   type BucketScanResult,
 } from "@harrhy/orbit/buckets";
+import { auditHubBuckets } from "../storage/audit.ts";
 import {
   evalOrbsScript,
   renderOrbsDts,
@@ -586,6 +588,27 @@ export class HubOrbsRpcTarget extends RpcTarget {
     );
   }
 
+  async bucketAudit(options?: {
+    bucket?: string;
+    graceHoursOverride?: number;
+  }): Promise<BucketAuditReport> {
+    return await runHubOrbOperationLog(
+      this.#hub.env,
+      this.#waitUntil,
+      {
+        orb: "do:StorageOrbObject",
+        op: "bucket.audit",
+        "actor.did": this.#principal.did,
+        "bucket.name": options?.bucket ?? "daily",
+      },
+      async () =>
+        await auditHubBuckets(this.#hub.env, {
+          bucket: options?.bucket,
+          graceHoursOverride: options?.graceHoursOverride,
+        }),
+    );
+  }
+
   async call(
     orbRef: string,
     op: string,
@@ -661,6 +684,8 @@ export class HubOrbsRpcTarget extends RpcTarget {
         },
       ) => this.bucketScan(bucket, opts),
       head: (bucket: string, key: string) => this.bucketHead(bucket, key),
+      audit: (opts?: { bucket?: string; graceHoursOverride?: number }) =>
+        this.bucketAudit(opts),
       copy: (
         bucket: string,
         opts: { from: string; to: string; overwrite?: boolean },

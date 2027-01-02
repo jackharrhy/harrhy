@@ -1,3 +1,4 @@
+import type { BucketAuditReport } from "@harrhy/orbit/bucket-audit";
 import type {
   BucketCopyResult,
   BucketDeleteResult,
@@ -92,6 +93,10 @@ export interface HubOrbsRpcApi {
     bucket: string,
     keys: readonly string[],
   ): Promise<BucketDeleteResult>;
+  bucketAudit(options?: {
+    bucket?: string;
+    graceHoursOverride?: number;
+  }): Promise<BucketAuditReport>;
   call(
     orbRef: string,
     op: string,
@@ -136,6 +141,10 @@ export interface InfraOperatorRpcApi {
     bucket: string,
     keys: readonly string[],
   ): Promise<BucketDeleteResult>;
+  bucketAudit(options?: {
+    bucket?: string;
+    graceHoursOverride?: number;
+  }): Promise<BucketAuditReport>;
 }
 
 /**

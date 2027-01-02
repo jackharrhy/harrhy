@@ -371,6 +371,11 @@ const NODE_BRANDS: Readonly<Record<string, Brand>> = {
     emoji: "☁️",
     color: "#ff9900",
   },
+  "do:StorageOrbObject": {
+    label: "StorageOrb",
+    emoji: "🗄️",
+    color: "#6b7280",
+  },
   "do:TransitOrbObject": { label: "TransitOrb", emoji: "🚌", color: "#a4c3d3" },
   "do:FourmOrbObject": { label: "FourmOrb", emoji: "💬", color: "#638e99" },
   "do:ListsOrbObject": { label: "ListsOrb", emoji: "🕊️", color: "#7986a2" },

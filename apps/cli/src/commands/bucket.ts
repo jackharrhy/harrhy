@@ -3,8 +3,20 @@ import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
+import {
+  applyKeyTransform,
+  evaluateBucketAudit,
+  type AuditBucketObject,
+  type BucketAuditReport,
+  type BucketAuditSummary,
+} from "@harrhy/orbit/bucket-audit";
 import type { BucketDescriptor, BucketObjectInfo } from "@harrhy/orbit/buckets";
 import { formatBytes } from "@harrhy/orbit/std";
+import {
+  ALL_DECLARED_BUCKETS,
+  BUCKET_PREFIX_SPECS,
+  DAILY_AUDIT_BUCKETS,
+} from "@harrhy/spec/bucket-layout";
 import {
   getAuthUrl,
   getInfraUrl,
@@ -32,7 +44,8 @@ Commands:
   put  <bucket> <key> <file> [--content-type T] [--json]      Upload file to bucket
   mv   <bucket> <from> <to> [--overwrite] [--json]            Server-side move (copy + verify + delete)
   cp   <bucket> <from> <to> [--overwrite] [--json]            Server-side copy
-  rm   <bucket> <key...> [--json]                             Delete one or more objects
+  rm    <bucket> <key...> [--json]                             Delete one or more objects
+  audit [--bucket <name>] [--all] [--grace-hours N] [--json]   Verify R2 buckets against Lean ownership specs
 `;
 
 function isInfraBucket(bucketRef: string): boolean {
@@ -78,6 +91,183 @@ function renderBucketsTable(buckets: readonly BucketDescriptor[]): string {
     );
   }
   return `${lines.join("\n")}\n`;
+}
+
+function renderAuditReport(report: BucketAuditReport): string {
+  const lines: string[] = [];
+  const nameCol = Math.max(
+    14,
+    ...report.buckets.map((b) => b.bucket.length),
+  );
+  lines.push(
+    `${"BUCKET".padEnd(nameCol)}  ${"STATUS".padEnd(9)}  ${"OBJECTS".padStart(7)}  ${"DANG_DB".padStart(7)}  ${"DANG_URL".padStart(8)}  ${"LEGACY".padStart(6)}  ${"UNCLAIM".padStart(7)}  ${"ORPHANS".padStart(16)}`,
+  );
+  for (const b of report.buckets) {
+    const orphanStr =
+      b.orphanCount > 0
+        ? `${b.orphanCount} (${formatBytes(b.orphanBytes)})`
+        : "0";
+    lines.push(
+      `${b.bucket.padEnd(nameCol)}  ${b.status.padEnd(9)}  ${String(b.r2Objects).padStart(7)}  ${String(b.danglingDbCount).padStart(7)}  ${String(b.danglingUrlCount).padStart(8)}  ${String(b.legacyUrlCount).padStart(6)}  ${String(b.unclaimedCount).padStart(7)}  ${orphanStr.padStart(16)}`,
+    );
+  }
+  for (const b of report.buckets) {
+    const details: string[] = [];
+    for (const f of b.danglingDbRefs.slice(0, 10)) {
+      details.push(`  [dangling_db]  ${f.locator} -> ${f.target}`);
+    }
+    for (const f of b.danglingContentUrls.slice(0, 10)) {
+      details.push(`  [dangling_url] ${f.locator} -> ${f.target} (${f.reason})`);
+    }
+    for (const f of b.legacyContentUrls.slice(0, 10)) {
+      details.push(`  [legacy_url]   ${f.locator} -> ${f.target} (${f.reason})`);
+    }
+    for (const k of b.unclaimedKeys.slice(0, 10)) {
+      details.push(`  [unclaimed]    ${b.bucket}:${k}`);
+    }
+    for (const o of b.orphanBlobs.slice(0, 10)) {
+      details.push(
+        `  [orphan]       ${o.key} (${formatBytes(o.size)}, ${o.reason})`,
+      );
+    }
+    if (details.length > 0) {
+      lines.push(`\n${b.bucket}:`);
+      lines.push(...details);
+    }
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+async function listAllObjectsCli(
+  cfg: HarrhyAuthConfig,
+  bucket: string,
+): Promise<AuditBucketObject[]> {
+  const objects: AuditBucketObject[] = [];
+  let cursor: string | undefined;
+  const infra = isInfraBucket(bucket);
+  while (true) {
+    const page = infra
+      ? await withInfraOperatorRpc(cfg, (rpc) =>
+          rpc.bucketObjects(bucket, {
+            limit: 1000,
+            ...(cursor ? { cursor } : {}),
+          }),
+        )
+      : await withHubOrbsRpc(cfg, (rpc) =>
+          rpc.bucketObjects(bucket, {
+            limit: 1000,
+            ...(cursor ? { cursor } : {}),
+          }),
+        );
+    for (const obj of page.objects) {
+      objects.push({
+        key: obj.key,
+        size: obj.size,
+        uploaded: obj.uploaded,
+      });
+    }
+    if (!page.truncated || !page.cursor) break;
+    cursor = page.cursor;
+  }
+  return objects;
+}
+
+async function fetchColumnValuesCli(
+  cfg: HarrhyAuthConfig,
+  orbNodeId: string,
+  instance: string,
+  tableName: string,
+  colName: string,
+): Promise<Set<string>> {
+  const values = new Set<string>();
+  const isInfra = orbNodeId === "do:InfraOrbObject";
+  let cursor = "";
+  while (true) {
+    const query = {
+      kind: "sql" as const,
+      sql: `SELECT DISTINCT "${colName}" AS val FROM "${tableName}" WHERE "${colName}" IS NOT NULL AND "${colName}" != '' AND "${colName}" > ? ORDER BY "${colName}" ASC LIMIT 1000`,
+      params: [cursor],
+      limit: 1000,
+      allowWrite: false,
+    };
+    const res = (
+      isInfra
+        ? await withInfraOperatorRpc(cfg, (rpc) => rpc.inspectOrb(query))
+        : await withHubOrbsRpc(cfg, (rpc) =>
+            rpc.inspect(orbNodeId, instance, query),
+          )
+    ) as {
+      columns?: readonly string[];
+      rows?: readonly unknown[];
+      truncated?: boolean;
+    };
+    const rows = res.rows ?? [];
+    if (rows.length === 0) break;
+    let lastVal = cursor;
+    for (const raw of rows) {
+      const v = Array.isArray(raw)
+        ? String(raw[0] ?? "")
+        : String((raw as Record<string, unknown>).val ?? "");
+      if (v) {
+        values.add(v);
+        lastVal = v;
+      }
+    }
+    if (!res.truncated && rows.length < 1000) break;
+    if (lastVal === cursor) break;
+    cursor = lastVal;
+  }
+  return values;
+}
+
+async function auditOnDemandBucketCli(
+  cfg: HarrhyAuthConfig,
+  bucketName: string,
+  graceHoursOverride?: number,
+): Promise<BucketAuditSummary> {
+  const objects = await listAllObjectsCli(cfg, bucketName);
+  const bucketSpecs = BUCKET_PREFIX_SPECS.filter(
+    (s) => s.bucketName === bucketName,
+  );
+  const dbKeysByRule = new Map<string, Set<string>>();
+
+  for (const spec of bucketSpecs) {
+    if (spec.ownership.kind === "staticAssets") continue;
+    const ruleKeys = new Set<string>();
+    for (const src of spec.ownership.sources) {
+      const instances: string[] =
+        src.target.kind === "instance"
+          ? [src.target.name]
+          : (
+              await withHubOrbsRpc(cfg, (rpc) => rpc.list())
+            )
+              .find((o) => o.nodeId === src.orbNodeId)
+              ?.instances.slice() ?? [];
+      for (const inst of instances) {
+        const vals = await fetchColumnValuesCli(
+          cfg,
+          src.orbNodeId,
+          inst,
+          src.tableName,
+          src.colName,
+        );
+        for (const raw of vals) {
+          ruleKeys.add(applyKeyTransform(raw, src.transform));
+        }
+      }
+    }
+    dbKeysByRule.set(spec.id, ruleKeys);
+  }
+
+  return evaluateBucketAudit({
+    bucket: bucketName,
+    specs: BUCKET_PREFIX_SPECS,
+    objects,
+    r2Truncated: false,
+    dbTruncated: false,
+    dbKeysByRule,
+    graceHoursOverride,
+  });
 }
 
 export async function runBucket(
@@ -395,6 +585,95 @@ export async function runBucket(
         io.stdout(`Deleted ${res.deleted.length} object(s) from ${bucket}.\n`);
       }
       return 0;
+    }
+
+    if (sub === "audit") {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          bucket: { type: "string" },
+          all: { type: "boolean", default: false },
+          "grace-hours": { type: "string" },
+          json: { type: "boolean", default: false },
+        },
+        allowPositionals: true,
+      });
+      const graceHoursOverride =
+        values["grace-hours"] !== undefined
+          ? Number(values["grace-hours"])
+          : undefined;
+      if (
+        graceHoursOverride !== undefined &&
+        (!Number.isFinite(graceHoursOverride) || graceHoursOverride < 0)
+      ) {
+        io.stderr("--grace-hours must be a non-negative number\n");
+        return 2;
+      }
+
+      const startedMs = Date.now();
+      let report: BucketAuditReport;
+
+      if (values.bucket) {
+        const needle = values.bucket.trim().toLowerCase();
+        const isDaily = DAILY_AUDIT_BUCKETS.some(
+          (b) => b.toLowerCase() === needle,
+        );
+        if (isDaily) {
+          report = await withHubOrbsRpc(cfg, (rpc) =>
+            rpc.bucketAudit({
+              bucket: values.bucket,
+              graceHoursOverride,
+            }),
+          );
+        } else {
+          const summary = await auditOnDemandBucketCli(
+            cfg,
+            values.bucket.trim(),
+            graceHoursOverride,
+          );
+          report = {
+            auditedAt: new Date().toISOString(),
+            durationMs: Date.now() - startedMs,
+            status: summary.status,
+            buckets: [summary],
+          };
+        }
+      } else if (values.all) {
+        const dailyReport = await withHubOrbsRpc(cfg, (rpc) =>
+          rpc.bucketAudit({ graceHoursOverride }),
+        );
+        const onDemandNames = ALL_DECLARED_BUCKETS.map((b) => b.bucketName).filter(
+          (name) => !DAILY_AUDIT_BUCKETS.includes(name),
+        );
+        const extraSummaries: BucketAuditSummary[] = [];
+        for (const name of onDemandNames) {
+          extraSummaries.push(
+            await auditOnDemandBucketCli(cfg, name, graceHoursOverride),
+          );
+        }
+        const allBuckets = [...dailyReport.buckets, ...extraSummaries];
+        report = {
+          auditedAt: new Date().toISOString(),
+          durationMs: Date.now() - startedMs,
+          status: allBuckets.some((b) => b.status === "drift")
+            ? "drift"
+            : allBuckets.some((b) => b.status === "truncated")
+              ? "truncated"
+              : "ok",
+          buckets: allBuckets,
+        };
+      } else {
+        report = await withHubOrbsRpc(cfg, (rpc) =>
+          rpc.bucketAudit({ graceHoursOverride }),
+        );
+      }
+
+      if (wantsJson(values.json)) {
+        io.stdout(`${JSON.stringify(report, null, 2)}\n`);
+      } else {
+        io.stdout(renderAuditReport(report));
+      }
+      return report.status === "ok" ? 0 : 1;
     }
 
     io.stderr(`Unknown bucket subcommand: ${sub}\n${USAGE}`);

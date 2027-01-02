@@ -141,6 +141,10 @@
         "name": "SLUGGERS_ORBS",
         "class_name": "SluggersOrbObject",
       },
+      {
+        "name": "STORAGE_ORBS",
+        "class_name": "StorageOrbObject",
+      },
     ],
   },
   "migrations": [
@@ -238,6 +242,10 @@
     {
       "tag": "v18",
       "new_sqlite_classes": ["SluggersOrbObject", "SluggersDirectoryOrbObject"],
+    },
+    {
+      "tag": "v19",
+      "new_sqlite_classes": ["StorageOrbObject"],
     },
   ],
 }

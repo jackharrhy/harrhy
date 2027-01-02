@@ -104,6 +104,12 @@ export const ORB_SCHEDULES = {
       poll: 21600000,
     },
   },
+  StorageOrbObject: {
+    tickMs: 86400000,
+    jobs: {
+      audit: 86400000,
+    },
+  },
 } as const;
 
 export type ScheduledOrbClass = keyof typeof ORB_SCHEDULES;
@@ -213,5 +219,9 @@ export const HUB_ORB_CLASSES = [
   {
     className: "SluggersOrbObject",
     binding: "SLUGGERS_ORBS",
+  },
+  {
+    className: "StorageOrbObject",
+    binding: "STORAGE_ORBS",
   },
 ] as const;

@@ -1,6 +1,6 @@
 # Harrhy System Topology & Canonical Schema Catalog
 
-> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 132 SQLite tables (BCNF), 105 typed intra-Orb relationships (`SqlType`-matched), 88 runtime edges, 28 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 11 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
+> **AUTO-GENERATED** by `mise run formal` from pure Lean 4 Core (`formal/ir.gen.json`). All 132 SQLite tables (BCNF), 105 typed intra-Orb relationships (`SqlType`-matched), 96 runtime edges, 33 ownership-checked cross-DB refs, transitive zero-telemetry-loop, universal `∀ tuples` Zanzibar ReBAC proofs, 11 domain state machines, and 40 verified Orb mutations are machine-checked with zero `sorry`s.
 
 ## 1. Runtime Service & Durable Object Topology
 
@@ -45,6 +45,7 @@ flowchart LR
     do_AwsOrbObject["AwsOrb (AWS Billing & Lambda Canary)"]
     do_SluggersDirectoryOrbObject["SluggersDirectoryOrb (League Registry, Memberships & Invites)"]
     do_SluggersOrbObject["SluggersOrb (Per-League Baseball Scorebook & Archive)"]
+    do_StorageOrbObject["StorageOrb (Daily Bucket Ownership & Drift Auditor)"]
   end
   subgraph Object_Storage
     r2_site_media["R2 Media Buckets (per-site + Harbour PDFs)"]
@@ -146,6 +147,13 @@ flowchart LR
   hub -->|"r2: Sluggers fonts, Mii portraits & team logos"| r2_sluggers_media
   r2_sluggers_media -->|"s3: VersityGW on terrabud over Tailscale (cached on VPS)"| host_newport
   hub -->|"r2: 4orm member media uploads"| r2_fourm_media
+  hub -->|"do_rpc: Daily storage integrity auditor"| do_StorageOrbObject
+  do_StorageOrbObject -->|"r2: Read-only media bucket audit"| r2_site_media
+  do_StorageOrbObject -->|"r2: Read-only 4orm bucket audit"| r2_fourm_media
+  do_StorageOrbObject -->|"do_rpc: Read-only site asset & page audit"| do_SiteOrbObject
+  do_StorageOrbObject -->|"do_rpc: Read-only ref board URL & scope audit"| do_RefBoardOrbObject
+  do_StorageOrbObject -->|"do_rpc: Read-only Harbour media key audit"| do_HarbourOrbObject
+  do_StorageOrbObject -->|"do_rpc: Read-only 4orm media key audit"| do_FourmOrbObject
   infra -->|"do_rpc: Hot SQLite ingest, rollups, policies"| do_InfraOrbObject
   infra -->|"inspect: Read-only Orb inspection (untraced, operator only)"| hub
   do_InfraOrbObject -->|"r2: Hourly gzipped NDJSON archival"| r2_telemetry_archives
@@ -162,6 +170,7 @@ flowchart LR
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_RoadsOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_FerriesOrbObject
   do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_AwsOrbObject
+  do_PlowOrbObject -->|"do_rpc: Watchdog arms its alarm"| do_StorageOrbObject
 ```
 
 ## 2. Cross-SQLite & Cross-Boundary Logical Foreign Keys
@@ -181,9 +190,13 @@ flowchart LR
   do_HarbourOrbObject -.->|"entity_relations.verified_by"| atproto_pds
   do_InfraOrbObject -.->|"telemetry_events.actor_did"| atproto_pds
   do_SiteOrbObject -.->|"site_assets.r2_key"| r2_site_media
+  do_RefBoardOrbObject -.->|"ref_nodes.file"| r2_site_media
+  do_RefBoardOrbObject -.->|"ref_link_previews.image_url"| r2_site_media
   do_HarbourOrbObject -.->|"entities.entity_logo_r2_key"| r2_site_media
   do_HarbourOrbObject -.->|"jobs.pdf_r2_key"| r2_site_media
   do_HarbourOrbObject -.->|"events.cover_r2_key"| r2_site_media
+  do_HarbourOrbObject -.->|"events.icon_r2_key"| r2_site_media
+  do_HarbourOrbObject -.->|"news_items.cover_r2_key"| r2_site_media
   do_InfraOrbObject -.->|"telemetry_archives.key"| r2_telemetry_archives
   do_PlowSourceOrbObject -.->|"plow_archives.r2_key"| r2_plow_archives
   do_CameraOrbObject -.->|"camera_frames.r2_key"| r2_plow_archives
@@ -198,38 +211,44 @@ flowchart LR
   do_FourmOrbObject -.->|"fourm_users.did"| atproto_pds
   do_FourmOrbObject -.->|"fourm_media.storage_path"| r2_fourm_media
   do_ArtbinOrbObject -.->|"artbin_files.path"| r2_artbin_media
+  do_ArtbinOrbObject -.->|"artbin_folders.preview_path"| r2_artbin_media
 ```
 
-| Source Orb               | Table.Column                            | Target Node              | Target Reference                      | Purpose                                             |
-| ------------------------ | --------------------------------------- | ------------------------ | ------------------------------------- | --------------------------------------------------- |
-| `do:InfraOrbObject`      | `telemetry_events.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Links wide events to a TeaCMS site                  |
-| `do:InfraOrbObject`      | `analytics_hourly.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)              | Hourly pageview/vital rollup per site               |
-| `do:InfraOrbObject`      | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`       | DO instance key (siteId)              | Daily unique visitor totals per site                |
-| `do:SiteOrbObject`       | `site_members.did`                      | `atproto:pds`            | ATProto DID (did:plc:...)             | Site RBAC member identity                           |
-| `do:SiteOrbObject`       | `site_pages.published_uri`              | `atproto:pds`            | at:// public record URI               | Mirrored public blog entry                          |
-| `do:SiteOrbObject`       | `site_pages.space_uri`                  | `atproto:pds`            | ATProto Space private record URI      | Mirrored private draft                              |
-| `do:HarbourOrbObject`    | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Mini-Zanzibar principal identity                    |
-| `do:HarbourOrbObject`    | `audit_log.actor_did`                   | `atproto:pds`            | ATProto DID                           | Moderation & mutation actor trail                   |
-| `do:HarbourOrbObject`    | `entity_relations.verified_by`          | `atproto:pds`            | ATProto DID                           | Who verified an entity relation                     |
-| `do:InfraOrbObject`      | `telemetry_events.actor_did`            | `atproto:pds`            | ATProto DID                           | Request actor correlation in traces                 |
-| `do:SiteOrbObject`       | `site_assets.r2_key`                    | `r2:site_media`          | R2 object key                         | Uploaded TeaCMS site asset                          |
-| `do:HarbourOrbObject`    | `entities.entity_logo_r2_key`           | `r2:site_media`          | R2 object key                         | Entity logo or avatar image                         |
-| `do:HarbourOrbObject`    | `jobs.pdf_r2_key`                       | `r2:site_media`          | R2 object key                         | Manually uploaded job description PDF               |
-| `do:HarbourOrbObject`    | `events.cover_r2_key`                   | `r2:site_media`          | R2 object key                         | Event cover image                                   |
-| `do:InfraOrbObject`      | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key               | Archived wide-event batch                           |
-| `do:PlowSourceOrbObject` | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of plow positions                      |
-| `do:CameraOrbObject`     | `camera_frames.r2_key`                  | `r2:plow_archives`       | R2 JPEG or H.264 object key           | Archived camera frame                               |
-| `do:WeatherOrbObject`    | `weather_frames.r2_key`                 | `r2:plow_archives`       | R2 PNG object key                     | Archived radar frame                                |
-| `do:MarineOrbObject`     | `marine_archives.r2_key`                | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of tide or buoy observations           |
-| `do:TransitOrbObject`    | `bus_archives.r2_key`                   | `r2:plow_archives`       | R2 NDJSON.gz object key               | Archived day of bus positions                       |
-| `do:StreetsOrbObject`    | `street_passes.vehicle_id`              | `do:PlowSourceOrbObject` | Vehicle id in source `st_johns`       | The plow that passed                                |
-| `do:PlowOrbObject`       | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)            | Live vehicle pushed by its source poller            |
-| `do:PlowOrbObject`       | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                  | Confirmed subscriber mirrored to the Nightmail list |
-| `do:PlowOrbObject`       | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                 | Campaign delivered by Nightmail                     |
-| `do:PlowOrbObject`       | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did') | Plow owner & delegate identity                      |
-| `do:FourmOrbObject`      | `fourm_users.did`                       | `atproto:pds`            | ATProto DID (did:plc:...)             | 4orm member identity via auth.harrhy.xyz            |
-| `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                         | Uploaded 4orm member media asset                    |
-| `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key      | Uploaded Artbin game asset blob                     |
+| Source Orb               | Table.Column                            | Target Node              | Target Reference                              | Purpose                                             |
+| ------------------------ | --------------------------------------- | ------------------------ | --------------------------------------------- | --------------------------------------------------- |
+| `do:InfraOrbObject`      | `telemetry_events.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)                      | Links wide events to a TeaCMS site                  |
+| `do:InfraOrbObject`      | `analytics_hourly.site_id`              | `do:SiteOrbObject`       | DO instance key (siteId)                      | Hourly pageview/vital rollup per site               |
+| `do:InfraOrbObject`      | `analytics_daily_totals.site_id`        | `do:SiteOrbObject`       | DO instance key (siteId)                      | Daily unique visitor totals per site                |
+| `do:SiteOrbObject`       | `site_members.did`                      | `atproto:pds`            | ATProto DID (did:plc:...)                     | Site RBAC member identity                           |
+| `do:SiteOrbObject`       | `site_pages.published_uri`              | `atproto:pds`            | at:// public record URI                       | Mirrored public blog entry                          |
+| `do:SiteOrbObject`       | `site_pages.space_uri`                  | `atproto:pds`            | ATProto Space private record URI              | Mirrored private draft                              |
+| `do:HarbourOrbObject`    | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did')         | Mini-Zanzibar principal identity                    |
+| `do:HarbourOrbObject`    | `audit_log.actor_did`                   | `atproto:pds`            | ATProto DID                                   | Moderation & mutation actor trail                   |
+| `do:HarbourOrbObject`    | `entity_relations.verified_by`          | `atproto:pds`            | ATProto DID                                   | Who verified an entity relation                     |
+| `do:InfraOrbObject`      | `telemetry_events.actor_did`            | `atproto:pds`            | ATProto DID                                   | Request actor correlation in traces                 |
+| `do:SiteOrbObject`       | `site_assets.r2_key`                    | `r2:site_media`          | R2 object key                                 | Uploaded TeaCMS site asset                          |
+| `do:RefBoardOrbObject`   | `ref_nodes.file`                        | `r2:site_media`          | Canonical /asset/site/jack/ref/... URL        | Ref board uploaded file node                        |
+| `do:RefBoardOrbObject`   | `ref_link_previews.image_url`           | `r2:site_media`          | Canonical /asset/site/jack/ref/... URL        | Cached OpenGraph preview image                      |
+| `do:HarbourOrbObject`    | `entities.entity_logo_r2_key`           | `r2:site_media`          | Harbour media URL (/media/... -> harbour/...) | Entity logo or avatar image                         |
+| `do:HarbourOrbObject`    | `jobs.pdf_r2_key`                       | `r2:site_media`          | R2 object key                                 | Manually uploaded job description PDF               |
+| `do:HarbourOrbObject`    | `events.cover_r2_key`                   | `r2:site_media`          | Harbour media URL (/media/... -> harbour/...) | Event cover image                                   |
+| `do:HarbourOrbObject`    | `events.icon_r2_key`                    | `r2:site_media`          | Harbour media URL (/media/... -> harbour/...) | Event icon image                                    |
+| `do:HarbourOrbObject`    | `news_items.cover_r2_key`               | `r2:site_media`          | Harbour media URL (/media/... -> harbour/...) | News item cover image                               |
+| `do:InfraOrbObject`      | `telemetry_archives.key`                | `r2:telemetry_archives`  | R2 NDJSON.gz object key                       | Archived wide-event batch                           |
+| `do:PlowSourceOrbObject` | `plow_archives.r2_key`                  | `r2:plow_archives`       | R2 NDJSON.gz object key                       | Archived day of plow positions                      |
+| `do:CameraOrbObject`     | `camera_frames.r2_key`                  | `r2:plow_archives`       | R2 JPEG or H.264 object key                   | Archived camera frame                               |
+| `do:WeatherOrbObject`    | `weather_frames.r2_key`                 | `r2:plow_archives`       | R2 PNG object key                             | Archived radar frame                                |
+| `do:MarineOrbObject`     | `marine_archives.r2_key`                | `r2:plow_archives`       | R2 NDJSON.gz object key                       | Archived day of tide or buoy observations           |
+| `do:TransitOrbObject`    | `bus_archives.r2_key`                   | `r2:plow_archives`       | R2 NDJSON.gz object key                       | Archived day of bus positions                       |
+| `do:StreetsOrbObject`    | `street_passes.vehicle_id`              | `do:PlowSourceOrbObject` | Vehicle id in source `st_johns`               | The plow that passed                                |
+| `do:PlowOrbObject`       | `plow_live_vehicles.source_id`          | `do:PlowSourceOrbObject` | DO instance key (sourceId)                    | Live vehicle pushed by its source poller            |
+| `do:PlowOrbObject`       | `plow_subscribers.nightmail_contact_id` | `ext:nightmail`          | Nightmail contact id                          | Confirmed subscriber mirrored to the Nightmail list |
+| `do:PlowOrbObject`       | `plow_campaigns.nightmail_campaign_id`  | `ext:nightmail`          | Nightmail campaign id                         | Campaign delivered by Nightmail                     |
+| `do:PlowOrbObject`       | `orbit_tuples.subject_id`               | `atproto:pds`            | ATProto DID (when subject_type='did')         | Plow owner & delegate identity                      |
+| `do:FourmOrbObject`      | `fourm_users.did`                       | `atproto:pds`            | ATProto DID (did:plc:...)                     | 4orm member identity via auth.harrhy.xyz            |
+| `do:FourmOrbObject`      | `fourm_media.storage_path`              | `r2:fourm_media`         | R2 object key                                 | Uploaded 4orm member media asset                    |
+| `do:ArtbinOrbObject`     | `artbin_files.path`                     | `r2:artbin_media`        | R2 / Remote VersityGW object key              | Uploaded Artbin game asset blob                     |
+| `do:ArtbinOrbObject`     | `artbin_folders.preview_path`           | `r2:artbin_media`        | R2 / Remote VersityGW object key              | Artbin folder preview image                         |
 
 ## 3. All 132 BCNF-Verified SQLite Tables (Full Schemas & Derived ER Diagrams)
 
