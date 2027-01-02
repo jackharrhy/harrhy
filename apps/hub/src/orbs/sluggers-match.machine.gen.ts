@@ -2,7 +2,11 @@
 // Do not hand-edit — edit `formal/HarrhyFormal/Data/` and run `mise run formal`.
 
 export type SluggersMatchState = "upcoming" | "live" | "finished";
-export type SluggersMatchEvent = "start_match" | "revert_upcoming" | "finish_match" | "reopen_live";
+export type SluggersMatchEvent =
+  | "start_match"
+  | "revert_upcoming"
+  | "finish_match"
+  | "reopen_live";
 
 export const SLUGGERSMATCH_INITIAL_STATE: SluggersMatchState = "upcoming";
 

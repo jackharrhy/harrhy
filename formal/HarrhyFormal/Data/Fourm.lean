@@ -56,7 +56,12 @@ def tableSpecs : List TableSpec :=
         , { name := "updated_at", sqlType := .text }
         ]
       pk := ["id"]
-      uniqueCols := ["username"] }
+      uniqueCols := ["username"]
+      indexes :=
+        [ { name := "idx_fourm_users_avatar_media", columns := ["avatar_media_id"] }
+        , { name := "idx_fourm_users_invited_by", columns := ["invited_by_user_id"] }
+        , { name := "idx_fourm_users_invite", columns := ["invite_id"] }
+        ] }
   , { name := "fourm_invites"
       tsIdent := "fourmInvites"
       columns :=
@@ -72,7 +77,11 @@ def tableSpecs : List TableSpec :=
         , { name := "used_at", sqlType := .text, notNull := false }
         ]
       pk := ["id"]
-      uniqueCols := ["code"] }
+      uniqueCols := ["code"]
+      indexes :=
+        [ { name := "idx_fourm_invites_created_by", columns := ["created_by_user_id"] }
+        , { name := "idx_fourm_invites_used_by", columns := ["used_by_user_id"] }
+        ] }
   , { name := "fourm_media"
       tsIdent := "fourmMedia"
       columns :=
@@ -86,7 +95,8 @@ def tableSpecs : List TableSpec :=
         , { name := "alt_text", sqlType := .text }
         , { name := "created_at", sqlType := .text }
         ]
-      pk := ["id"] }
+      pk := ["id"]
+      indexes := [{ name := "idx_fourm_media_user", columns := ["user_id"] }] }
   , { name := "fourm_pages"
       tsIdent := "fourmPages"
       columns :=
@@ -101,7 +111,8 @@ def tableSpecs : List TableSpec :=
         , { name := "created_at", sqlType := .text }
         , { name := "updated_at", sqlType := .text }
         ]
-      pk := ["id"] }
+      pk := ["id"]
+      indexes := [{ name := "idx_fourm_pages_user", columns := ["user_id"] }] }
   , { name := "fourm_profile_cards"
       tsIdent := "fourmProfileCards"
       columns :=
@@ -132,7 +143,11 @@ def tableSpecs : List TableSpec :=
         , { name := "message", sqlType := .text }
         , { name := "created_at", sqlType := .text }
         ]
-      pk := ["id"] }
+      pk := ["id"]
+      indexes :=
+        [ { name := "idx_fourm_guestbook_user", columns := ["user_id"] }
+        , { name := "idx_fourm_guestbook_author", columns := ["author_id"] }
+        ] }
   , { name := "fourm_playlist_items"
       tsIdent := "fourmPlaylistItems"
       columns :=
@@ -142,7 +157,11 @@ def tableSpecs : List TableSpec :=
         , { name := "position", sqlType := .integer }
         , { name := "title", sqlType := .text, notNull := false }
         ]
-      pk := ["id"] }
+      pk := ["id"]
+      indexes :=
+        [ { name := "idx_fourm_playlist_user", columns := ["user_id"] }
+        , { name := "idx_fourm_playlist_media", columns := ["media_id"] }
+        ] }
   , { name := "fourm_forum_threads"
       tsIdent := "fourmForumThreads"
       columns :=
@@ -158,7 +177,11 @@ def tableSpecs : List TableSpec :=
         , { name := "last_reply_by_id", sqlType := .integer, notNull := false }
         , { name := "created_at", sqlType := .text }
         ]
-      pk := ["id"] }
+      pk := ["id"]
+      indexes :=
+        [ { name := "idx_fourm_threads_author", columns := ["author_id"] }
+        , { name := "idx_fourm_threads_last_reply_by", columns := ["last_reply_by_id"] }
+        ] }
   , { name := "fourm_forum_posts"
       tsIdent := "fourmForumPosts"
       columns :=
@@ -175,7 +198,11 @@ def tableSpecs : List TableSpec :=
         , { name := "created_at", sqlType := .text }
         , { name := "updated_at", sqlType := .text }
         ]
-      pk := ["id"] }
+      pk := ["id"]
+      indexes :=
+        [ { name := "idx_fourm_posts_thread", columns := ["thread_id"] }
+        , { name := "idx_fourm_posts_author", columns := ["author_id"] }
+        ] }
   , { name := "fourm_thread_watchers"
       tsIdent := "fourmThreadWatchers"
       columns :=
@@ -184,7 +211,11 @@ def tableSpecs : List TableSpec :=
         , { name := "thread_id", sqlType := .integer }
         , { name := "created_at", sqlType := .text }
         ]
-      pk := ["id"] }
+      pk := ["id"]
+      indexes :=
+        [ { name := "idx_fourm_watchers_user", columns := ["user_id"] }
+        , { name := "idx_fourm_watchers_thread", columns := ["thread_id"] }
+        ] }
   , { name := "fourm_chat_messages"
       tsIdent := "fourmChatMessages"
       columns :=
@@ -193,30 +224,31 @@ def tableSpecs : List TableSpec :=
         , { name := "message", sqlType := .text }
         , { name := "created_at", sqlType := .text }
         ]
-      pk := ["id"] }
+      pk := ["id"]
+      indexes := [{ name := "idx_fourm_chat_author", columns := ["author_id"] }] }
   ]
 
 def relations : List TableRelSpec :=
-  [ { fromTable := "fourm_users", fromCol := "avatar_media_id", toTable := "fourm_media", toCol := "id", label := "avatar" }
-  , { fromTable := "fourm_users", fromCol := "invited_by_user_id", toTable := "fourm_users", toCol := "id", label := "invited_by" }
-  , { fromTable := "fourm_users", fromCol := "invite_id", toTable := "fourm_invites", toCol := "id", label := "invite" }
-  , { fromTable := "fourm_invites", fromCol := "created_by_user_id", toTable := "fourm_users", toCol := "id", label := "created_by" }
-  , { fromTable := "fourm_invites", fromCol := "used_by_user_id", toTable := "fourm_users", toCol := "id", label := "used_by" }
-  , { fromTable := "fourm_media", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "owner" }
-  , { fromTable := "fourm_pages", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "owner" }
-  , { fromTable := "fourm_profile_cards", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "card_of" }
-  , { fromTable := "fourm_visitor_counters", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "counter_of" }
-  , { fromTable := "fourm_guestbook_entries", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "target" }
-  , { fromTable := "fourm_guestbook_entries", fromCol := "author_id", toTable := "fourm_users", toCol := "id", label := "author" }
-  , { fromTable := "fourm_playlist_items", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "owner" }
-  , { fromTable := "fourm_playlist_items", fromCol := "media_id", toTable := "fourm_media", toCol := "id", label := "track" }
-  , { fromTable := "fourm_forum_threads", fromCol := "author_id", toTable := "fourm_users", toCol := "id", label := "author" }
-  , { fromTable := "fourm_forum_threads", fromCol := "last_reply_by_id", toTable := "fourm_users", toCol := "id", label := "last_replier" }
-  , { fromTable := "fourm_forum_posts", fromCol := "thread_id", toTable := "fourm_forum_threads", toCol := "id", label := "in_thread" }
-  , { fromTable := "fourm_forum_posts", fromCol := "author_id", toTable := "fourm_users", toCol := "id", label := "author" }
-  , { fromTable := "fourm_thread_watchers", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "watcher" }
-  , { fromTable := "fourm_thread_watchers", fromCol := "thread_id", toTable := "fourm_forum_threads", toCol := "id", label := "watches" }
-  , { fromTable := "fourm_chat_messages", fromCol := "author_id", toTable := "fourm_users", toCol := "id", label := "author" }
+  [ { fromTable := "fourm_users", fromCol := "avatar_media_id", toTable := "fourm_media", toCol := "id", label := "avatar", onDelete := some "set null" }
+  , { fromTable := "fourm_users", fromCol := "invited_by_user_id", toTable := "fourm_users", toCol := "id", label := "invited_by", onDelete := some "set null" }
+  , { fromTable := "fourm_users", fromCol := "invite_id", toTable := "fourm_invites", toCol := "id", label := "invite", onDelete := some "set null" }
+  , { fromTable := "fourm_invites", fromCol := "created_by_user_id", toTable := "fourm_users", toCol := "id", label := "created_by", onDelete := some "cascade" }
+  , { fromTable := "fourm_invites", fromCol := "used_by_user_id", toTable := "fourm_users", toCol := "id", label := "used_by", onDelete := some "set null" }
+  , { fromTable := "fourm_media", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "owner", onDelete := some "cascade" }
+  , { fromTable := "fourm_pages", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "owner", onDelete := some "cascade" }
+  , { fromTable := "fourm_profile_cards", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "card_of", onDelete := some "cascade" }
+  , { fromTable := "fourm_visitor_counters", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "counter_of", onDelete := some "cascade" }
+  , { fromTable := "fourm_guestbook_entries", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "target", onDelete := some "cascade" }
+  , { fromTable := "fourm_guestbook_entries", fromCol := "author_id", toTable := "fourm_users", toCol := "id", label := "author", onDelete := some "cascade" }
+  , { fromTable := "fourm_playlist_items", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "owner", onDelete := some "cascade" }
+  , { fromTable := "fourm_playlist_items", fromCol := "media_id", toTable := "fourm_media", toCol := "id", label := "track", onDelete := some "cascade" }
+  , { fromTable := "fourm_forum_threads", fromCol := "author_id", toTable := "fourm_users", toCol := "id", label := "author", onDelete := some "cascade" }
+  , { fromTable := "fourm_forum_threads", fromCol := "last_reply_by_id", toTable := "fourm_users", toCol := "id", label := "last_replier", onDelete := some "set null" }
+  , { fromTable := "fourm_forum_posts", fromCol := "thread_id", toTable := "fourm_forum_threads", toCol := "id", label := "in_thread", onDelete := some "cascade" }
+  , { fromTable := "fourm_forum_posts", fromCol := "author_id", toTable := "fourm_users", toCol := "id", label := "author", onDelete := some "cascade" }
+  , { fromTable := "fourm_thread_watchers", fromCol := "user_id", toTable := "fourm_users", toCol := "id", label := "watcher", onDelete := some "cascade" }
+  , { fromTable := "fourm_thread_watchers", fromCol := "thread_id", toTable := "fourm_forum_threads", toCol := "id", label := "watches", onDelete := some "cascade" }
+  , { fromTable := "fourm_chat_messages", fromCol := "author_id", toTable := "fourm_users", toCol := "id", label := "author", onDelete := some "cascade" }
   ]
 
 end HarrhyFormal.Data.Fourm

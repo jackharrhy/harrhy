@@ -5,9 +5,19 @@ import {
 } from "drizzle-orm/durable-sqlite";
 import {
   getTableConfig,
+  SQLiteSyncDialect,
   SQLiteTable,
   type SQLiteColumn,
 } from "drizzle-orm/sqlite-core";
+
+const sqliteDialect = new SQLiteSyncDialect();
+
+/**
+ * Escapes `\`, `%`, and `_` in user input for SQLite `LIKE ... ESCAPE '\'` predicates.
+ */
+export function escapeLikePattern(input: string): string {
+  return input.replace(/[\\%_]/g, "\\$&");
+}
 
 export interface DurableSqlCursor {
   readonly columnNames: string[];
@@ -292,16 +302,8 @@ function formatDefaultLiteral(value: unknown): string | null {
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   if (typeof value === "boolean") return value ? "1" : "0";
   if (is(value, SQL)) {
-    const chunks = value.queryChunks
-      .map((chunk) =>
-        typeof chunk === "object" && chunk !== null && "value" in chunk
-          ? Array.isArray((chunk as { value: unknown }).value)
-            ? (chunk as { value: string[] }).value.join("")
-            : String((chunk as { value: unknown }).value)
-          : "",
-      )
-      .join("");
-    return chunks ? `(${chunks})` : null;
+    const expr = sqliteDialect.sqlToQuery(value.inlineParams(), "indexes").sql;
+    return expr ? `(${expr})` : null;
   }
   return null;
 }
@@ -360,8 +362,19 @@ export function syncDrizzleSchema(
       if (fk.onUpdate) fkSql += ` ON UPDATE ${fk.onUpdate.toUpperCase()}`;
       colDefs.push(fkSql);
     }
+    for (const chk of cfg.checks) {
+      const expr = sqliteDialect.sqlToQuery(
+        chk.value.inlineParams(),
+        "indexes",
+      ).sql;
+      if (expr) {
+        colDefs.push(`CONSTRAINT ${quoteIdent(chk.name)} CHECK (${expr})`);
+      }
+    }
 
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${tableSql} (${colDefs.join(", ")})`);
+    sql.exec(
+      `CREATE TABLE IF NOT EXISTS ${tableSql} (${colDefs.join(", ")}) STRICT`,
+    );
 
     // Additively reconcile any new columns on pre-existing tables.
     const existingRows = sql.exec(`PRAGMA table_info(${tableSql})`).toArray();

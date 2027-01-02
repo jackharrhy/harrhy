@@ -233,7 +233,7 @@ export async function createPlowSourceStore(
           observed_at: r.observedAt,
           lng: r.lng,
           lat: r.lat,
-          bearing: r.bearing,
+          bearing: r.bearing !== null ? Math.trunc(r.bearing) : null,
           speed: r.speed,
         })
         .onConflictDoNothing()

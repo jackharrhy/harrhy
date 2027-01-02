@@ -123,17 +123,17 @@ export function createOrbQueue(
     if (initialized) return;
     sql.exec(
       `CREATE TABLE IF NOT EXISTS ${tableSql} (
-        id TEXT PRIMARY KEY,
+        id TEXT PRIMARY KEY NOT NULL,
         type TEXT NOT NULL,
         payload_json TEXT NOT NULL,
-        status TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending', 'done', 'dead')),
         attempts INTEGER NOT NULL,
         max_attempts INTEGER NOT NULL,
         run_at INTEGER NOT NULL,
         last_error TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
-      )`,
+      ) STRICT`,
     );
     sql.exec(
       `CREATE INDEX IF NOT EXISTS ${indexSql} ON ${tableSql} (status, run_at)`,

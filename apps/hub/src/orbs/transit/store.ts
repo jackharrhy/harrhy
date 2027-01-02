@@ -291,14 +291,12 @@ export async function createTransitStore(
           route_id: b.route,
           lng: b.lng,
           lat: b.lat,
-          heading: b.heading,
-          speed: b.speed,
+          heading: b.heading !== null ? Math.round(b.heading) : null,
+          speed: b.speed !== null ? Math.round(b.speed) : null,
           mins_off:
             b.mins_off === null
               ? null
-              : b.status === "early"
-                ? -b.mins_off
-                : b.mins_off,
+              : Math.round(b.status === "early" ? -b.mins_off : b.mins_off),
         })
         .onConflictDoNothing()
         .run();

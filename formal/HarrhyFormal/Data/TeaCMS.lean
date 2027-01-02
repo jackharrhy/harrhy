@@ -19,7 +19,7 @@ def sitePagesSpec : TableSpec :=
       , { name := "og_image", sqlType := .text, defaultVal := some "\"\"" }
       , { name := "custom_layout", sqlType := .text, defaultVal := some "\"\"" }
       , { name := "content", sqlType := .text, defaultVal := some "\"\"" }
-      , { name := "visibility", sqlType := .text, tsType := some "\"public\" | \"private\"", defaultVal := some "\"public\"" }
+      , { name := "visibility", sqlType := .text, defaultVal := some "\"public\"", enumValues := ["public", "private"] }
       , { name := "theme", sqlType := .text, defaultVal := some "\"\"" }
       , { name := "created_at", sqlType := .text }
       , { name := "updated_at", sqlType := .integer }
@@ -105,7 +105,7 @@ def refNodesSpec : TableSpec :=
     columns :=
       [ { name := "id", sqlType := .text }
       , { name := "board_id", sqlType := .text }
-      , { name := "type", sqlType := .text, tsType := some "\"text\" | \"file\" | \"link\" | \"group\"" }
+      , { name := "type", sqlType := .text, enumValues := ["text", "file", "link", "group"] }
       , { name := "x", sqlType := .integer }
       , { name := "y", sqlType := .integer }
       , { name := "width", sqlType := .integer }
@@ -140,7 +140,11 @@ def refEdgesSpec : TableSpec :=
       , { name := "label", sqlType := .text, notNull := false }
       ]
     pk := ["id"]
-    indexes := [{ name := "idx_ref_edges_board", columns := ["board_id"] }] }
+    indexes :=
+      [ { name := "idx_ref_edges_board", columns := ["board_id"] }
+      , { name := "idx_ref_edges_from_node", columns := ["from_node"] }
+      , { name := "idx_ref_edges_to_node", columns := ["to_node"] }
+      ] }
 
 def refLinkPreviewsSpec : TableSpec :=
   { name := "ref_link_previews"
@@ -187,7 +191,7 @@ def letterIssuesSpec : TableSpec :=
       [ { name := "id", sqlType := .text }
       , { name := "title", sqlType := .text, defaultVal := some "\"\"" }
       , { name := "response", sqlType := .text, defaultVal := some "\"\"" }
-      , { name := "state", sqlType := .text, tsType := some "\"draft\" | \"published\"", defaultVal := some "\"draft\"" }
+      , { name := "state", sqlType := .text, defaultVal := some "\"draft\"", enumValues := ["draft", "published"] }
       , { name := "created_at", sqlType := .integer }
       , { name := "updated_at", sqlType := .integer }
       , { name := "published_at", sqlType := .integer, notNull := false }
@@ -202,9 +206,9 @@ def letterSubmissionsSpec : TableSpec :=
       , { name := "author", sqlType := .text }
       , { name := "email", sqlType := .text, notNull := false }
       , { name := "body", sqlType := .text }
-      , { name := "font_key", sqlType := .text, tsType := some "\"handwritten\" | \"book\" | \"plain\"", defaultVal := some "\"handwritten\"" }
+      , { name := "font_key", sqlType := .text, defaultVal := some "\"handwritten\"", enumValues := ["handwritten", "book", "plain"] }
       , { name := "can_publish", sqlType := .integer, defaultVal := some "1" }
-      , { name := "state", sqlType := .text, tsType := some "\"inbox\" | \"draft\" | \"published\" | \"archived\"", defaultVal := some "\"inbox\"" }
+      , { name := "state", sqlType := .text, defaultVal := some "\"inbox\"", enumValues := ["inbox", "draft", "published", "archived"] }
       , { name := "issue_id", sqlType := .text, notNull := false }
       , { name := "created_at", sqlType := .integer }
       ]
@@ -248,16 +252,16 @@ def siteRelations : List TableRelSpec :=
 def refRelations : List TableRelSpec :=
   [ { fromTable := "ref_nodes", fromCol := "board_id"
       toTable := "ref_boards", toCol := "id"
-      label := "on_board" }
+      label := "on_board", onDelete := some "cascade" }
   , { fromTable := "ref_edges", fromCol := "board_id"
       toTable := "ref_boards", toCol := "id"
-      label := "on_board" }
+      label := "on_board", onDelete := some "cascade" }
   , { fromTable := "ref_edges", fromCol := "from_node"
       toTable := "ref_nodes", toCol := "id"
-      label := "from" }
+      label := "from", onDelete := some "cascade" }
   , { fromTable := "ref_edges", fromCol := "to_node"
       toTable := "ref_nodes", toCol := "id"
-      label := "to" }
+      label := "to", onDelete := some "cascade" }
   ]
 
 def relations : List TableRelSpec := siteRelations ++ refRelations ++ lettersRelations

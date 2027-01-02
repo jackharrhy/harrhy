@@ -101,10 +101,10 @@ def marineTableSpecs : List TableSpec :=
 def marineRelations : List TableRelSpec :=
   [ { fromTable := "tide_obs", fromCol := "station_code"
       toTable := "tide_stations", toCol := "station_code"
-      label := "observed_at_station", cardinality := .oneToMany, enforcedFk := true }
+      label := "observed_at_station", cardinality := .oneToMany, enforcedFk := true, onDelete := some "cascade" }
   , { fromTable := "buoy_obs", fromCol := "buoy_id"
       toTable := "buoys", toCol := "buoy_id"
-      label := "observed_at_buoy", cardinality := .oneToMany, enforcedFk := true }
+      label := "observed_at_buoy", cardinality := .oneToMany, enforcedFk := true, onDelete := some "cascade" }
   ]
 
 end HarrhyFormal.Data.Marine

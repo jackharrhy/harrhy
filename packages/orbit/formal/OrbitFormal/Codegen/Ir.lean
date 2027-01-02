@@ -50,7 +50,8 @@ instance : ToJson Cardinality where
 instance : ToJson ColumnSpec where
   toJson c := Json.mkObj
     [ ("name", toJson c.name), ("sqlType", toJson c.sqlType), ("notNull", toJson c.notNull)
-    , ("defaultVal", toJson c.defaultVal), ("tsType", toJson c.tsType) ]
+    , ("defaultVal", toJson c.defaultVal), ("tsType", toJson c.tsType)
+    , ("enumValues", toJson c.enumValues), ("notBlank", toJson c.notBlank) ]
 
 instance : ToJson IndexSpec where
   toJson i := Json.mkObj [("name", toJson i.name), ("columns", toJson i.columns)]
@@ -58,7 +59,8 @@ instance : ToJson IndexSpec where
 instance : ToJson TableSpec where
   toJson t := Json.mkObj
     [ ("name", toJson t.name), ("tsIdent", toJson t.tsIdent), ("columns", toJson t.columns)
-    , ("pk", toJson t.pk), ("uniqueCols", toJson t.uniqueCols), ("indexes", toJson t.indexes) ]
+    , ("pk", toJson t.pk), ("uniqueCols", toJson t.uniqueCols), ("indexes", toJson t.indexes)
+    , ("appendOnly", toJson t.appendOnly) ]
 
 instance : ToJson TableRelSpec where
   toJson r := Json.mkObj

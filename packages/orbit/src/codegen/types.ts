@@ -6,6 +6,8 @@ export interface IrColumnSpec {
   readonly notNull: boolean;
   readonly defaultVal: string | null;
   readonly tsType: string | null;
+  readonly enumValues?: readonly string[];
+  readonly notBlank?: boolean;
 }
 
 export interface IrIndexSpec {
@@ -20,6 +22,7 @@ export interface IrTableSpec {
   readonly pk: readonly string[];
   readonly uniqueCols: readonly string[];
   readonly indexes: readonly IrIndexSpec[];
+  readonly appendOnly?: boolean;
 }
 
 export type ForeignKeyAction =

@@ -15,7 +15,11 @@ export interface OrbCatalogEntry {
   readonly worker: "hub" | "infra";
   readonly instancing:
     | { readonly kind: "singleton"; readonly name: string }
-    | { readonly kind: "keyed"; readonly prefix: string; readonly param: string }
+    | {
+        readonly kind: "keyed";
+        readonly prefix: string;
+        readonly param: string;
+      }
     | { readonly kind: "custom" };
   readonly sqliteScope: string;
   readonly telemetryId: string;
@@ -38,7483 +42,7481 @@ export interface OrbCatalogEntry {
 
 export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
   {
-    "nodeId": "do:SiteOrbObject",
-    "label": "SiteOrb (TeaCMS)",
-    "className": "SiteOrbObject",
-    "binding": "SITE_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "kind": "custom"
+    nodeId: "do:SiteOrbObject",
+    label: "SiteOrb (TeaCMS)",
+    className: "SiteOrbObject",
+    binding: "SITE_ORBS",
+    worker: "hub",
+    instancing: {
+      kind: "custom",
     },
-    "sqliteScope": "per-site DO SQLite",
-    "telemetryId": "site",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": "teacms",
-    "cliAliases": [
-      "site"
+    sqliteScope: "per-site DO SQLite",
+    telemetryId: "site",
+    pluginId: null,
+    callable: true,
+    cliCommand: "teacms",
+    cliAliases: ["site"],
+    doc: "Stores a TeaCMS site's Markdown pages, visibility state, chrome settings, and R2 asset metadata with multiplayer Yjs sync.",
+    schedule: "none",
+    tables: [
+      {
+        name: "site_pages",
+        columns: [
+          {
+            name: "rkey",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "path",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "title",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "subtitle",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "og_image",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "custom_layout",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "content",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "visibility",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "theme",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "published_uri",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "space_uri",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "site_assets",
+        columns: [
+          {
+            name: "name",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "mime_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "size_bytes",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "r2_key",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "uploaded_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "site_settings",
+        columns: [
+          {
+            name: "key",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "value",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "site_members",
+        columns: [
+          {
+            name: "did",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "handle",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "role",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "joined_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "doc": "Stores a TeaCMS site's Markdown pages, visibility state, chrome settings, and R2 asset metadata with multiplayer Yjs sync.",
-    "schedule": "none",
-    "tables": [
-      {
-        "name": "site_pages",
-        "columns": [
-          {
-            "name": "rkey",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "path",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "title",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "subtitle",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "og_image",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "custom_layout",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "content",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "visibility",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "theme",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "published_uri",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "space_uri",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "site_assets",
-        "columns": [
-          {
-            "name": "name",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "mime_type",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "size_bytes",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "r2_key",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "uploaded_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "site_settings",
-        "columns": [
-          {
-            "name": "key",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "value",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "site_members",
-        "columns": [
-          {
-            "name": "did",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "handle",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "role",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "joined_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
-    ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:ContactFormOrbObject",
-    "label": "ContactFormOrb",
-    "className": "PluginOrbObject",
-    "binding": "PLUGIN_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "kind": "custom"
+    nodeId: "do:ContactFormOrbObject",
+    label: "ContactFormOrb",
+    className: "PluginOrbObject",
+    binding: "PLUGIN_ORBS",
+    worker: "hub",
+    instancing: {
+      kind: "custom",
     },
-    "sqliteScope": "per-site plugin DO SQLite",
-    "telemetryId": "plugin.contact-form",
-    "pluginId": "contact-form",
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Collects and moderates per-site contact form submissions behind TeaCMS plugin access rules.",
-    "schedule": "none",
-    "tables": [
+    sqliteScope: "per-site plugin DO SQLite",
+    telemetryId: "plugin.contact-form",
+    pluginId: "contact-form",
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Collects and moderates per-site contact form submissions behind TeaCMS plugin access rules.",
+    schedule: "none",
+    tables: [
       {
-        "name": "contact_submissions",
-        "columns": [
+        name: "contact_submissions",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "name",
-            "type": "text",
-            "pk": false
+            name: "name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "email",
-            "type": "text",
-            "pk": false
+            name: "email",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "subject",
-            "type": "text",
-            "pk": false
+            name: "subject",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "message",
-            "type": "text",
-            "pk": false
+            name: "message",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "status",
-            "type": "text",
-            "pk": false
+            name: "status",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      }
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:GuestbookOrbObject",
-    "label": "GuestbookOrb",
-    "className": "PluginOrbObject",
-    "binding": "PLUGIN_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "kind": "custom"
+    nodeId: "do:GuestbookOrbObject",
+    label: "GuestbookOrb",
+    className: "PluginOrbObject",
+    binding: "PLUGIN_ORBS",
+    worker: "hub",
+    instancing: {
+      kind: "custom",
     },
-    "sqliteScope": "per-site plugin DO SQLite",
-    "telemetryId": "plugin.guestbook",
-    "pluginId": "guestbook",
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Stores and moderates per-site guestbook entries signed by visitors.",
-    "schedule": "none",
-    "tables": [
+    sqliteScope: "per-site plugin DO SQLite",
+    telemetryId: "plugin.guestbook",
+    pluginId: "guestbook",
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Stores and moderates per-site guestbook entries signed by visitors.",
+    schedule: "none",
+    tables: [
       {
-        "name": "guestbook_entries",
-        "columns": [
+        name: "guestbook_entries",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "author",
-            "type": "text",
-            "pk": false
+            name: "author",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "website",
-            "type": "text",
-            "pk": false
+            name: "website",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "message",
-            "type": "text",
-            "pk": false
+            name: "message",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "status",
-            "type": "text",
-            "pk": false
+            name: "status",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      }
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:RefBoardOrbObject",
-    "label": "RefBoardOrb (Reference Boards, Link Previews)",
-    "className": "PluginOrbObject",
-    "binding": "PLUGIN_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "kind": "custom"
+    nodeId: "do:RefBoardOrbObject",
+    label: "RefBoardOrb (Reference Boards, Link Previews)",
+    className: "PluginOrbObject",
+    binding: "PLUGIN_ORBS",
+    worker: "hub",
+    instancing: {
+      kind: "custom",
     },
-    "sqliteScope": "per-site plugin DO SQLite",
-    "telemetryId": "plugin.ref",
-    "pluginId": "ref",
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Persists JSON Canvas 1.0 reference boards, nodes, edges, and fetched OpenGraph link previews.",
-    "schedule": "none",
-    "tables": [
+    sqliteScope: "per-site plugin DO SQLite",
+    telemetryId: "plugin.ref",
+    pluginId: "ref",
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Persists JSON Canvas 1.0 reference boards, nodes, edges, and fetched OpenGraph link previews.",
+    schedule: "none",
+    tables: [
       {
-        "name": "ref_boards",
-        "columns": [
+        name: "ref_boards",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "title",
-            "type": "text",
-            "pk": false
+            name: "title",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
+            name: "created_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "ref_nodes",
-        "columns": [
+        name: "ref_nodes",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "board_id",
-            "type": "text",
-            "pk": false
+            name: "board_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "type",
-            "type": "text",
-            "pk": false
+            name: "type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "x",
-            "type": "integer",
-            "pk": false
+            name: "x",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "y",
-            "type": "integer",
-            "pk": false
+            name: "y",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "width",
-            "type": "integer",
-            "pk": false
+            name: "width",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "height",
-            "type": "integer",
-            "pk": false
+            name: "height",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "z_index",
-            "type": "integer",
-            "pk": false
+            name: "z_index",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "color",
-            "type": "text",
-            "pk": false
+            name: "color",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "text",
-            "type": "text",
-            "pk": false
+            name: "text",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "file",
-            "type": "text",
-            "pk": false
+            name: "file",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "subpath",
-            "type": "text",
-            "pk": false
+            name: "subpath",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "url",
-            "type": "text",
-            "pk": false
+            name: "url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "label",
-            "type": "text",
-            "pk": false
+            name: "label",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "background",
-            "type": "text",
-            "pk": false
+            name: "background",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "background_style",
-            "type": "text",
-            "pk": false
+            name: "background_style",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "ref_edges",
-        "columns": [
+        name: "ref_edges",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "board_id",
-            "type": "text",
-            "pk": false
+            name: "board_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "from_node",
-            "type": "text",
-            "pk": false
+            name: "from_node",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "from_side",
-            "type": "text",
-            "pk": false
+            name: "from_side",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "from_end",
-            "type": "text",
-            "pk": false
+            name: "from_end",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "to_node",
-            "type": "text",
-            "pk": false
+            name: "to_node",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "to_side",
-            "type": "text",
-            "pk": false
+            name: "to_side",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "to_end",
-            "type": "text",
-            "pk": false
+            name: "to_end",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "color",
-            "type": "text",
-            "pk": false
+            name: "color",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "label",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "label",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "ref_link_previews",
-        "columns": [
+        name: "ref_link_previews",
+        columns: [
           {
-            "name": "url",
-            "type": "text",
-            "pk": true
+            name: "url",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "title",
-            "type": "text",
-            "pk": false
+            name: "title",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "description",
-            "type": "text",
-            "pk": false
+            name: "description",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "image_url",
-            "type": "text",
-            "pk": false
+            name: "image_url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "video_url",
-            "type": "text",
-            "pk": false
+            name: "video_url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "site_name",
-            "type": "text",
-            "pk": false
+            name: "site_name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "fetched_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+            name: "fetched_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:SlidesOrbObject",
-    "label": "SlidesOrb (Live Presentation Decks)",
-    "className": "PluginOrbObject",
-    "binding": "PLUGIN_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "kind": "custom"
+    nodeId: "do:SlidesOrbObject",
+    label: "SlidesOrb (Live Presentation Decks)",
+    className: "PluginOrbObject",
+    binding: "PLUGIN_ORBS",
+    worker: "hub",
+    instancing: {
+      kind: "custom",
     },
-    "sqliteScope": "per-site plugin DO SQLite",
-    "telemetryId": "plugin.slides",
-    "pluginId": "slides",
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Stores per-site presentation decks (draft, published snapshot, and live presenter playback cursor).",
-    "schedule": "none",
-    "tables": [
+    sqliteScope: "per-site plugin DO SQLite",
+    telemetryId: "plugin.slides",
+    pluginId: "slides",
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Stores per-site presentation decks (draft, published snapshot, and live presenter playback cursor).",
+    schedule: "none",
+    tables: [
       {
-        "name": "slide_decks",
-        "columns": [
+        name: "slide_decks",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "slug",
-            "type": "text",
-            "pk": false
+            name: "slug",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "title",
-            "type": "text",
-            "pk": false
+            name: "title",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "draft_json",
-            "type": "text",
-            "pk": false
+            name: "draft_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "published_json",
-            "type": "text",
-            "pk": false
+            name: "published_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "draft_revision",
-            "type": "integer",
-            "pk": false
+            name: "draft_revision",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "published_revision",
-            "type": "integer",
-            "pk": false
+            name: "published_revision",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "current_slide_id",
-            "type": "text",
-            "pk": false
+            name: "current_slide_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "alternate_mode",
-            "type": "integer",
-            "pk": false
+            name: "alternate_mode",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
+            name: "created_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:LettersOrbObject",
-    "label": "LettersOrb (Letters Inbox & Published Issues)",
-    "className": "PluginOrbObject",
-    "binding": "PLUGIN_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "kind": "custom"
+    nodeId: "do:LettersOrbObject",
+    label: "LettersOrb (Letters Inbox & Published Issues)",
+    className: "PluginOrbObject",
+    binding: "PLUGIN_ORBS",
+    worker: "hub",
+    instancing: {
+      kind: "custom",
     },
-    "sqliteScope": "per-site plugin DO SQLite",
-    "telemetryId": "plugin.letters",
-    "pluginId": "letters",
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Stores reader correspondence submissions, private editorial inbox, and published grouped replies.",
-    "schedule": "none",
-    "tables": [
+    sqliteScope: "per-site plugin DO SQLite",
+    telemetryId: "plugin.letters",
+    pluginId: "letters",
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Stores reader correspondence submissions, private editorial inbox, and published grouped replies.",
+    schedule: "none",
+    tables: [
       {
-        "name": "letter_issues",
-        "columns": [
+        name: "letter_issues",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "title",
-            "type": "text",
-            "pk": false
+            name: "title",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "response",
-            "type": "text",
-            "pk": false
+            name: "response",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "state",
-            "type": "text",
-            "pk": false
+            name: "state",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
+            name: "created_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
+            name: "updated_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "published_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "published_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "letter_submissions",
-        "columns": [
+        name: "letter_submissions",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "author",
-            "type": "text",
-            "pk": false
+            name: "author",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "email",
-            "type": "text",
-            "pk": false
+            name: "email",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "body",
-            "type": "text",
-            "pk": false
+            name: "body",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "font_key",
-            "type": "text",
-            "pk": false
+            name: "font_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "can_publish",
-            "type": "integer",
-            "pk": false
+            name: "can_publish",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "state",
-            "type": "text",
-            "pk": false
+            name: "state",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "issue_id",
-            "type": "text",
-            "pk": false
+            name: "issue_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "letter_settings",
-        "columns": [
+        name: "letter_settings",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "is_enabled",
-            "type": "integer",
-            "pk": false
+            name: "is_enabled",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:AuthStoreOrbObject",
-    "label": "AuthStoreOrb (OAuth + Magic Links)",
-    "className": "AuthStoreOrbObject",
-    "binding": "AUTH_STORE",
-    "worker": "hub",
-    "instancing": {
-      "name": "default",
-      "kind": "singleton"
+    nodeId: "do:AuthStoreOrbObject",
+    label: "AuthStoreOrb (OAuth + Magic Links)",
+    className: "AuthStoreOrbObject",
+    binding: "AUTH_STORE",
+    worker: "hub",
+    instancing: {
+      name: "default",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO KV",
-    "telemetryId": "auth",
-    "pluginId": null,
-    "callable": false,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Holds ATProto OAuth transactions, PKCE state, and magic-link tokens in Durable Object KV (intentionally non-callable over RPC).",
-    "schedule": "none",
-    "tables": [],
-    "jobs": []
+    sqliteScope: "singleton DO KV",
+    telemetryId: "auth",
+    pluginId: null,
+    callable: false,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Holds ATProto OAuth transactions, PKCE state, and magic-link tokens in Durable Object KV (intentionally non-callable over RPC).",
+    schedule: "none",
+    tables: [],
+    jobs: [],
   },
   {
-    "nodeId": "do:HarbourOrbObject",
-    "label": "HarbourOrb (Silicon Harbour)",
-    "className": "HarbourOrbObject",
-    "binding": "HARBOUR_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "singleton",
-      "kind": "singleton"
+    nodeId: "do:HarbourOrbObject",
+    label: "HarbourOrb (Silicon Harbour)",
+    className: "HarbourOrbObject",
+    binding: "HARBOUR_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "singleton",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "harbour",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Canonical Silicon Harbour directory, job board, events, news, ATS scrapers, Zanzibar ReBAC portals, and append-only audit log.",
-    "schedule": "custom",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "harbour",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Canonical Silicon Harbour directory, job board, events, news, ATS scrapers, Zanzibar ReBAC portals, and append-only audit log.",
+    schedule: "custom",
+    tables: [
       {
-        "name": "entities",
-        "columns": [
+        name: "entities",
+        columns: [
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": true
+            name: "entity_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "entity_slug",
-            "type": "text",
-            "pk": false
+            name: "entity_slug",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_name",
-            "type": "text",
-            "pk": false
+            name: "entity_name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_kind",
-            "type": "text",
-            "pk": false
+            name: "entity_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_website",
-            "type": "text",
-            "pk": false
+            name: "entity_website",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_description",
-            "type": "text",
-            "pk": false
+            name: "entity_description",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_logo_r2_key",
-            "type": "text",
-            "pk": false
+            name: "entity_logo_r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "entity_created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "entity_relations",
-        "columns": [
+        name: "entity_relations",
+        columns: [
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": true
+            name: "entity_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "related_entity_id",
-            "type": "text",
-            "pk": true
+            name: "related_entity_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "relation_kind",
-            "type": "text",
-            "pk": true
+            name: "relation_kind",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "verified_at",
-            "type": "integer",
-            "pk": false
+            name: "verified_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "verified_by",
-            "type": "text",
-            "pk": false
+            name: "verified_by",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "evidence_json",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "evidence_json",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "jobs",
-        "columns": [
+        name: "jobs",
+        columns: [
           {
-            "name": "job_id",
-            "type": "text",
-            "pk": true
+            name: "job_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
+            name: "entity_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "job_title",
-            "type": "text",
-            "pk": false
+            name: "job_title",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "job_url",
-            "type": "text",
-            "pk": false
+            name: "job_url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "job_description",
-            "type": "text",
-            "pk": false
+            name: "job_description",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "job_location",
-            "type": "text",
-            "pk": false
+            name: "job_location",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "apply_instructions",
-            "type": "text",
-            "pk": false
+            name: "apply_instructions",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "workplace_type",
-            "type": "text",
-            "pk": false
+            name: "workplace_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "department",
-            "type": "text",
-            "pk": false
+            name: "department",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "pdf_r2_key",
-            "type": "text",
-            "pk": false
+            name: "pdf_r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "job_status",
-            "type": "text",
-            "pk": false
+            name: "job_status",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "posted_at",
-            "type": "integer",
-            "pk": false
+            name: "posted_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "expires_at",
-            "type": "integer",
-            "pk": false
+            name: "expires_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "archived_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "archived_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "events",
-        "columns": [
+        name: "events",
+        columns: [
           {
-            "name": "event_id",
-            "type": "text",
-            "pk": true
+            name: "event_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "event_slug",
-            "type": "text",
-            "pk": false
+            name: "event_slug",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "organizer_entity_id",
-            "type": "text",
-            "pk": false
+            name: "organizer_entity_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "organizer_name",
-            "type": "text",
-            "pk": false
+            name: "organizer_name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "event_title",
-            "type": "text",
-            "pk": false
+            name: "event_title",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "event_description",
-            "type": "text",
-            "pk": false
+            name: "event_description",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "event_location",
-            "type": "text",
-            "pk": false
+            name: "event_location",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "event_url",
-            "type": "text",
-            "pk": false
+            name: "event_url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "cover_r2_key",
-            "type": "text",
-            "pk": false
+            name: "cover_r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "icon_r2_key",
-            "type": "text",
-            "pk": false
+            name: "icon_r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "recurrence_rule",
-            "type": "text",
-            "pk": false
+            name: "recurrence_rule",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "starts_at",
-            "type": "integer",
-            "pk": false
+            name: "starts_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "ends_at",
-            "type": "integer",
-            "pk": false
+            name: "ends_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "event_status",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "event_status",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "news_items",
-        "columns": [
+        name: "news_items",
+        columns: [
           {
-            "name": "news_id",
-            "type": "text",
-            "pk": true
+            name: "news_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "news_slug",
-            "type": "text",
-            "pk": false
+            name: "news_slug",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
+            name: "entity_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "news_title",
-            "type": "text",
-            "pk": false
+            name: "news_title",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "news_excerpt",
-            "type": "text",
-            "pk": false
+            name: "news_excerpt",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "news_url",
-            "type": "text",
-            "pk": false
+            name: "news_url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "cover_r2_key",
-            "type": "text",
-            "pk": false
+            name: "cover_r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "news_kind",
-            "type": "text",
-            "pk": false
+            name: "news_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "published_at",
-            "type": "integer",
-            "pk": false
+            name: "published_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "news_status",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "news_status",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "tags",
-        "columns": [
+        name: "tags",
+        columns: [
           {
-            "name": "tag_slug",
-            "type": "text",
-            "pk": true
+            name: "tag_slug",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "tag_label",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "tag_label",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "entity_tags",
-        "columns": [
+        name: "entity_tags",
+        columns: [
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": true
+            name: "entity_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "tag_slug",
-            "type": "text",
-            "pk": true
-          }
-        ]
+            name: "tag_slug",
+            type: "text",
+            pk: true,
+          },
+        ],
       },
       {
-        "name": "job_tags",
-        "columns": [
+        name: "job_tags",
+        columns: [
           {
-            "name": "job_id",
-            "type": "text",
-            "pk": true
+            name: "job_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "tag_slug",
-            "type": "text",
-            "pk": true
-          }
-        ]
+            name: "tag_slug",
+            type: "text",
+            pk: true,
+          },
+        ],
       },
       {
-        "name": "event_tags",
-        "columns": [
+        name: "event_tags",
+        columns: [
           {
-            "name": "event_id",
-            "type": "text",
-            "pk": true
+            name: "event_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "tag_slug",
-            "type": "text",
-            "pk": true
-          }
-        ]
+            name: "tag_slug",
+            type: "text",
+            pk: true,
+          },
+        ],
       },
       {
-        "name": "news_tags",
-        "columns": [
+        name: "news_tags",
+        columns: [
           {
-            "name": "news_id",
-            "type": "text",
-            "pk": true
+            name: "news_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "tag_slug",
-            "type": "text",
-            "pk": true
-          }
-        ]
+            name: "tag_slug",
+            type: "text",
+            pk: true,
+          },
+        ],
       },
       {
-        "name": "import_sources",
-        "columns": [
+        name: "import_sources",
+        columns: [
           {
-            "name": "source_id",
-            "type": "text",
-            "pk": true
+            name: "source_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "adapter",
-            "type": "text",
-            "pk": false
+            name: "adapter",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
+            name: "entity_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "config_json",
-            "type": "text",
-            "pk": false
+            name: "config_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "enabled",
-            "type": "integer",
-            "pk": false
+            name: "enabled",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_run_at",
-            "type": "integer",
-            "pk": false
+            name: "last_run_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_status",
-            "type": "text",
-            "pk": false
+            name: "last_status",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "last_error",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "last_error",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "imported_records",
-        "columns": [
+        name: "imported_records",
+        columns: [
           {
-            "name": "source_id",
-            "type": "text",
-            "pk": true
+            name: "source_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "external_id",
-            "type": "text",
-            "pk": true
+            name: "external_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "entity_kind",
-            "type": "text",
-            "pk": false
+            name: "entity_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
+            name: "entity_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "import_state",
-            "type": "text",
-            "pk": false
+            name: "import_state",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "content_hash",
-            "type": "text",
-            "pk": false
+            name: "content_hash",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "audit_log",
-        "columns": [
+        name: "audit_log",
+        columns: [
           {
-            "name": "audit_id",
-            "type": "text",
-            "pk": true
+            name: "audit_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "actor_did",
-            "type": "text",
-            "pk": false
+            name: "actor_did",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "action",
-            "type": "text",
-            "pk": false
+            name: "action",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_kind",
-            "type": "text",
-            "pk": false
+            name: "entity_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
+            name: "entity_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "scope_entity_id",
-            "type": "text",
-            "pk": false
+            name: "scope_entity_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "reason",
-            "type": "text",
-            "pk": false
+            name: "reason",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "before_json",
-            "type": "text",
-            "pk": false
+            name: "before_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "after_json",
-            "type": "text",
-            "pk": false
+            name: "after_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "orbit_tuples",
-        "columns": [
+        name: "orbit_tuples",
+        columns: [
           {
-            "name": "object_type",
-            "type": "text",
-            "pk": true
+            name: "object_type",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "object_id",
-            "type": "text",
-            "pk": true
+            name: "object_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "relation",
-            "type": "text",
-            "pk": true
+            name: "relation",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "subject_type",
-            "type": "text",
-            "pk": true
+            name: "subject_type",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "subject_id",
-            "type": "text",
-            "pk": true
+            name: "subject_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "subject_relation",
-            "type": "text",
-            "pk": true
+            name: "subject_relation",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "created_by",
-            "type": "text",
-            "pk": false
+            name: "created_by",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "orbit_audit_log",
-        "columns": [
+        name: "orbit_audit_log",
+        columns: [
           {
-            "name": "audit_id",
-            "type": "text",
-            "pk": true
+            name: "audit_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "actor_did",
-            "type": "text",
-            "pk": false
+            name: "actor_did",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "action",
-            "type": "text",
-            "pk": false
+            name: "action",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_kind",
-            "type": "text",
-            "pk": false
+            name: "entity_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
+            name: "entity_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "scope_type",
-            "type": "text",
-            "pk": false
+            name: "scope_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "scope_id",
-            "type": "text",
-            "pk": false
+            name: "scope_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "reason",
-            "type": "text",
-            "pk": false
+            name: "reason",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "before_json",
-            "type": "text",
-            "pk": false
+            name: "before_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "after_json",
-            "type": "text",
-            "pk": false
+            name: "after_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:InfraOrbObject",
-    "label": "InfraOrb",
-    "className": "InfraOrbObject",
-    "binding": "INFRA_ORBS",
-    "worker": "infra",
-    "instancing": {
-      "name": "default",
-      "kind": "singleton"
+    nodeId: "do:InfraOrbObject",
+    label: "InfraOrb",
+    className: "InfraOrbObject",
+    binding: "INFRA_ORBS",
+    worker: "infra",
+    instancing: {
+      name: "default",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "infra",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Ingests OTLP wide events, traces, privacy-first analytics, hostd metrics, and budget gears, archiving NDJSON batches to R2.",
-    "schedule": "custom",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "infra",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Ingests OTLP wide events, traces, privacy-first analytics, hostd metrics, and budget gears, archiving NDJSON batches to R2.",
+    schedule: "custom",
+    tables: [
       {
-        "name": "telemetry_events",
-        "columns": [
+        name: "telemetry_events",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "ts",
-            "type": "integer",
-            "pk": false
+            name: "ts",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "start_ms",
-            "type": "integer",
-            "pk": false
+            name: "start_ms",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "received_at",
-            "type": "integer",
-            "pk": false
+            name: "received_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "severity",
-            "type": "text",
-            "pk": false
+            name: "severity",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "service",
-            "type": "text",
-            "pk": false
+            name: "service",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "environment",
-            "type": "text",
-            "pk": false
+            name: "environment",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "event_kind",
-            "type": "text",
-            "pk": false
+            name: "event_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "operation",
-            "type": "text",
-            "pk": false
+            name: "operation",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "outcome",
-            "type": "text",
-            "pk": false
+            name: "outcome",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "trace_id",
-            "type": "text",
-            "pk": false
+            name: "trace_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "span_id",
-            "type": "text",
-            "pk": false
+            name: "span_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "parent_span_id",
-            "type": "text",
-            "pk": false
+            name: "parent_span_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "peer_service",
-            "type": "text",
-            "pk": false
+            name: "peer_service",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "span_kind",
-            "type": "text",
-            "pk": false
+            name: "span_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "request_id",
-            "type": "text",
-            "pk": false
+            name: "request_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "duration_ms",
-            "type": "real",
-            "pk": false
+            name: "duration_ms",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "site_id",
-            "type": "text",
-            "pk": false
+            name: "site_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "actor_did",
-            "type": "text",
-            "pk": false
+            name: "actor_did",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "http_method",
-            "type": "text",
-            "pk": false
+            name: "http_method",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "http_route",
-            "type": "text",
-            "pk": false
+            name: "http_route",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "http_status",
-            "type": "integer",
-            "pk": false
+            name: "http_status",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "error_type",
-            "type": "text",
-            "pk": false
+            name: "error_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "error_message",
-            "type": "text",
-            "pk": false
+            name: "error_message",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "geo_country",
-            "type": "text",
-            "pk": false
+            name: "geo_country",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "geo_city",
-            "type": "text",
-            "pk": false
+            name: "geo_city",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "geo_colo",
-            "type": "text",
-            "pk": false
+            name: "geo_colo",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "geo_lat",
-            "type": "real",
-            "pk": false
+            name: "geo_lat",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "geo_lng",
-            "type": "real",
-            "pk": false
+            name: "geo_lng",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "referer_host",
-            "type": "text",
-            "pk": false
+            name: "referer_host",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "ua_browser",
-            "type": "text",
-            "pk": false
+            name: "ua_browser",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "ua_os",
-            "type": "text",
-            "pk": false
+            name: "ua_os",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "ua_device",
-            "type": "text",
-            "pk": false
+            name: "ua_device",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "is_bot",
-            "type": "integer",
-            "pk": false
+            name: "is_bot",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "visitor_hash",
-            "type": "text",
-            "pk": false
+            name: "visitor_hash",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "viewport_bucket",
-            "type": "text",
-            "pk": false
+            name: "viewport_bucket",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "lcp_ms",
-            "type": "real",
-            "pk": false
+            name: "lcp_ms",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "inp_ms",
-            "type": "real",
-            "pk": false
+            name: "inp_ms",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "cls",
-            "type": "real",
-            "pk": false
+            name: "cls",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "archived",
-            "type": "integer",
-            "pk": false
+            name: "archived",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "raw_json",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "raw_json",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "telemetry_archives",
-        "columns": [
+        name: "telemetry_archives",
+        columns: [
           {
-            "name": "key",
-            "type": "text",
-            "pk": true
+            name: "key",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "event_count",
-            "type": "integer",
-            "pk": false
+            name: "event_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "byte_size",
-            "type": "integer",
-            "pk": false
+            name: "byte_size",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "telemetry_meta",
-        "columns": [
+        name: "telemetry_meta",
+        columns: [
           {
-            "name": "key",
-            "type": "text",
-            "pk": true
+            name: "key",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "value",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "value",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "source_policies",
-        "columns": [
+        name: "source_policies",
+        columns: [
           {
-            "name": "service",
-            "type": "text",
-            "pk": true
+            name: "service",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "gear",
-            "type": "text",
-            "pk": false
+            name: "gear",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "sample_asset_rate",
-            "type": "real",
-            "pk": false
+            name: "sample_asset_rate",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "slow_ms",
-            "type": "integer",
-            "pk": false
+            name: "slow_ms",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "auto_brake",
-            "type": "integer",
-            "pk": false
+            name: "auto_brake",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "version",
-            "type": "integer",
-            "pk": false
+            name: "version",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "host_samples",
-        "columns": [
+        name: "host_samples",
+        columns: [
           {
-            "name": "host",
-            "type": "text",
-            "pk": true
+            name: "host",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "ts",
-            "type": "integer",
-            "pk": true
+            name: "ts",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "sample_json",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "sample_json",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "ip_geo",
-        "columns": [
+        name: "ip_geo",
+        columns: [
           {
-            "name": "ip",
-            "type": "text",
-            "pk": true
+            name: "ip",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "country",
-            "type": "text",
-            "pk": false
+            name: "country",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "city",
-            "type": "text",
-            "pk": false
+            name: "city",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "lat",
-            "type": "real",
-            "pk": false
+            name: "lat",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "lng",
-            "type": "real",
-            "pk": false
+            name: "lng",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "looked_up_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "looked_up_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "analytics_hourly",
-        "columns": [
+        name: "analytics_hourly",
+        columns: [
           {
-            "name": "bucket_key",
-            "type": "text",
-            "pk": true
+            name: "bucket_key",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "hour_ts",
-            "type": "integer",
-            "pk": false
+            name: "hour_ts",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "site_id",
-            "type": "text",
-            "pk": false
+            name: "site_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "path",
-            "type": "text",
-            "pk": false
+            name: "path",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "country",
-            "type": "text",
-            "pk": false
+            name: "country",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "referer_host",
-            "type": "text",
-            "pk": false
+            name: "referer_host",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "browser",
-            "type": "text",
-            "pk": false
+            name: "browser",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "os",
-            "type": "text",
-            "pk": false
+            name: "os",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "device",
-            "type": "text",
-            "pk": false
+            name: "device",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "viewport_bucket",
-            "type": "text",
-            "pk": false
+            name: "viewport_bucket",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "views",
-            "type": "integer",
-            "pk": false
+            name: "views",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "errors",
-            "type": "integer",
-            "pk": false
+            name: "errors",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "duration_sum_ms",
-            "type": "real",
-            "pk": false
+            name: "duration_sum_ms",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "lcp_sum_ms",
-            "type": "real",
-            "pk": false
+            name: "lcp_sum_ms",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "lcp_count",
-            "type": "integer",
-            "pk": false
+            name: "lcp_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "inp_sum_ms",
-            "type": "real",
-            "pk": false
+            name: "inp_sum_ms",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "inp_count",
-            "type": "integer",
-            "pk": false
+            name: "inp_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "cls_sum",
-            "type": "real",
-            "pk": false
+            name: "cls_sum",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "cls_count",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "cls_count",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "analytics_daily_visitors",
-        "columns": [
+        name: "analytics_daily_visitors",
+        columns: [
           {
-            "name": "day_utc",
-            "type": "text",
-            "pk": true
+            name: "day_utc",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "site_id",
-            "type": "text",
-            "pk": true
+            name: "site_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "visitor_hash",
-            "type": "text",
-            "pk": true
-          }
-        ]
+            name: "visitor_hash",
+            type: "text",
+            pk: true,
+          },
+        ],
       },
       {
-        "name": "analytics_daily_totals",
-        "columns": [
+        name: "analytics_daily_totals",
+        columns: [
           {
-            "name": "day_utc",
-            "type": "text",
-            "pk": true
+            name: "day_utc",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "site_id",
-            "type": "text",
-            "pk": true
+            name: "site_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "views",
-            "type": "integer",
-            "pk": false
+            name: "views",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "unique_visitors",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "unique_visitors",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "error_issues",
-        "columns": [
+        name: "error_issues",
+        columns: [
           {
-            "name": "fingerprint",
-            "type": "text",
-            "pk": true
+            name: "fingerprint",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "status",
-            "type": "text",
-            "pk": false
+            name: "status",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "service",
-            "type": "text",
-            "pk": false
+            name: "service",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "event_kind",
-            "type": "text",
-            "pk": false
+            name: "event_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "operation",
-            "type": "text",
-            "pk": false
+            name: "operation",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "error_type",
-            "type": "text",
-            "pk": false
+            name: "error_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "normalized_message",
-            "type": "text",
-            "pk": false
+            name: "normalized_message",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "sample_message",
-            "type": "text",
-            "pk": false
+            name: "sample_message",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "sample_traces_json",
-            "type": "text",
-            "pk": false
+            name: "sample_traces_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "occurrence_count",
-            "type": "integer",
-            "pk": false
+            name: "occurrence_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "regression_count",
-            "type": "integer",
-            "pk": false
+            name: "regression_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": false
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "resolved_at",
-            "type": "integer",
-            "pk": false
+            name: "resolved_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "resolved_commit",
-            "type": "text",
-            "pk": false
+            name: "resolved_commit",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "error_issue_notes",
-        "columns": [
+        name: "error_issue_notes",
+        columns: [
           {
-            "name": "id",
-            "type": "text",
-            "pk": true
+            name: "id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "fingerprint",
-            "type": "text",
-            "pk": false
+            name: "fingerprint",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "kind",
-            "type": "text",
-            "pk": false
+            name: "kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "body",
-            "type": "text",
-            "pk": false
+            name: "body",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "commit_sha",
-            "type": "text",
-            "pk": false
+            name: "commit_sha",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "author_did",
-            "type": "text",
-            "pk": false
+            name: "author_did",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:PlowOrbObject",
-    "label": "PlowOrb (Live Board, Subscribers, Campaigns)",
-    "className": "PlowOrbObject",
-    "binding": "PLOW_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "plow",
-      "kind": "singleton"
+    nodeId: "do:PlowOrbObject",
+    label: "PlowOrb (Live Board, Subscribers, Campaigns)",
+    className: "PlowOrbObject",
+    binding: "PLOW_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "plow",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "plow",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Aggregates live Newfoundland snowplow positions across PlowSourceOrbs, coordinates watchdog alarms, and manages access/audit state.",
-    "schedule": "custom",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "plow",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Aggregates live Newfoundland snowplow positions across PlowSourceOrbs, coordinates watchdog alarms, and manages access/audit state.",
+    schedule: "custom",
+    tables: [
       {
-        "name": "plow_live_vehicles",
-        "columns": [
+        name: "plow_live_vehicles",
+        columns: [
           {
-            "name": "source_id",
-            "type": "text",
-            "pk": true
+            name: "source_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "vehicle_id",
-            "type": "text",
-            "pk": true
+            name: "vehicle_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "description",
-            "type": "text",
-            "pk": false
+            name: "description",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "vehicle_type",
-            "type": "text",
-            "pk": false
+            name: "vehicle_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "lng",
-            "type": "real",
-            "pk": false
+            name: "lng",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "lat",
-            "type": "real",
-            "pk": false
+            name: "lat",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "bearing",
-            "type": "integer",
-            "pk": false
+            name: "bearing",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "speed",
-            "type": "real",
-            "pk": false
+            name: "speed",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "observed_at",
-            "type": "integer",
-            "pk": false
+            name: "observed_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "received_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "received_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "plow_subscribers",
-        "columns": [
+        name: "plow_subscribers",
+        columns: [
           {
-            "name": "subscriber_id",
-            "type": "text",
-            "pk": true
+            name: "subscriber_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "email",
-            "type": "text",
-            "pk": false
+            name: "email",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "display_name",
-            "type": "text",
-            "pk": false
+            name: "display_name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "subscriber_state",
-            "type": "text",
-            "pk": false
+            name: "subscriber_state",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "wants_plow_alerts",
-            "type": "integer",
-            "pk": false
+            name: "wants_plow_alerts",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "wants_projects",
-            "type": "integer",
-            "pk": false
+            name: "wants_projects",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "wants_siliconharbour",
-            "type": "integer",
-            "pk": false
+            name: "wants_siliconharbour",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "note",
-            "type": "text",
-            "pk": false
+            name: "note",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "signup_source",
-            "type": "text",
-            "pk": false
+            name: "signup_source",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "confirm_token_hash",
-            "type": "text",
-            "pk": false
+            name: "confirm_token_hash",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "unsubscribe_token_hash",
-            "type": "text",
-            "pk": false
+            name: "unsubscribe_token_hash",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "consent_evidence",
-            "type": "text",
-            "pk": false
+            name: "consent_evidence",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "nightmail_contact_id",
-            "type": "text",
-            "pk": false
+            name: "nightmail_contact_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
+            name: "created_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "confirmed_at",
-            "type": "integer",
-            "pk": false
+            name: "confirmed_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "unsubscribed_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "unsubscribed_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "plow_campaigns",
-        "columns": [
+        name: "plow_campaigns",
+        columns: [
           {
-            "name": "campaign_id",
-            "type": "text",
-            "pk": true
+            name: "campaign_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "campaign_subject",
-            "type": "text",
-            "pk": false
+            name: "campaign_subject",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "campaign_body",
-            "type": "text",
-            "pk": false
+            name: "campaign_body",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "campaign_state",
-            "type": "text",
-            "pk": false
+            name: "campaign_state",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "nightmail_campaign_id",
-            "type": "text",
-            "pk": false
+            name: "nightmail_campaign_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "recipient_count",
-            "type": "integer",
-            "pk": false
+            name: "recipient_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_error",
-            "type": "text",
-            "pk": false
+            name: "last_error",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
+            name: "created_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "sent_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "sent_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "orbit_tuples",
-        "columns": [
+        name: "orbit_tuples",
+        columns: [
           {
-            "name": "object_type",
-            "type": "text",
-            "pk": true
+            name: "object_type",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "object_id",
-            "type": "text",
-            "pk": true
+            name: "object_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "relation",
-            "type": "text",
-            "pk": true
+            name: "relation",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "subject_type",
-            "type": "text",
-            "pk": true
+            name: "subject_type",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "subject_id",
-            "type": "text",
-            "pk": true
+            name: "subject_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "subject_relation",
-            "type": "text",
-            "pk": true
+            name: "subject_relation",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "created_by",
-            "type": "text",
-            "pk": false
+            name: "created_by",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "orbit_audit_log",
-        "columns": [
+        name: "orbit_audit_log",
+        columns: [
           {
-            "name": "audit_id",
-            "type": "text",
-            "pk": true
+            name: "audit_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "actor_did",
-            "type": "text",
-            "pk": false
+            name: "actor_did",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "action",
-            "type": "text",
-            "pk": false
+            name: "action",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_kind",
-            "type": "text",
-            "pk": false
+            name: "entity_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
+            name: "entity_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "scope_type",
-            "type": "text",
-            "pk": false
+            name: "scope_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "scope_id",
-            "type": "text",
-            "pk": false
+            name: "scope_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "reason",
-            "type": "text",
-            "pk": false
+            name: "reason",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "before_json",
-            "type": "text",
-            "pk": false
+            name: "before_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "after_json",
-            "type": "text",
-            "pk": false
+            name: "after_json",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:PlowSourceOrbObject",
-    "label": "PlowSourceOrb (AVL Poller + Positions)",
-    "className": "PlowSourceOrbObject",
-    "binding": "PLOW_SOURCE_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "prefix": "source:",
-      "param": "sourceId",
-      "kind": "keyed"
+    nodeId: "do:PlowSourceOrbObject",
+    label: "PlowSourceOrb (AVL Poller + Positions)",
+    className: "PlowSourceOrbObject",
+    binding: "PLOW_SOURCE_ORBS",
+    worker: "hub",
+    instancing: {
+      prefix: "source:",
+      param: "sourceId",
+      kind: "keyed",
     },
-    "sqliteScope": "per-source DO SQLite",
-    "telemetryId": "plow_source",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls one municipal or provincial AVL snowplow feed on a jittered alarm schedule and archives historical vehicle trails to R2.",
-    "schedule": "custom",
-    "tables": [
+    sqliteScope: "per-source DO SQLite",
+    telemetryId: "plow_source",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls one municipal or provincial AVL snowplow feed on a jittered alarm schedule and archives historical vehicle trails to R2.",
+    schedule: "custom",
+    tables: [
       {
-        "name": "plow_vehicles",
-        "columns": [
+        name: "plow_vehicles",
+        columns: [
           {
-            "name": "vehicle_id",
-            "type": "text",
-            "pk": true
+            name: "vehicle_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "description",
-            "type": "text",
-            "pk": false
+            name: "description",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "vehicle_type",
-            "type": "text",
-            "pk": false
+            name: "vehicle_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": false
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "plow_positions",
-        "columns": [
+        name: "plow_positions",
+        columns: [
           {
-            "name": "vehicle_id",
-            "type": "text",
-            "pk": true
+            name: "vehicle_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "observed_at",
-            "type": "integer",
-            "pk": true
+            name: "observed_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "lng",
-            "type": "real",
-            "pk": false
+            name: "lng",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "lat",
-            "type": "real",
-            "pk": false
+            name: "lat",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "bearing",
-            "type": "integer",
-            "pk": false
+            name: "bearing",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "speed",
-            "type": "real",
-            "pk": false
-          }
-        ]
+            name: "speed",
+            type: "real",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "plow_source_state",
-        "columns": [
+        name: "plow_source_state",
+        columns: [
           {
-            "name": "source_id",
-            "type": "text",
-            "pk": true
+            name: "source_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "health_state",
-            "type": "text",
-            "pk": false
+            name: "health_state",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "consecutive_failures",
-            "type": "integer",
-            "pk": false
+            name: "consecutive_failures",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_polled_at",
-            "type": "integer",
-            "pk": false
+            name: "last_polled_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_success_at",
-            "type": "integer",
-            "pk": false
+            name: "last_success_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_vehicle_count",
-            "type": "integer",
-            "pk": false
+            name: "last_vehicle_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_error",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "last_error",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "plow_archives",
-        "columns": [
+        name: "plow_archives",
+        columns: [
           {
-            "name": "archive_day",
-            "type": "text",
-            "pk": true
+            name: "archive_day",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "r2_key",
-            "type": "text",
-            "pk": false
+            name: "r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "position_count",
-            "type": "integer",
-            "pk": false
+            name: "position_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "archived_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+            name: "archived_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": []
+    jobs: [],
   },
   {
-    "nodeId": "do:CameraOrbObject",
-    "label": "CameraOrb (Cameras & Frame Archive)",
-    "className": "CameraOrbObject",
-    "binding": "CAMERA_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "cameras",
-      "kind": "singleton"
+    nodeId: "do:CameraOrbObject",
+    label: "CameraOrb (Cameras & Frame Archive)",
+    className: "CameraOrbObject",
+    binding: "CAMERA_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "cameras",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "cameras",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls 511 NL, City of St. John's, and NTV webcams and archives frames in R2.",
-    "schedule": "jobs",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "cameras",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls 511 NL, City of St. John's, and NTV webcams and archives frames in R2.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "cameras",
-        "columns": [
+        name: "cameras",
+        columns: [
           {
-            "name": "camera_id",
-            "type": "text",
-            "pk": true
+            name: "camera_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "provider",
-            "type": "text",
-            "pk": false
+            name: "provider",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "camera_name",
-            "type": "text",
-            "pk": false
+            name: "camera_name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "roadway",
-            "type": "text",
-            "pk": false
+            name: "roadway",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "view_note",
-            "type": "text",
-            "pk": false
+            name: "view_note",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "lng",
-            "type": "real",
-            "pk": false
+            name: "lng",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "lat",
-            "type": "real",
-            "pk": false
+            name: "lat",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "image_url",
-            "type": "text",
-            "pk": false
+            name: "image_url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "feed_url",
-            "type": "text",
-            "pk": false
+            name: "feed_url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "archive_enabled",
-            "type": "integer",
-            "pk": false
+            name: "archive_enabled",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "camera_state",
-            "type": "text",
-            "pk": false
+            name: "camera_state",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "consecutive_failures",
-            "type": "integer",
-            "pk": false
+            name: "consecutive_failures",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_modified",
-            "type": "text",
-            "pk": false
+            name: "last_modified",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "last_frame_at",
-            "type": "integer",
-            "pk": false
+            name: "last_frame_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "camera_frames",
-        "columns": [
+        name: "camera_frames",
+        columns: [
           {
-            "name": "camera_id",
-            "type": "text",
-            "pk": true
+            name: "camera_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "captured_at",
-            "type": "integer",
-            "pk": true
+            name: "captured_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "r2_key",
-            "type": "text",
-            "pk": false
+            name: "r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "byte_size",
-            "type": "integer",
-            "pk": false
+            name: "byte_size",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "content_type",
-            "type": "text",
-            "pk": false
+            name: "content_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "storage_tier",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "storage_tier",
+            type: "text",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "camera_daily_coverage",
-        "columns": [
+        name: "camera_daily_coverage",
+        columns: [
           {
-            "name": "camera_id",
-            "type": "text",
-            "pk": true
+            name: "camera_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "day_local",
-            "type": "text",
-            "pk": true
+            name: "day_local",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "frame_count",
-            "type": "integer",
-            "pk": false
+            name: "frame_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "first_at",
-            "type": "integer",
-            "pk": false
+            name: "first_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "last_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+            name: "last_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": [
+    jobs: [
       {
-        "name": "poll",
-        "everyMs": 300000,
-        "calls": "ext:nl511"
+        name: "poll",
+        everyMs: 300000,
+        calls: "ext:nl511",
       },
       {
-        "name": "registry",
-        "everyMs": 21600000,
-        "calls": "ext:nl511"
+        name: "registry",
+        everyMs: 21600000,
+        calls: "ext:nl511",
       },
       {
-        "name": "prune",
-        "everyMs": 3600000,
-        "calls": null
-      }
-    ]
-  },
-  {
-    "nodeId": "do:WeatherOrbObject",
-    "label": "WeatherOrb (Radar Frames, Warnings, Observations)",
-    "className": "WeatherOrbObject",
-    "binding": "WEATHER_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "weather",
-      "kind": "singleton"
-    },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "weather",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Fetches ECCC radar frames, weather alerts, observations, and HRDPS wind/snowfall forecasts for Where the Plow.",
-    "schedule": "jobs",
-    "tables": [
-      {
-        "name": "weather_frames",
-        "columns": [
-          {
-            "name": "kind",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "frame_at",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "r2_key",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "byte_size",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "prune",
+        everyMs: 3600000,
+        calls: null,
       },
-      {
-        "name": "weather_alerts",
-        "columns": [
-          {
-            "name": "alert_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "alert_type",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "alert_name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "area_name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "alert_text",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "risk_colour",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "geometry",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "issued_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "expires_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "weather_obs",
-        "columns": [
-          {
-            "name": "station_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "observed_at",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "station_name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "lng",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "lat",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "temp_c",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "wind_kmh",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "wind_dir",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "gust_kmh",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "visibility_km",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "snow_depth_cm",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "precip_1h_mm",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "precip_24h_mm",
-            "type": "real",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": [
-      {
-        "name": "radar",
-        "everyMs": 240000,
-        "calls": "ext:eccc"
-      },
-      {
-        "name": "alerts",
-        "everyMs": 240000,
-        "calls": "ext:eccc"
-      },
-      {
-        "name": "observations",
-        "everyMs": 240000,
-        "calls": "ext:eccc"
-      },
-      {
-        "name": "prune",
-        "everyMs": 3600000,
-        "calls": null
-      },
-      {
-        "name": "forecast",
-        "everyMs": 1800000,
-        "calls": "ext:eccc"
-      }
-    ]
   },
   {
-    "nodeId": "do:StreetsOrbObject",
-    "label": "StreetsOrb (Street Priority, Plow Passes, Snow Removal)",
-    "className": "StreetsOrbObject",
-    "binding": "STREETS_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "streets",
-      "kind": "singleton"
+    nodeId: "do:WeatherOrbObject",
+    label: "WeatherOrb (Radar Frames, Warnings, Observations)",
+    className: "WeatherOrbObject",
+    binding: "WEATHER_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "weather",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "streets",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Syncs St. John's street clearing priorities and snow-removal notices, and matches plow trails to plowed street segments.",
-    "schedule": "jobs",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "weather",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Fetches ECCC radar frames, weather alerts, observations, and HRDPS wind/snowfall forecasts for Where the Plow.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "street_segments",
-        "columns": [
+        name: "weather_frames",
+        columns: [
           {
-            "name": "segment_id",
-            "type": "integer",
-            "pk": true
+            name: "kind",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "street_name",
-            "type": "text",
-            "pk": false
+            name: "frame_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "from_street",
-            "type": "text",
-            "pk": false
+            name: "r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "to_street",
-            "type": "text",
-            "pk": false
+            name: "byte_size",
+            type: "integer",
+            pk: false,
           },
-          {
-            "name": "priority",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "geometry",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "synced_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        ],
       },
       {
-        "name": "street_passes",
-        "columns": [
+        name: "weather_alerts",
+        columns: [
           {
-            "name": "segment_id",
-            "type": "integer",
-            "pk": true
+            name: "alert_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "plowed_at",
-            "type": "integer",
-            "pk": true
+            name: "alert_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "vehicle_id",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "alert_name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "area_name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "alert_text",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "risk_colour",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "geometry",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "issued_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "expires_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "snow_removal_notices",
-        "columns": [
+        name: "weather_obs",
+        columns: [
           {
-            "name": "notice_id",
-            "type": "integer",
-            "pk": true
+            name: "station_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "starts_at",
-            "type": "integer",
-            "pk": false
+            name: "observed_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "ends_at",
-            "type": "integer",
-            "pk": false
+            name: "station_name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "posted_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "lng",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "temp_c",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wind_kmh",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wind_dir",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gust_kmh",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "visibility_km",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "snow_depth_cm",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "precip_1h_mm",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "precip_24h_mm",
+            type: "real",
+            pk: false,
+          },
+        ],
       },
-      {
-        "name": "snow_removal_streets",
-        "columns": [
-          {
-            "name": "notice_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "seq",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "street_name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "from_street",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "to_street",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "geometry",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": [
+    jobs: [
       {
-        "name": "sync",
-        "everyMs": 86400000,
-        "calls": "ext:stjohns_gis"
+        name: "radar",
+        everyMs: 240000,
+        calls: "ext:eccc",
       },
       {
-        "name": "match",
-        "everyMs": 120000,
-        "calls": null
+        name: "alerts",
+        everyMs: 240000,
+        calls: "ext:eccc",
       },
       {
-        "name": "snow_removal",
-        "everyMs": 900000,
-        "calls": "ext:stjohns_gis"
+        name: "observations",
+        everyMs: 240000,
+        calls: "ext:eccc",
       },
       {
-        "name": "prune",
-        "everyMs": 86400000,
-        "calls": null
-      }
-    ]
-  },
-  {
-    "nodeId": "do:PowerOrbObject",
-    "label": "PowerOrb (Power Outages + History)",
-    "className": "PowerOrbObject",
-    "binding": "POWER_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "power",
-      "kind": "singleton"
-    },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "power",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls Newfoundland Power outage polygons and retains restored outage history with peak customer counts.",
-    "schedule": "jobs",
-    "tables": [
-      {
-        "name": "power_outages",
-        "columns": [
-          {
-            "name": "outage_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "outage_kind",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "started_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "customers",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "peak_customers",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "cause",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "area_names",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "region",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "lng",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "lat",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "restore_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "crew_status",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "remarks",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "ended_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "prune",
+        everyMs: 3600000,
+        calls: null,
       },
       {
-        "name": "power_areas",
-        "columns": [
-          {
-            "name": "area_key",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "object_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "geometry",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "synced_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "forecast",
+        everyMs: 1800000,
+        calls: "ext:eccc",
       },
-      {
-        "name": "power_area_outages",
-        "columns": [
-          {
-            "name": "area_key",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "started_at",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "ended_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "power_polls",
-        "columns": [
-          {
-            "name": "polled_at",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "outage_count",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "customers_out",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "areas_out",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": [
-      {
-        "name": "poll",
-        "everyMs": 120000,
-        "calls": "ext:nlpower"
-      }
-    ]
   },
   {
-    "nodeId": "do:ClosuresOrbObject",
-    "label": "ClosuresOrb (School Closures + Town Notices)",
-    "className": "ClosuresOrbObject",
-    "binding": "CLOSURES_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "closures",
-      "kind": "singleton"
+    nodeId: "do:StreetsOrbObject",
+    label: "StreetsOrb (Street Priority, Plow Passes, Snow Removal)",
+    className: "StreetsOrbObject",
+    binding: "STREETS_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "streets",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "closures",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Tracks Newfoundland school closures and municipal storm notices for the Where the Plow storm summary.",
-    "schedule": "jobs",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "streets",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Syncs St. John's street clearing priorities and snow-removal notices, and matches plow trails to plowed street segments.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "school_closures",
-        "columns": [
+        name: "street_segments",
+        columns: [
           {
-            "name": "school_name",
-            "type": "text",
-            "pk": true
+            name: "segment_id",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "town",
-            "type": "text",
-            "pk": true
+            name: "street_name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "started_at",
-            "type": "integer",
-            "pk": true
+            name: "from_street",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "status",
-            "type": "text",
-            "pk": false
+            name: "to_street",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "notes",
-            "type": "text",
-            "pk": false
+            name: "priority",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "region",
-            "type": "text",
-            "pk": false
+            name: "geometry",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
+            name: "synced_at",
+            type: "integer",
+            pk: false,
           },
-          {
-            "name": "ended_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        ],
       },
       {
-        "name": "town_notices",
-        "columns": [
+        name: "street_passes",
+        columns: [
           {
-            "name": "url",
-            "type": "text",
-            "pk": true
+            name: "segment_id",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "source",
-            "type": "text",
-            "pk": false
+            name: "plowed_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "title",
-            "type": "text",
-            "pk": false
+            name: "vehicle_id",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "snow_removal_notices",
+        columns: [
+          {
+            name: "notice_id",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "published_at",
-            "type": "integer",
-            "pk": false
+            name: "starts_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "storm",
-            "type": "integer",
-            "pk": false
+            name: "ends_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+            name: "posted_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "snow_removal_streets",
+        columns: [
+          {
+            name: "notice_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "seq",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "street_name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "from_street",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "to_street",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "geometry",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": [
+    jobs: [
       {
-        "name": "schools",
-        "everyMs": 300000,
-        "calls": "ext:closures"
+        name: "sync",
+        everyMs: 86400000,
+        calls: "ext:stjohns_gis",
       },
       {
-        "name": "notices",
-        "everyMs": 900000,
-        "calls": "ext:closures"
-      }
-    ]
-  },
-  {
-    "nodeId": "do:TransitOrbObject",
-    "label": "TransitOrb (Metrobus Positions + History)",
-    "className": "TransitOrbObject",
-    "binding": "TRANSIT_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "metrobus",
-      "kind": "singleton"
-    },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "transit",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls Metrobus FleetView bus positions and GTFS route shapes, tracks schedule lateness, and archives old positions to R2.",
-    "schedule": "jobs",
-    "tables": [
-      {
-        "name": "bus_routes",
-        "columns": [
-          {
-            "name": "route_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "short_name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "long_name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "color",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "url",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "shape",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "synced_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "match",
+        everyMs: 120000,
+        calls: null,
       },
       {
-        "name": "bus_positions",
-        "columns": [
-          {
-            "name": "vehicle_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "observed_at",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "route_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "lng",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "lat",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "heading",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "speed",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "mins_off",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "snow_removal",
+        everyMs: 900000,
+        calls: "ext:stjohns_gis",
       },
       {
-        "name": "bus_polls",
-        "columns": [
-          {
-            "name": "polled_at",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "buses",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "late",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "early",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "mins_late_total",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "prune",
+        everyMs: 86400000,
+        calls: null,
       },
-      {
-        "name": "bus_archives",
-        "columns": [
-          {
-            "name": "archive_day",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "r2_key",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "position_count",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "archived_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "bus_bulletins",
-        "columns": [
-          {
-            "name": "bulletin_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "gone_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "content_hash",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "title",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "body",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "url",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": [
-      {
-        "name": "poll",
-        "everyMs": 20000,
-        "calls": "ext:metrobus"
-      },
-      {
-        "name": "routes",
-        "everyMs": 86400000,
-        "calls": "ext:metrobus"
-      },
-      {
-        "name": "bulletins",
-        "everyMs": 900000,
-        "calls": "ext:metrobus"
-      },
-      {
-        "name": "archive",
-        "everyMs": 21600000,
-        "calls": null
-      }
-    ]
   },
   {
-    "nodeId": "do:MarineOrbObject",
-    "label": "MarineOrb (CHS Tides + SmartAtlantic Buoys)",
-    "className": "MarineOrbObject",
-    "binding": "MARINE_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "marine",
-      "kind": "singleton"
+    nodeId: "do:PowerOrbObject",
+    label: "PowerOrb (Power Outages + History)",
+    className: "PowerOrbObject",
+    binding: "POWER_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "power",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "marine",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls CHS IWLS harbour tides and SmartAtlantic ERDDAP ocean buoys, keeping 14-day hot SQLite observations and daily gzipped NDJSON archives in R2.",
-    "schedule": "jobs",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "power",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls Newfoundland Power outage polygons and retains restored outage history with peak customer counts.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "tide_stations",
-        "columns": [
+        name: "power_outages",
+        columns: [
           {
-            "name": "station_code",
-            "type": "text",
-            "pk": true
+            name: "outage_id",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "station_id",
-            "type": "text",
-            "pk": false
+            name: "outage_kind",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "name",
-            "type": "text",
-            "pk": false
+            name: "started_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "lat",
-            "type": "real",
-            "pk": false
+            name: "customers",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "lon",
-            "type": "real",
-            "pk": false
+            name: "peak_customers",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "latest_meters",
-            "type": "real",
-            "pk": false
+            name: "cause",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "latest_at",
-            "type": "text",
-            "pk": false
+            name: "area_names",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "trend",
-            "type": "text",
-            "pk": false
+            name: "region",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "extremes_json",
-            "type": "text",
-            "pk": false
+            name: "lng",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "restore_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "crew_status",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "remarks",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "ended_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "tide_obs",
-        "columns": [
+        name: "power_areas",
+        columns: [
           {
-            "name": "station_code",
-            "type": "text",
-            "pk": true
+            name: "area_key",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "observed_at",
-            "type": "integer",
-            "pk": true
+            name: "object_id",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "meters",
-            "type": "real",
-            "pk": false
-          }
-        ]
+            name: "geometry",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "synced_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "buoys",
-        "columns": [
+        name: "power_area_outages",
+        columns: [
           {
-            "name": "buoy_id",
-            "type": "text",
-            "pk": true
+            name: "area_key",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "name",
-            "type": "text",
-            "pk": false
+            name: "started_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "lat",
-            "type": "real",
-            "pk": false
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "lon",
-            "type": "real",
-            "pk": false
+            name: "ended_at",
+            type: "integer",
+            pk: false,
           },
-          {
-            "name": "observed_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "wave_ht_sig_m",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "wave_ht_max_m",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "wave_dir_deg",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "curr_spd_ms",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "curr_dir_deg",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "wind_spd_ms",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "wind_dir_deg",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "surface_temp_c",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "air_temp_c",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "url",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        ],
       },
       {
-        "name": "buoy_obs",
-        "columns": [
+        name: "power_polls",
+        columns: [
           {
-            "name": "buoy_id",
-            "type": "text",
-            "pk": true
+            name: "polled_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "observed_at",
-            "type": "integer",
-            "pk": true
+            name: "outage_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "wave_ht_sig_m",
-            "type": "real",
-            "pk": false
+            name: "customers_out",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "wave_ht_max_m",
-            "type": "real",
-            "pk": false
+            name: "areas_out",
+            type: "integer",
+            pk: false,
           },
-          {
-            "name": "wave_dir_deg",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "curr_spd_ms",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "curr_dir_deg",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "wind_spd_ms",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "wind_dir_deg",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "surface_temp_c",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "air_temp_c",
-            "type": "real",
-            "pk": false
-          }
-        ]
+        ],
       },
-      {
-        "name": "marine_archives",
-        "columns": [
-          {
-            "name": "stream",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "archive_day",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "r2_key",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "row_count",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "archived_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": [
+    jobs: [
       {
-        "name": "tides",
-        "everyMs": 900000,
-        "calls": "ext:marine"
+        name: "poll",
+        everyMs: 120000,
+        calls: "ext:nlpower",
       },
-      {
-        "name": "buoys",
-        "everyMs": 1800000,
-        "calls": "ext:marine"
-      },
-      {
-        "name": "archive",
-        "everyMs": 21600000,
-        "calls": null
-      }
-    ]
-  },
-  {
-    "nodeId": "do:FuelOrbObject",
-    "label": "FuelOrb (NL PUB Regulated Fuel Prices)",
-    "className": "FuelOrbObject",
-    "binding": "FUEL_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "fuel",
-      "kind": "singleton"
-    },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "fuel",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls NL Public Utilities Board weekly maximum petroleum prices and retains the complete historical price series in SQLite.",
-    "schedule": "jobs",
-    "tables": [
-      {
-        "name": "fuel_prices",
-        "columns": [
-          {
-            "name": "effective_date",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "product_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "label",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "zone",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "cents_per_litre",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "excludes_taxes",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "pdf_url",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "observed_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": [
-      {
-        "name": "poll",
-        "everyMs": 21600000,
-        "calls": "ext:pub_nl"
-      }
-    ]
   },
   {
-    "nodeId": "do:CouncilOrbObject",
-    "label": "CouncilOrb (St. John's City Council)",
-    "className": "CouncilOrbObject",
-    "binding": "COUNCIL_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "council",
-      "kind": "singleton"
+    nodeId: "do:ClosuresOrbObject",
+    label: "ClosuresOrb (School Closures + Town Notices)",
+    className: "ClosuresOrbObject",
+    binding: "CLOSURES_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "closures",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "council",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls St. John's City Council meetings and agenda metadata from eSCRIBE and retains historical meeting records in SQLite.",
-    "schedule": "jobs",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "closures",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Tracks Newfoundland school closures and municipal storm notices for the Where the Plow storm summary.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "council_meetings",
-        "columns": [
+        name: "school_closures",
+        columns: [
           {
-            "name": "meeting_id",
-            "type": "text",
-            "pk": true
+            name: "school_name",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": true
+            name: "town",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
+            name: "started_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "gone_at",
-            "type": "integer",
-            "pk": false
+            name: "status",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "content_hash",
-            "type": "text",
-            "pk": false
+            name: "notes",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "title",
-            "type": "text",
-            "pk": false
+            name: "region",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "meeting_type",
-            "type": "text",
-            "pk": false
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "start_at",
-            "type": "text",
-            "pk": false
+            name: "ended_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "town_notices",
+        columns: [
+          {
+            name: "url",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "end_at",
-            "type": "text",
-            "pk": false
+            name: "source",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "location",
-            "type": "text",
-            "pk": false
+            name: "title",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "has_agenda",
-            "type": "integer",
-            "pk": false
+            name: "published_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "url",
-            "type": "text",
-            "pk": false
+            name: "storm",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "lat",
-            "type": "real",
-            "pk": false
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
           },
-          {
-            "name": "lon",
-            "type": "real",
-            "pk": false
-          }
-        ]
-      }
+        ],
+      },
     ],
-    "jobs": [
+    jobs: [
       {
-        "name": "poll",
-        "everyMs": 21600000,
-        "calls": "ext:stjohns_council"
-      }
-    ]
-  },
-  {
-    "nodeId": "do:FoodOrbObject",
-    "label": "FoodOrb (Service NL Food Inspections)",
-    "className": "FoodOrbObject",
-    "binding": "FOOD_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "food",
-      "kind": "singleton"
-    },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "food",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls Service NL public food premises inspection report metadata and retains an indexed archive in SQLite.",
-    "schedule": "jobs",
-    "tables": [
+        name: "schools",
+        everyMs: 300000,
+        calls: "ext:closures",
+      },
       {
-        "name": "food_inspections",
-        "columns": [
-          {
-            "name": "report_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "location",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "region",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "report_url",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "lat",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "lon",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
+        name: "notices",
+        everyMs: 900000,
+        calls: "ext:closures",
+      },
     ],
-    "jobs": [
-      {
-        "name": "poll",
-        "everyMs": 86400000,
-        "calls": "ext:gov_nl"
-      }
-    ]
   },
   {
-    "nodeId": "do:RoadsOrbObject",
-    "label": "RoadsOrb (511 NL Road Conditions + Events)",
-    "className": "RoadsOrbObject",
-    "binding": "ROADS_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "roads",
-      "kind": "singleton"
+    nodeId: "do:TransitOrbObject",
+    label: "TransitOrb (Metrobus Positions + History)",
+    className: "TransitOrbObject",
+    binding: "TRANSIT_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "metrobus",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "roads",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls 511 NL winter highway conditions and road events with state-change / appearance-span history in SQLite.",
-    "schedule": "jobs",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "transit",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls Metrobus FleetView bus positions and GTFS route shapes, tracks schedule lateness, and archives old positions to R2.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "road_conditions",
-        "columns": [
+        name: "bus_routes",
+        columns: [
           {
-            "name": "segment_id",
-            "type": "integer",
-            "pk": true
+            name: "route_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": true
+            name: "short_name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
+            name: "long_name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "gone_at",
-            "type": "integer",
-            "pk": false
+            name: "color",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "content_hash",
-            "type": "text",
-            "pk": false
+            name: "url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "roadway",
-            "type": "text",
-            "pk": false
+            name: "shape",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "location",
-            "type": "text",
-            "pk": false
+            name: "synced_at",
+            type: "integer",
+            pk: false,
           },
-          {
-            "name": "area",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "condition",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "level",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "secondary_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "visibility",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "coordinates_json",
-            "type": "text",
-            "pk": false
-          }
-        ]
+        ],
       },
       {
-        "name": "road_events",
-        "columns": [
+        name: "bus_positions",
+        columns: [
           {
-            "name": "event_id",
-            "type": "integer",
-            "pk": true
+            name: "vehicle_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": true
+            name: "observed_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
+            name: "route_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "gone_at",
-            "type": "integer",
-            "pk": false
+            name: "lng",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "content_hash",
-            "type": "text",
-            "pk": false
+            name: "lat",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "kind",
-            "type": "text",
-            "pk": false
+            name: "heading",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "subtype",
-            "type": "text",
-            "pk": false
+            name: "speed",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "roadway",
-            "type": "text",
-            "pk": false
+            name: "mins_off",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "bus_polls",
+        columns: [
+          {
+            name: "polled_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "description",
-            "type": "text",
-            "pk": false
+            name: "buses",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "comment",
-            "type": "text",
-            "pk": false
+            name: "late",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "severity",
-            "type": "text",
-            "pk": false
+            name: "early",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "closure",
-            "type": "integer",
-            "pk": false
+            name: "mins_late_total",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "bus_archives",
+        columns: [
+          {
+            name: "archive_day",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "starts_at",
-            "type": "integer",
-            "pk": false
+            name: "r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "ends_at",
-            "type": "integer",
-            "pk": false
+            name: "position_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
+            name: "archived_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "bus_bulletins",
+        columns: [
+          {
+            name: "bulletin_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "lng",
-            "type": "real",
-            "pk": false
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "lat",
-            "type": "real",
-            "pk": false
-          }
-        ]
-      }
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gone_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content_hash",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "title",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "body",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "url",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
     ],
-    "jobs": [
+    jobs: [
       {
-        "name": "conditions",
-        "everyMs": 300000,
-        "calls": "ext:nl511"
+        name: "poll",
+        everyMs: 20000,
+        calls: "ext:metrobus",
       },
       {
-        "name": "events",
-        "everyMs": 300000,
-        "calls": "ext:nl511"
-      }
-    ]
-  },
-  {
-    "nodeId": "do:FerriesOrbObject",
-    "label": "FerriesOrb (511 NL Provincial Ferries)",
-    "className": "FerriesOrbObject",
-    "binding": "FERRIES_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "ferries",
-      "kind": "singleton"
-    },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "ferries",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls 511 NL provincial ferry terminal statuses with status-change span history in SQLite.",
-    "schedule": "jobs",
-    "tables": [
+        name: "routes",
+        everyMs: 86400000,
+        calls: "ext:metrobus",
+      },
       {
-        "name": "ferry_statuses",
-        "columns": [
-          {
-            "name": "terminal_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "gone_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "content_hash",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "port",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "service",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "status",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "level",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "details",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "schedule_url",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "lng",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "lat",
-            "type": "real",
-            "pk": false
-          }
-        ]
-      }
+        name: "bulletins",
+        everyMs: 900000,
+        calls: "ext:metrobus",
+      },
+      {
+        name: "archive",
+        everyMs: 21600000,
+        calls: null,
+      },
     ],
-    "jobs": [
-      {
-        "name": "poll",
-        "everyMs": 300000,
-        "calls": "ext:nl511"
-      }
-    ]
   },
   {
-    "nodeId": "do:FourmOrbObject",
-    "label": "FourmOrb (4orm Community Forum, Profiles, Chat)",
-    "className": "FourmOrbObject",
-    "binding": "FOURM_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "fourm",
-      "kind": "singleton"
+    nodeId: "do:MarineOrbObject",
+    label: "MarineOrb (CHS Tides + SmartAtlantic Buoys)",
+    className: "MarineOrbObject",
+    binding: "MARINE_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "marine",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "fourm",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Hosts 4orm community forum threads, posts, realtime chat, personal pages, invites, and moderation.",
-    "schedule": "none",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "marine",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls CHS IWLS harbour tides and SmartAtlantic ERDDAP ocean buoys, keeping 14-day hot SQLite observations and daily gzipped NDJSON archives in R2.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "fourm_site_settings",
-        "columns": [
+        name: "tide_stations",
+        columns: [
           {
-            "name": "id",
-            "type": "integer",
-            "pk": true
+            name: "station_code",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "banner_enabled",
-            "type": "integer",
-            "pk": false
+            name: "station_id",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "banner_html",
-            "type": "text",
-            "pk": false
+            name: "name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "banner_css",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lon",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "latest_meters",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "latest_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "trend",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "extremes_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "fourm_users",
-        "columns": [
+        name: "tide_obs",
+        columns: [
           {
-            "name": "id",
-            "type": "integer",
-            "pk": true
+            name: "station_code",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "did",
-            "type": "text",
-            "pk": false
+            name: "observed_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "username",
-            "type": "text",
-            "pk": false
+            name: "meters",
+            type: "real",
+            pk: false,
           },
-          {
-            "name": "display_name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "content",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "content_format",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "avatar_media_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "custom_css",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "custom_html",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "layout",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "guestbook_css",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "guestbook_html",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "counter_css",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "counter_html",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "in_webring",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "status_emoji",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "status_text",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "status_updated_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "status_css",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "status_html",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "player_css",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "player_html",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "forum_signature",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "is_admin",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "has_accepted_trust",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "notifications_enabled",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "watch_all_threads",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "is_disabled",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "invited_by_user_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "invite_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
+        ],
       },
       {
-        "name": "fourm_invites",
-        "columns": [
+        name: "buoys",
+        columns: [
           {
-            "name": "id",
-            "type": "integer",
-            "pk": true
+            name: "buoy_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "code",
-            "type": "text",
-            "pk": false
+            name: "name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "created_by_user_id",
-            "type": "integer",
-            "pk": false
+            name: "lat",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "used_by_user_id",
-            "type": "integer",
-            "pk": false
+            name: "lon",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "max_uses",
-            "type": "integer",
-            "pk": false
+            name: "observed_at",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "uses_count",
-            "type": "integer",
-            "pk": false
+            name: "wave_ht_sig_m",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "expires_at",
-            "type": "text",
-            "pk": false
+            name: "wave_ht_max_m",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "disabled",
-            "type": "integer",
-            "pk": false
+            name: "wave_dir_deg",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
+            name: "curr_spd_ms",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "used_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "curr_dir_deg",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wind_spd_ms",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "wind_dir_deg",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "surface_temp_c",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "air_temp_c",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "url",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "fourm_media",
-        "columns": [
+        name: "buoy_obs",
+        columns: [
           {
-            "name": "id",
-            "type": "integer",
-            "pk": true
+            name: "buoy_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "user_id",
-            "type": "integer",
-            "pk": false
+            name: "observed_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "storage_path",
-            "type": "text",
-            "pk": false
+            name: "wave_ht_sig_m",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "mime_type",
-            "type": "text",
-            "pk": false
+            name: "wave_ht_max_m",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "width",
-            "type": "integer",
-            "pk": false
+            name: "wave_dir_deg",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "height",
-            "type": "integer",
-            "pk": false
+            name: "curr_spd_ms",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "size_bytes",
-            "type": "integer",
-            "pk": false
+            name: "curr_dir_deg",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "alt_text",
-            "type": "text",
-            "pk": false
+            name: "wind_spd_ms",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
+            name: "wind_dir_deg",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "surface_temp_c",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "air_temp_c",
+            type: "real",
+            pk: false,
+          },
+        ],
       },
       {
-        "name": "fourm_pages",
-        "columns": [
+        name: "marine_archives",
+        columns: [
           {
-            "name": "id",
-            "type": "integer",
-            "pk": true
+            name: "stream",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "user_id",
-            "type": "integer",
-            "pk": false
+            name: "archive_day",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "slug",
-            "type": "text",
-            "pk": false
+            name: "r2_key",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "title",
-            "type": "text",
-            "pk": false
+            name: "row_count",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "content",
-            "type": "text",
-            "pk": false
+            name: "archived_at",
+            type: "integer",
+            pk: false,
           },
-          {
-            "name": "content_format",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "layout",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "is_public",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
+        ],
       },
-      {
-        "name": "fourm_profile_cards",
-        "columns": [
-          {
-            "name": "user_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "headline",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "content",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "content_format",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "accent_color",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "border_style",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "card_css",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fourm_visitor_counters",
-        "columns": [
-          {
-            "name": "user_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "total_views",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fourm_guestbook_entries",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "user_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "author_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "message",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fourm_playlist_items",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "user_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "media_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "position",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "title",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fourm_forum_threads",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "author_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "title",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "custom_css",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "custom_html",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "is_pinned",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "is_locked",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "reply_count",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "last_reply_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "last_reply_by_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fourm_forum_posts",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "thread_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "author_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "content",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "content_format",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "quoted_post_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "quoted_content",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "quoted_content_format",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "quoted_author",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "is_edited",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fourm_thread_watchers",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "user_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "thread_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fourm_chat_messages",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "author_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "message",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "orbit_tuples",
-        "columns": [
-          {
-            "name": "object_type",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "object_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "relation",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_type",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_relation",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "created_by",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "orbit_audit_log",
-        "columns": [
-          {
-            "name": "audit_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "actor_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "action",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "entity_kind",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "scope_type",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "scope_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "reason",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "before_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "after_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": []
-  },
-  {
-    "nodeId": "do:ListsOrbObject",
-    "label": "ListsOrb (Mailing Lists, Subscriptions, Campaigns)",
-    "className": "ListsOrbObject",
-    "binding": "LISTS_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "lists",
-      "kind": "singleton"
-    },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "lists",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Unified mailing list hub for double opt-in subscriptions, deduplicated subscribers, campaigns, and Nightmail audience sync.",
-    "schedule": "none",
-    "tables": [
+    jobs: [
       {
-        "name": "lists",
-        "columns": [
-          {
-            "name": "list_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "description",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "from_email",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "from_name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "nightmail_list_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "default_consent_source",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "public_signup",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "tides",
+        everyMs: 900000,
+        calls: "ext:marine",
       },
       {
-        "name": "list_subscribers",
-        "columns": [
-          {
-            "name": "subscriber_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "email",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "display_name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "nightmail_contact_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "buoys",
+        everyMs: 1800000,
+        calls: "ext:marine",
       },
       {
-        "name": "list_subscriptions",
-        "columns": [
-          {
-            "name": "subscription_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "list_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "subscriber_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "state",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "confirm_token",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "unsubscribe_token",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "consent_source",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "note",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "metadata_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "confirmed_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "unsubscribed_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "archive",
+        everyMs: 21600000,
+        calls: null,
       },
-      {
-        "name": "list_campaigns",
-        "columns": [
-          {
-            "name": "campaign_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "list_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "subject",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "body",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "state",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "consent_source",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "nightmail_campaign_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "recipient_count",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "last_error",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_by",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "sent_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "list_audit_log",
-        "columns": [
-          {
-            "name": "audit_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "list_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "actor_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "action",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "target_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "detail_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "orbit_tuples",
-        "columns": [
-          {
-            "name": "object_type",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "object_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "relation",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_type",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_relation",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "created_by",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "orbit_audit_log",
-        "columns": [
-          {
-            "name": "audit_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "actor_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "action",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "entity_kind",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "scope_type",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "scope_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "reason",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "before_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "after_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": []
   },
   {
-    "nodeId": "do:FireOrbObject",
-    "label": "FireOrb (Blocklists, Tripwire Bans, Allow List)",
-    "className": "FireOrbObject",
-    "binding": "FIRE_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "fire",
-      "kind": "singleton"
+    nodeId: "do:FuelOrbObject",
+    label: "FuelOrb (NL PUB Regulated Fuel Prices)",
+    className: "FuelOrbObject",
+    binding: "FUEL_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "fuel",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "fire",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Edge firewall managing Spamhaus/blocklist feeds, tripwire IP bans, and operator allow lists.",
-    "schedule": "jobs",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "fuel",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls NL Public Utilities Board weekly maximum petroleum prices and retains the complete historical price series in SQLite.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "fire_settings",
-        "columns": [
+        name: "fuel_prices",
+        columns: [
           {
-            "name": "key",
-            "type": "text",
-            "pk": true
+            name: "effective_date",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "value",
-            "type": "text",
-            "pk": false
+            name: "product_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "label",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "zone",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "cents_per_litre",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "excludes_taxes",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "pdf_url",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "observed_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
-      {
-        "name": "fire_feeds",
-        "columns": [
-          {
-            "name": "feed_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "cidrs",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "entries",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "fetched_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "ok_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "error",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fire_bans",
-        "columns": [
-          {
-            "name": "ip_key",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "ip",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "reason",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "path",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "user_agent",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "hits",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "expires_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fire_allow",
-        "columns": [
-          {
-            "name": "cidr",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "note",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "fire_hits",
-        "columns": [
-          {
-            "name": "day",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "rule",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "action",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "count",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": [
+    jobs: [
       {
-        "name": "prune",
-        "everyMs": 300000,
-        "calls": null
+        name: "poll",
+        everyMs: 21600000,
+        calls: "ext:pub_nl",
       },
-      {
-        "name": "feeds",
-        "everyMs": 3600000,
-        "calls": "ext:blocklists"
-      }
-    ]
-  },
-  {
-    "nodeId": "do:ArtbinOrbObject",
-    "label": "ArtbinOrb (Game Asset & Texture Archive)",
-    "className": "ArtbinOrbObject",
-    "binding": "ARTBIN_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "artbin",
-      "kind": "singleton"
-    },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "artbin",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Game asset archive, folder organizer, tagging, and R2 media store for artbin.harrhy.xyz.",
-    "schedule": "none",
-    "tables": [
-      {
-        "name": "artbin_folders",
-        "columns": [
-          {
-            "name": "id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "slug",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "description",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "preview_path",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "parent_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "owner_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "file_count",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "artbin_files",
-        "columns": [
-          {
-            "name": "id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "path",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "ext",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "mime_type",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "size",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "kind",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "width",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "height",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "has_preview",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "folder_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "uploader_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "source",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "source_archive",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "sha256",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "status",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "artbin_tags",
-        "columns": [
-          {
-            "name": "id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "slug",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "artbin_file_tags",
-        "columns": [
-          {
-            "name": "file_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "tag_id",
-            "type": "text",
-            "pk": true
-          }
-        ]
-      }
     ],
-    "jobs": []
   },
   {
-    "nodeId": "do:AwsOrbObject",
-    "label": "AwsOrb (AWS Billing & Lambda Canary)",
-    "className": "AwsOrbObject",
-    "binding": "AWS_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "aws",
-      "kind": "singleton"
+    nodeId: "do:CouncilOrbObject",
+    label: "CouncilOrb (St. John's City Council)",
+    className: "CouncilOrbObject",
+    binding: "COUNCIL_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "council",
+      kind: "singleton",
     },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "aws",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Polls free-tier AWS CloudWatch EstimatedCharges via keyless OIDC STS and monitors the aws.harrhy.xyz Lambda canary.",
-    "schedule": "jobs",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "council",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls St. John's City Council meetings and agenda metadata from eSCRIBE and retains historical meeting records in SQLite.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "aws_billing_readings",
-        "columns": [
+        name: "council_meetings",
+        columns: [
           {
-            "name": "id",
-            "type": "integer",
-            "pk": true
+            name: "meeting_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "month",
-            "type": "text",
-            "pk": false
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
           },
           {
-            "name": "account_id",
-            "type": "text",
-            "pk": false
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "service_name",
-            "type": "text",
-            "pk": false
+            name: "gone_at",
+            type: "integer",
+            pk: false,
           },
           {
-            "name": "currency",
-            "type": "text",
-            "pk": false
+            name: "content_hash",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "estimated_usd",
-            "type": "real",
-            "pk": false
+            name: "title",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "first_seen_at",
-            "type": "integer",
-            "pk": false
+            name: "meeting_type",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "last_seen_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "start_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "end_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "location",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "has_agenda",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "url",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lon",
+            type: "real",
+            pk: false,
+          },
+        ],
       },
-      {
-        "name": "aws_canary_checks",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "checked_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "ok",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "status",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "latency_ms",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "region",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "cold_start",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "error",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "aws_spend_alerts",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "alerted_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "month",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "total_usd",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "delta_24h_usd",
-            "type": "real",
-            "pk": false
-          },
-          {
-            "name": "reason",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "email_sent",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": [
+    jobs: [
       {
-        "name": "poll",
-        "everyMs": 21600000,
-        "calls": "ext:aws"
-      }
-    ]
-  },
-  {
-    "nodeId": "do:SluggersDirectoryOrbObject",
-    "label": "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
-    "className": "SluggersDirectoryOrbObject",
-    "binding": "SLUGGERS_DIRECTORY_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "directory",
-      "kind": "singleton"
-    },
-    "sqliteScope": "singleton DO SQLite",
-    "telemetryId": "sluggers_directory",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": "sluggers-dir",
-    "cliAliases": [],
-    "doc": "Registry of Sluggers leagues, per-user league memberships, and league-scoped invite codes.",
-    "schedule": "none",
-    "tables": [
-      {
-        "name": "sluggers_leagues",
-        "columns": [
-          {
-            "name": "slug",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "description",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "visibility",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "emoji",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "theme",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "latest_season_number",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "latest_season_state",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "latest_season_started_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "latest_season_ended_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "owner_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "teams_count",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "matches_count",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+        name: "poll",
+        everyMs: 21600000,
+        calls: "ext:stjohns_council",
       },
-      {
-        "name": "sluggers_memberships",
-        "columns": [
-          {
-            "name": "did",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "league_slug",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "role",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "handle",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "joined_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_invites",
-        "columns": [
-          {
-            "name": "code",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "league_slug",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "role",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_by_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "expires_at",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "claimed_by_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "claimed_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "orbit_tuples",
-        "columns": [
-          {
-            "name": "object_type",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "object_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "relation",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_type",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_relation",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "created_by",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "orbit_audit_log",
-        "columns": [
-          {
-            "name": "audit_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "actor_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "action",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "entity_kind",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "scope_type",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "scope_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "reason",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "before_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "after_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": []
   },
   {
-    "nodeId": "do:SluggersOrbObject",
-    "label": "SluggersOrb (Per-League Baseball Scorebook & Archive)",
-    "className": "SluggersOrbObject",
-    "binding": "SLUGGERS_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "prefix": "league:",
-      "param": "leagueSlug",
-      "kind": "keyed"
+    nodeId: "do:FoodOrbObject",
+    label: "FoodOrb (Service NL Food Inspections)",
+    className: "FoodOrbObject",
+    binding: "FOOD_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "food",
+      kind: "singleton",
     },
-    "sqliteScope": "per-league DO SQLite",
-    "telemetryId": "sluggers",
-    "pluginId": null,
-    "callable": true,
-    "cliCommand": "sluggers",
-    "cliAliases": [],
-    "doc": "Multi-tenant per-league Mario Super Sluggers archive, custom Mii/character stat catalog, frozen match lineups & box scores, chemistry, trades, and draft history.",
-    "schedule": "none",
-    "tables": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "food",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls Service NL public food premises inspection report metadata and retains an indexed archive in SQLite.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "sluggers_league_meta",
-        "columns": [
+        name: "food_inspections",
+        columns: [
           {
-            "name": "slug",
-            "type": "text",
-            "pk": true
+            name: "report_id",
+            type: "text",
+            pk: true,
           },
           {
-            "name": "name",
-            "type": "text",
-            "pk": false
+            name: "name",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "visibility",
-            "type": "text",
-            "pk": false
+            name: "location",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "emoji",
-            "type": "text",
-            "pk": false
+            name: "region",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "theme",
-            "type": "text",
-            "pk": false
+            name: "report_url",
+            type: "text",
+            pk: false,
           },
           {
-            "name": "imported_at",
-            "type": "integer",
-            "pk": false
+            name: "lat",
+            type: "real",
+            pk: false,
           },
           {
-            "name": "updated_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
+            name: "lon",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
       },
-      {
-        "name": "sluggers_users",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "role",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "did",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_seasons",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "state",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "started_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "ended_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "current_drafting_user_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "draft_timer_started_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "draft_timer_paused_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "draft_timer_duration",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_users_seasons",
-        "columns": [
-          {
-            "name": "user_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "drafting_turn",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_conferences",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "color",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_teams",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "color",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "user_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "abbreviation",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "captain_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "conference_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "final_rank",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "looking_for",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "willing_to_trade",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_stats",
-        "columns": [
-          {
-            "name": "character",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "character_class",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "captain",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "throwing_arm",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "batting_stance",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "ability",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "weight",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "hitting_trajectory",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "slap_hit_contact_size",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "charge_hit_contact_size",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "slap_hit_power",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "charge_hit_power",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "bunting",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "speed",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "throwing_speed",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "fielding",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "curveball_speed",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "fastball_speed",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "curve",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "stamina",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "pitching_css",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "batting_css",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "fielding_css",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "speed_css",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_chemistry",
-        "columns": [
-          {
-            "name": "character1",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "character2",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "relationship",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_players",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "team_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "stats_character",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "sort_position",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "image_url",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_team_lineup",
-        "columns": [
-          {
-            "name": "player_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "fielding_position",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "batting_order",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "is_starred",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_match_days",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "date",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "order_in_season",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_match_locations",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "name",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_matches",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "match_day_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "order_in_day",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "stage",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "label",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "team_a_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "team_b_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "location_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "state",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "scheduled_date",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "team_a_score",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "team_b_score",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "video_url",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_match_batting_orders",
-        "columns": [
-          {
-            "name": "match_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "team_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "player_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "batting_order",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "fielding_position",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "is_starred",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_match_player_stats",
-        "columns": [
-          {
-            "name": "match_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "player_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "team_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "plate_appearances",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "hits",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "home_runs",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "outs",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "rbi",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "innings_pitched_whole",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "innings_pitched_partial",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "strikeouts",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "earned_runs",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "putouts",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "assists",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "double_plays",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "triple_plays",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "errors",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_season_player_stats",
-        "columns": [
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "player_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "team_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "games_played",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "plate_appearances",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "runs",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "hits",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "home_runs",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "outs",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "rbi",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "steals",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "innings_pitched_whole",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "innings_pitched_partial",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "games_pitched",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "strikeouts",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "walks",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "earned_runs",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "putouts",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "assists",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "double_plays",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "triple_plays",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "buddy_jump_outs",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "errors",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "hit_by_obstacles",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "mvps",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_events",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "event_type",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "actor_user_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "payload_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_trades",
-        "columns": [
-          {
-            "name": "id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "week",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "from_user_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "to_user_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "status",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "note",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "updated_at",
-            "type": "text",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_trade_players",
-        "columns": [
-          {
-            "name": "trade_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "player_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "from_team_id",
-            "type": "integer",
-            "pk": false
-          },
-          {
-            "name": "to_team_id",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "sluggers_draft_pre_moves",
-        "columns": [
-          {
-            "name": "season_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "user_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "player_id",
-            "type": "integer",
-            "pk": true
-          },
-          {
-            "name": "position",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "orbit_tuples",
-        "columns": [
-          {
-            "name": "object_type",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "object_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "relation",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_type",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "subject_relation",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "created_by",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      },
-      {
-        "name": "orbit_audit_log",
-        "columns": [
-          {
-            "name": "audit_id",
-            "type": "text",
-            "pk": true
-          },
-          {
-            "name": "actor_did",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "action",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "entity_kind",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "entity_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "scope_type",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "scope_id",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "reason",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "before_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "after_json",
-            "type": "text",
-            "pk": false
-          },
-          {
-            "name": "created_at",
-            "type": "integer",
-            "pk": false
-          }
-        ]
-      }
     ],
-    "jobs": []
+    jobs: [
+      {
+        name: "poll",
+        everyMs: 86400000,
+        calls: "ext:gov_nl",
+      },
+    ],
   },
   {
-    "nodeId": "do:StorageOrbObject",
-    "label": "StorageOrb (Daily Bucket Ownership & Drift Auditor)",
-    "className": "StorageOrbObject",
-    "binding": "STORAGE_ORBS",
-    "worker": "hub",
-    "instancing": {
-      "name": "storage",
-      "kind": "singleton"
+    nodeId: "do:RoadsOrbObject",
+    label: "RoadsOrb (511 NL Road Conditions + Events)",
+    className: "RoadsOrbObject",
+    binding: "ROADS_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "roads",
+      kind: "singleton",
     },
-    "sqliteScope": "zero-table singleton DO (alarm state only)",
-    "telemetryId": "storage",
-    "pluginId": null,
-    "callable": false,
-    "cliCommand": null,
-    "cliAliases": [],
-    "doc": "Runs the daily storage integrity audit across Hub VPS R2 buckets and logs StorageDriftError wide events to Infra when DB/R2 drift occurs.",
-    "schedule": "jobs",
-    "tables": [],
-    "jobs": [
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "roads",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls 511 NL winter highway conditions and road events with state-change / appearance-span history in SQLite.",
+    schedule: "jobs",
+    tables: [
       {
-        "name": "audit",
-        "everyMs": 86400000,
-        "calls": null
-      }
-    ]
-  }
+        name: "road_conditions",
+        columns: [
+          {
+            name: "segment_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gone_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content_hash",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "roadway",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "location",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "area",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "condition",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "level",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "secondary_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "visibility",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "coordinates_json",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "road_events",
+        columns: [
+          {
+            name: "event_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gone_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content_hash",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "subtype",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "roadway",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "description",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "comment",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "severity",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "closure",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "starts_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "ends_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "lng",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "conditions",
+        everyMs: 300000,
+        calls: "ext:nl511",
+      },
+      {
+        name: "events",
+        everyMs: 300000,
+        calls: "ext:nl511",
+      },
+    ],
+  },
+  {
+    nodeId: "do:FerriesOrbObject",
+    label: "FerriesOrb (511 NL Provincial Ferries)",
+    className: "FerriesOrbObject",
+    binding: "FERRIES_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "ferries",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "ferries",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls 511 NL provincial ferry terminal statuses with status-change span history in SQLite.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "ferry_statuses",
+        columns: [
+          {
+            name: "terminal_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "gone_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content_hash",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "port",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "service",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "status",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "level",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "details",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "schedule_url",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "lng",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "lat",
+            type: "real",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "poll",
+        everyMs: 300000,
+        calls: "ext:nl511",
+      },
+    ],
+  },
+  {
+    nodeId: "do:FourmOrbObject",
+    label: "FourmOrb (4orm Community Forum, Profiles, Chat)",
+    className: "FourmOrbObject",
+    binding: "FOURM_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "fourm",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "fourm",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Hosts 4orm community forum threads, posts, realtime chat, personal pages, invites, and moderation.",
+    schedule: "none",
+    tables: [
+      {
+        name: "fourm_site_settings",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "banner_enabled",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "banner_html",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "banner_css",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_users",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "username",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "display_name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "content",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "content_format",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "avatar_media_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "custom_css",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "custom_html",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "layout",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "guestbook_css",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "guestbook_html",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "counter_css",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "counter_html",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "in_webring",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "status_emoji",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "status_text",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "status_updated_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "status_css",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "status_html",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "player_css",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "player_html",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "forum_signature",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "is_admin",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "has_accepted_trust",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "notifications_enabled",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "watch_all_threads",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "is_disabled",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "invited_by_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "invite_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_invites",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "code",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_by_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "used_by_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "max_uses",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "uses_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "expires_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "disabled",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "used_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_media",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "storage_path",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "mime_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "width",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "height",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "size_bytes",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "alt_text",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_pages",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "slug",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "title",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "content",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "content_format",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "layout",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "is_public",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_profile_cards",
+        columns: [
+          {
+            name: "user_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "headline",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "content",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "content_format",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "accent_color",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "border_style",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "card_css",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_visitor_counters",
+        columns: [
+          {
+            name: "user_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "total_views",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_guestbook_entries",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "author_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "message",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_playlist_items",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "media_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "position",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "title",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_forum_threads",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "author_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "title",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "custom_css",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "custom_html",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "is_pinned",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "is_locked",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "reply_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "last_reply_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "last_reply_by_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_forum_posts",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "thread_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "author_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "content",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "content_format",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "quoted_post_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "quoted_content",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "quoted_content_format",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "quoted_author",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "is_edited",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_thread_watchers",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "thread_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fourm_chat_messages",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "author_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "message",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_tuples",
+        columns: [
+          {
+            name: "object_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "object_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "created_by",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_audit_log",
+        columns: [
+          {
+            name: "audit_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "actor_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "action",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "before_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "after_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [],
+  },
+  {
+    nodeId: "do:ListsOrbObject",
+    label: "ListsOrb (Mailing Lists, Subscriptions, Campaigns)",
+    className: "ListsOrbObject",
+    binding: "LISTS_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "lists",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "lists",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Unified mailing list hub for double opt-in subscriptions, deduplicated subscribers, campaigns, and Nightmail audience sync.",
+    schedule: "none",
+    tables: [
+      {
+        name: "lists",
+        columns: [
+          {
+            name: "list_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "description",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "from_email",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "from_name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "nightmail_list_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "default_consent_source",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "public_signup",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "list_subscribers",
+        columns: [
+          {
+            name: "subscriber_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "email",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "display_name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "nightmail_contact_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "list_subscriptions",
+        columns: [
+          {
+            name: "subscription_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "list_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "subscriber_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "confirm_token",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "unsubscribe_token",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "consent_source",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "note",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "metadata_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "confirmed_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "unsubscribed_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "list_campaigns",
+        columns: [
+          {
+            name: "campaign_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "list_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "subject",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "body",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "consent_source",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "nightmail_campaign_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "recipient_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "last_error",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_by",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "sent_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "list_audit_log",
+        columns: [
+          {
+            name: "audit_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "list_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "actor_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "action",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "target_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "detail_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_tuples",
+        columns: [
+          {
+            name: "object_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "object_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "created_by",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_audit_log",
+        columns: [
+          {
+            name: "audit_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "actor_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "action",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "before_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "after_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [],
+  },
+  {
+    nodeId: "do:FireOrbObject",
+    label: "FireOrb (Blocklists, Tripwire Bans, Allow List)",
+    className: "FireOrbObject",
+    binding: "FIRE_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "fire",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "fire",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Edge firewall managing Spamhaus/blocklist feeds, tripwire IP bans, and operator allow lists.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "fire_settings",
+        columns: [
+          {
+            name: "key",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "value",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fire_feeds",
+        columns: [
+          {
+            name: "feed_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "cidrs",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entries",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "fetched_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "ok_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "error",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fire_bans",
+        columns: [
+          {
+            name: "ip_key",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "ip",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "path",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "user_agent",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "hits",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "expires_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fire_allow",
+        columns: [
+          {
+            name: "cidr",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "note",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "fire_hits",
+        columns: [
+          {
+            name: "day",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "rule",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "action",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "count",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "prune",
+        everyMs: 300000,
+        calls: null,
+      },
+      {
+        name: "feeds",
+        everyMs: 3600000,
+        calls: "ext:blocklists",
+      },
+    ],
+  },
+  {
+    nodeId: "do:ArtbinOrbObject",
+    label: "ArtbinOrb (Game Asset & Texture Archive)",
+    className: "ArtbinOrbObject",
+    binding: "ARTBIN_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "artbin",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "artbin",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Game asset archive, folder organizer, tagging, and R2 media store for artbin.harrhy.xyz.",
+    schedule: "none",
+    tables: [
+      {
+        name: "artbin_folders",
+        columns: [
+          {
+            name: "id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "slug",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "description",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "preview_path",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "parent_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "owner_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "file_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "artbin_files",
+        columns: [
+          {
+            name: "id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "path",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "ext",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "mime_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "size",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "width",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "height",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "has_preview",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "folder_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "uploader_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "source",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "source_archive",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "sha256",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "status",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "artbin_tags",
+        columns: [
+          {
+            name: "id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "slug",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "artbin_file_tags",
+        columns: [
+          {
+            name: "file_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "tag_id",
+            type: "text",
+            pk: true,
+          },
+        ],
+      },
+    ],
+    jobs: [],
+  },
+  {
+    nodeId: "do:AwsOrbObject",
+    label: "AwsOrb (AWS Billing & Lambda Canary)",
+    className: "AwsOrbObject",
+    binding: "AWS_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "aws",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "aws",
+    pluginId: null,
+    callable: true,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Polls free-tier AWS CloudWatch EstimatedCharges via keyless OIDC STS and monitors the aws.harrhy.xyz Lambda canary.",
+    schedule: "jobs",
+    tables: [
+      {
+        name: "aws_billing_readings",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "month",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "account_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "service_name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "currency",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "estimated_usd",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "first_seen_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "last_seen_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "aws_canary_checks",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "checked_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "ok",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "status",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "latency_ms",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "region",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "cold_start",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "error",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "aws_spend_alerts",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "alerted_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "month",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "total_usd",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "delta_24h_usd",
+            type: "real",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "email_sent",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [
+      {
+        name: "poll",
+        everyMs: 21600000,
+        calls: "ext:aws",
+      },
+    ],
+  },
+  {
+    nodeId: "do:SluggersDirectoryOrbObject",
+    label: "SluggersDirectoryOrb (League Registry, Memberships & Invites)",
+    className: "SluggersDirectoryOrbObject",
+    binding: "SLUGGERS_DIRECTORY_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "directory",
+      kind: "singleton",
+    },
+    sqliteScope: "singleton DO SQLite",
+    telemetryId: "sluggers_directory",
+    pluginId: null,
+    callable: true,
+    cliCommand: "sluggers-dir",
+    cliAliases: [],
+    doc: "Registry of Sluggers leagues, per-user league memberships, and league-scoped invite codes.",
+    schedule: "none",
+    tables: [
+      {
+        name: "sluggers_leagues",
+        columns: [
+          {
+            name: "slug",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "description",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "visibility",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "emoji",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "theme",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "latest_season_number",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "latest_season_state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "latest_season_started_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "latest_season_ended_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "owner_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "teams_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "matches_count",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_memberships",
+        columns: [
+          {
+            name: "did",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "league_slug",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "role",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "handle",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "joined_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_invites",
+        columns: [
+          {
+            name: "code",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "league_slug",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "role",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_by_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "expires_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "claimed_by_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "claimed_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_tuples",
+        columns: [
+          {
+            name: "object_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "object_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "created_by",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_audit_log",
+        columns: [
+          {
+            name: "audit_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "actor_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "action",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "before_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "after_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [],
+  },
+  {
+    nodeId: "do:SluggersOrbObject",
+    label: "SluggersOrb (Per-League Baseball Scorebook & Archive)",
+    className: "SluggersOrbObject",
+    binding: "SLUGGERS_ORBS",
+    worker: "hub",
+    instancing: {
+      prefix: "league:",
+      param: "leagueSlug",
+      kind: "keyed",
+    },
+    sqliteScope: "per-league DO SQLite",
+    telemetryId: "sluggers",
+    pluginId: null,
+    callable: true,
+    cliCommand: "sluggers",
+    cliAliases: [],
+    doc: "Multi-tenant per-league Mario Super Sluggers archive, custom Mii/character stat catalog, frozen match lineups & box scores, chemistry, trades, and draft history.",
+    schedule: "none",
+    tables: [
+      {
+        name: "sluggers_league_meta",
+        columns: [
+          {
+            name: "slug",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "visibility",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "emoji",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "theme",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "imported_at",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_users",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "role",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "did",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_seasons",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "started_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "ended_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "current_drafting_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "draft_timer_started_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "draft_timer_paused_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "draft_timer_duration",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_users_seasons",
+        columns: [
+          {
+            name: "user_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "drafting_turn",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_conferences",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "color",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_teams",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "color",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "abbreviation",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "captain_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "conference_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "final_rank",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "looking_for",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "willing_to_trade",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_stats",
+        columns: [
+          {
+            name: "character",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "character_class",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "captain",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "throwing_arm",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "batting_stance",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "ability",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "weight",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hitting_trajectory",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "slap_hit_contact_size",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "charge_hit_contact_size",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "slap_hit_power",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "charge_hit_power",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "bunting",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "speed",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "throwing_speed",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "fielding",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "curveball_speed",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "fastball_speed",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "curve",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "stamina",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "pitching_css",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "batting_css",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "fielding_css",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "speed_css",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_chemistry",
+        columns: [
+          {
+            name: "character1",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "character2",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "relationship",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_players",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "team_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "stats_character",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "sort_position",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "image_url",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_team_lineup",
+        columns: [
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "fielding_position",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "batting_order",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "is_starred",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_match_days",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "date",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "order_in_season",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_match_locations",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "name",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_matches",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "match_day_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "order_in_day",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "stage",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "label",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "team_a_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "team_b_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "location_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "state",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scheduled_date",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "team_a_score",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "team_b_score",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "video_url",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_match_batting_orders",
+        columns: [
+          {
+            name: "match_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "team_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "batting_order",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "fielding_position",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "is_starred",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_match_player_stats",
+        columns: [
+          {
+            name: "match_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "team_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "plate_appearances",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hits",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "home_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "outs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "rbi",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_whole",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_partial",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "strikeouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "earned_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "putouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "assists",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "double_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "triple_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "errors",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_season_player_stats",
+        columns: [
+          {
+            name: "season_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "team_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "games_played",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "plate_appearances",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hits",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "home_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "outs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "rbi",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "steals",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_whole",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "innings_pitched_partial",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "games_pitched",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "strikeouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "walks",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "earned_runs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "putouts",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "assists",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "double_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "triple_plays",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "buddy_jump_outs",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "errors",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "hit_by_obstacles",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "mvps",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_events",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "event_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "actor_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "payload_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_trades",
+        columns: [
+          {
+            name: "id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "season_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "week",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "from_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "to_user_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "status",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "note",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "updated_at",
+            type: "text",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_trade_players",
+        columns: [
+          {
+            name: "trade_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "from_team_id",
+            type: "integer",
+            pk: false,
+          },
+          {
+            name: "to_team_id",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "sluggers_draft_pre_moves",
+        columns: [
+          {
+            name: "season_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "user_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "player_id",
+            type: "integer",
+            pk: true,
+          },
+          {
+            name: "position",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_tuples",
+        columns: [
+          {
+            name: "object_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "object_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_type",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "subject_relation",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "created_by",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+      {
+        name: "orbit_audit_log",
+        columns: [
+          {
+            name: "audit_id",
+            type: "text",
+            pk: true,
+          },
+          {
+            name: "actor_did",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "action",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_kind",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "entity_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_type",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "scope_id",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "reason",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "before_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "after_json",
+            type: "text",
+            pk: false,
+          },
+          {
+            name: "created_at",
+            type: "integer",
+            pk: false,
+          },
+        ],
+      },
+    ],
+    jobs: [],
+  },
+  {
+    nodeId: "do:StorageOrbObject",
+    label: "StorageOrb (Daily Bucket Ownership & Drift Auditor)",
+    className: "StorageOrbObject",
+    binding: "STORAGE_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "storage",
+      kind: "singleton",
+    },
+    sqliteScope: "zero-table singleton DO (alarm state only)",
+    telemetryId: "storage",
+    pluginId: null,
+    callable: false,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Runs the daily storage integrity audit across Hub VPS R2 buckets and logs StorageDriftError wide events to Infra when DB/R2 drift occurs.",
+    schedule: "jobs",
+    tables: [],
+    jobs: [
+      {
+        name: "audit",
+        everyMs: 86400000,
+        calls: null,
+      },
+    ],
+  },
 ];
 
 export type OrbNodeId =

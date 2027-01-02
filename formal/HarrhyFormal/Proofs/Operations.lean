@@ -24,7 +24,7 @@ private def harbourOwnedTables : List TableSpec :=
   Data.Harbour.tableSpecs ++ Orbit.tableSpecs
 
 private def appendOnlyTables : List String :=
-  ["audit_log", "orbit_audit_log"]
+  (harbourOwnedTables.filter (·.appendOnly)).map (·.name)
 
 theorem harbour_ops_unique_names :
     uniqueOpNames harbourMutations = true := by decide

@@ -21,13 +21,13 @@ def orbitTuplesSpec : TableSpec :=
       ]
     pk := ["object_type", "object_id", "relation", "subject_type", "subject_id", "subject_relation"]
     indexes :=
-      [ { name := "idx_orbit_tuples_object", columns := ["object_type", "object_id", "relation"] }
-      , { name := "idx_orbit_tuples_subject", columns := ["subject_type", "subject_id", "relation"] }
+      [ { name := "idx_orbit_tuples_subject", columns := ["subject_type", "subject_id", "relation"] }
       ] }
 
 def orbitAuditLogSpec : TableSpec :=
   { name := "orbit_audit_log"
     tsIdent := "orbitAuditLog"
+    appendOnly := true
     columns :=
       [ { name := "audit_id", sqlType := .text }
       , { name := "actor_did", sqlType := .text }

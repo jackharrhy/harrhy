@@ -722,9 +722,12 @@ function buildEventWhere(filters: TelemetryQueryFilters): SQL | undefined {
   }
   if (filters.orb) {
     const { operationPrefix, peerService } = filters.orb;
-    const orbCond = operationPrefix
+    const escapedPrefix = operationPrefix
+      ? `${operationPrefix.replace(/[\\%_]/g, "\\$&")}%`
+      : null;
+    const orbCond = escapedPrefix
       ? or(
-          like(telemetryEvents.operation, `${operationPrefix}%`),
+          sql`${telemetryEvents.operation} LIKE ${escapedPrefix} ESCAPE '\\'`,
           eq(telemetryEvents.peer_service, peerService),
         )
       : eq(telemetryEvents.peer_service, peerService);

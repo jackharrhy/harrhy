@@ -253,7 +253,7 @@ def relations : List TableRelSpec :=
       label := "increments_daily_uniques", cardinality := .manyToMany, enforcedFk := false }
   , { fromTable := "error_issue_notes", fromCol := "fingerprint"
       toTable := "error_issues", toCol := "fingerprint"
-      label := "annotates_issue", cardinality := .oneToMany, enforcedFk := true }
+      label := "annotates_issue", cardinality := .oneToMany, enforcedFk := true, onDelete := some "cascade" }
   ]
 
 end HarrhyFormal.Data.Telemetry

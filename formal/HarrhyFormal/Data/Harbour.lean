@@ -33,7 +33,8 @@ def tableSpecs : List TableSpec :=
         , { name := "verified_by", sqlType := .text, notNull := false }
         , { name := "evidence_json", sqlType := .text, notNull := false }
         ]
-      pk := ["entity_id", "related_entity_id", "relation_kind"] }
+      pk := ["entity_id", "related_entity_id", "relation_kind"]
+      indexes := [{ name := "idx_harbour_entity_relations_related", columns := ["related_entity_id"] }] }
   , { name := "jobs"
       tsIdent := "harbourJobs"
       columns :=
@@ -72,7 +73,8 @@ def tableSpecs : List TableSpec :=
         , { name := "event_status", sqlType := .text }
         ]
       pk := ["event_id"]
-      uniqueCols := ["event_slug"] }
+      uniqueCols := ["event_slug"]
+      indexes := [{ name := "idx_harbour_events_organizer", columns := ["organizer_entity_id"] }] }
   , { name := "news_items"
       tsIdent := "harbourNewsItems"
       columns :=
@@ -88,7 +90,8 @@ def tableSpecs : List TableSpec :=
         , { name := "news_status", sqlType := .text }
         ]
       pk := ["news_id"]
-      uniqueCols := ["news_slug"] }
+      uniqueCols := ["news_slug"]
+      indexes := [{ name := "idx_harbour_news_items_entity", columns := ["entity_id"] }] }
   , { name := "tags"
       tsIdent := "harbourTags"
       columns :=
@@ -99,19 +102,23 @@ def tableSpecs : List TableSpec :=
   , { name := "entity_tags"
       tsIdent := "harbourEntityTags"
       columns := [{ name := "entity_id", sqlType := .text }, { name := "tag_slug", sqlType := .text }]
-      pk := ["entity_id", "tag_slug"] }
+      pk := ["entity_id", "tag_slug"]
+      indexes := [{ name := "idx_harbour_entity_tags_tag", columns := ["tag_slug"] }] }
   , { name := "job_tags"
       tsIdent := "harbourJobTags"
       columns := [{ name := "job_id", sqlType := .text }, { name := "tag_slug", sqlType := .text }]
-      pk := ["job_id", "tag_slug"] }
+      pk := ["job_id", "tag_slug"]
+      indexes := [{ name := "idx_harbour_job_tags_tag", columns := ["tag_slug"] }] }
   , { name := "event_tags"
       tsIdent := "harbourEventTags"
       columns := [{ name := "event_id", sqlType := .text }, { name := "tag_slug", sqlType := .text }]
-      pk := ["event_id", "tag_slug"] }
+      pk := ["event_id", "tag_slug"]
+      indexes := [{ name := "idx_harbour_event_tags_tag", columns := ["tag_slug"] }] }
   , { name := "news_tags"
       tsIdent := "harbourNewsTags"
       columns := [{ name := "news_id", sqlType := .text }, { name := "tag_slug", sqlType := .text }]
-      pk := ["news_id", "tag_slug"] }
+      pk := ["news_id", "tag_slug"]
+      indexes := [{ name := "idx_harbour_news_tags_tag", columns := ["tag_slug"] }] }
   , { name := "import_sources"
       tsIdent := "harbourImportSources"
       columns :=
@@ -124,7 +131,8 @@ def tableSpecs : List TableSpec :=
         , { name := "last_status", sqlType := .text, notNull := false }
         , { name := "last_error", sqlType := .text, notNull := false }
         ]
-      pk := ["source_id"] }
+      pk := ["source_id"]
+      indexes := [{ name := "idx_harbour_import_sources_entity", columns := ["entity_id"] }] }
   , { name := "imported_records"
       tsIdent := "harbourImportedRecords"
       columns :=
@@ -139,6 +147,7 @@ def tableSpecs : List TableSpec :=
       pk := ["source_id", "external_id"] }
   , { name := "audit_log"
       tsIdent := "harbourAuditLog"
+      appendOnly := true
       columns :=
         [ { name := "audit_id", sqlType := .text }
         , { name := "actor_did", sqlType := .text }
@@ -151,28 +160,29 @@ def tableSpecs : List TableSpec :=
         , { name := "after_json", sqlType := .text, notNull := false }
         , { name := "created_at", sqlType := .integer }
         ]
-      pk := ["audit_id"] }
+      pk := ["audit_id"]
+      indexes := [{ name := "idx_harbour_audit_log_scope_entity", columns := ["scope_entity_id"] }] }
   ]
 
 /-- All 16 enforced intra-Orb foreign keys (drives BOTH formal FK proofs AND Mermaid ER diagrams). -/
 def relations : List TableRelSpec :=
-  [ { fromTable := "entity_relations", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "subject" }
-  , { fromTable := "entity_relations", fromCol := "related_entity_id", toTable := "entities", toCol := "entity_id", label := "related" }
+  [ { fromTable := "entity_relations", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "subject", onDelete := some "cascade" }
+  , { fromTable := "entity_relations", fromCol := "related_entity_id", toTable := "entities", toCol := "entity_id", label := "related", onDelete := some "cascade" }
   -- `jobs.entity_id` can hold `pending-company:<slug>` for unapproved public submissions.
   , { fromTable := "jobs", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "posts", enforcedFk := false }
-  , { fromTable := "events", fromCol := "organizer_entity_id", toTable := "entities", toCol := "entity_id", label := "organizes" }
-  , { fromTable := "news_items", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "publishes" }
-  , { fromTable := "entity_tags", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "tagged" }
-  , { fromTable := "entity_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in" }
-  , { fromTable := "job_tags", fromCol := "job_id", toTable := "jobs", toCol := "job_id", label := "tagged" }
-  , { fromTable := "job_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in" }
-  , { fromTable := "event_tags", fromCol := "event_id", toTable := "events", toCol := "event_id", label := "tagged" }
-  , { fromTable := "event_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in" }
-  , { fromTable := "news_tags", fromCol := "news_id", toTable := "news_items", toCol := "news_id", label := "tagged" }
-  , { fromTable := "news_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in" }
-  , { fromTable := "import_sources", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "scraped_by" }
-  , { fromTable := "imported_records", fromCol := "source_id", toTable := "import_sources", toCol := "source_id", label := "tracks" }
-  , { fromTable := "audit_log", fromCol := "scope_entity_id", toTable := "entities", toCol := "entity_id", label := "scoped_to" }
+  , { fromTable := "events", fromCol := "organizer_entity_id", toTable := "entities", toCol := "entity_id", label := "organizes", onDelete := some "set null" }
+  , { fromTable := "news_items", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "publishes", onDelete := some "set null" }
+  , { fromTable := "entity_tags", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "tagged", onDelete := some "cascade" }
+  , { fromTable := "entity_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in", onDelete := some "cascade" }
+  , { fromTable := "job_tags", fromCol := "job_id", toTable := "jobs", toCol := "job_id", label := "tagged", onDelete := some "cascade" }
+  , { fromTable := "job_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in", onDelete := some "cascade" }
+  , { fromTable := "event_tags", fromCol := "event_id", toTable := "events", toCol := "event_id", label := "tagged", onDelete := some "cascade" }
+  , { fromTable := "event_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in", onDelete := some "cascade" }
+  , { fromTable := "news_tags", fromCol := "news_id", toTable := "news_items", toCol := "news_id", label := "tagged", onDelete := some "cascade" }
+  , { fromTable := "news_tags", fromCol := "tag_slug", toTable := "tags", toCol := "tag_slug", label := "in", onDelete := some "cascade" }
+  , { fromTable := "import_sources", fromCol := "entity_id", toTable := "entities", toCol := "entity_id", label := "scraped_by", onDelete := some "set null" }
+  , { fromTable := "imported_records", fromCol := "source_id", toTable := "import_sources", toCol := "source_id", label := "tracks", onDelete := some "cascade" }
+  , { fromTable := "audit_log", fromCol := "scope_entity_id", toTable := "entities", toCol := "entity_id", label := "scoped_to", onDelete := some "set null" }
   ]
 
 /-- Canonical Harbour ReBAC model (emitted directly to `packages/orbit/src/rebac-models.gen.ts`). -/

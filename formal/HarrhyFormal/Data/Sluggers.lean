@@ -55,7 +55,7 @@ def sluggersSeasonsSpec : TableSpec :=
       , { name := "draft_timer_duration", sqlType := .integer }
       ]
     pk := ["id"]
-    indexes := [] }
+    indexes := [{ name := "idx_sluggers_seasons_drafting_user", columns := ["current_drafting_user_id"] }] }
 
 def sluggersUsersSeasonsSpec : TableSpec :=
   { name := "sluggers_users_seasons"
@@ -66,7 +66,7 @@ def sluggersUsersSeasonsSpec : TableSpec :=
       , { name := "drafting_turn", sqlType := .integer }
       ]
     pk := ["user_id", "season_id"]
-    indexes := [] }
+    indexes := [{ name := "idx_sluggers_users_seasons_season", columns := ["season_id"] }] }
 
 def sluggersConferencesSpec : TableSpec :=
   { name := "sluggers_conferences"
@@ -78,7 +78,7 @@ def sluggersConferencesSpec : TableSpec :=
       , { name := "season_id", sqlType := .integer }
       ]
     pk := ["id"]
-    indexes := [] }
+    indexes := [{ name := "idx_sluggers_conferences_season", columns := ["season_id"] }] }
 
 def sluggersTeamsSpec : TableSpec :=
   { name := "sluggers_teams"
@@ -97,7 +97,12 @@ def sluggersTeamsSpec : TableSpec :=
       , { name := "willing_to_trade", sqlType := .text, notNull := false }
       ]
     pk := ["id"]
-    indexes := [] }
+    indexes :=
+      [ { name := "idx_sluggers_teams_season", columns := ["season_id"] }
+      , { name := "idx_sluggers_teams_user", columns := ["user_id"] }
+      , { name := "idx_sluggers_teams_captain", columns := ["captain_id"] }
+      , { name := "idx_sluggers_teams_conference", columns := ["conference_id"] }
+      ] }
 
 def sluggersStatsSpec : TableSpec :=
   { name := "sluggers_stats"
@@ -155,7 +160,10 @@ def sluggersPlayersSpec : TableSpec :=
       , { name := "image_url", sqlType := .text, notNull := false }
       ]
     pk := ["id"]
-    indexes := [] }
+    indexes :=
+      [ { name := "idx_sluggers_players_season", columns := ["season_id"] }
+      , { name := "idx_sluggers_players_team", columns := ["team_id"] }
+      ] }
 
 def sluggersTeamLineupSpec : TableSpec :=
   { name := "sluggers_team_lineup"
@@ -180,7 +188,7 @@ def sluggersMatchDaysSpec : TableSpec :=
       , { name := "season_id", sqlType := .integer }
       ]
     pk := ["id"]
-    indexes := [] }
+    indexes := [{ name := "idx_sluggers_match_days_season", columns := ["season_id"] }] }
 
 def sluggersMatchLocationsSpec : TableSpec :=
   { name := "sluggers_match_locations"
@@ -212,7 +220,13 @@ def sluggersMatchesSpec : TableSpec :=
       , { name := "video_url", sqlType := .text, notNull := false }
       ]
     pk := ["id"]
-    indexes := [] }
+    indexes :=
+      [ { name := "idx_sluggers_matches_season", columns := ["season_id"] }
+      , { name := "idx_sluggers_matches_match_day", columns := ["match_day_id"] }
+      , { name := "idx_sluggers_matches_team_a", columns := ["team_a_id"] }
+      , { name := "idx_sluggers_matches_team_b", columns := ["team_b_id"] }
+      , { name := "idx_sluggers_matches_location", columns := ["location_id"] }
+      ] }
 
 def sluggersMatchBattingOrdersSpec : TableSpec :=
   { name := "sluggers_match_batting_orders"
@@ -226,7 +240,10 @@ def sluggersMatchBattingOrdersSpec : TableSpec :=
       , { name := "is_starred", sqlType := .integer }
       ]
     pk := ["match_id", "team_id", "player_id"]
-    indexes := [] }
+    indexes :=
+      [ { name := "idx_sluggers_batting_orders_team", columns := ["team_id"] }
+      , { name := "idx_sluggers_batting_orders_player", columns := ["player_id"] }
+      ] }
 
 def sluggersMatchPlayerStatsSpec : TableSpec :=
   { name := "sluggers_match_player_stats"
@@ -251,7 +268,10 @@ def sluggersMatchPlayerStatsSpec : TableSpec :=
       , { name := "errors", sqlType := .integer, notNull := false }
       ]
     pk := ["match_id", "player_id"]
-    indexes := [] }
+    indexes :=
+      [ { name := "idx_sluggers_match_stats_player", columns := ["player_id"] }
+      , { name := "idx_sluggers_match_stats_team", columns := ["team_id"] }
+      ] }
 
 def sluggersEventsSpec : TableSpec :=
   { name := "sluggers_events"
@@ -265,7 +285,10 @@ def sluggersEventsSpec : TableSpec :=
       , { name := "created_at", sqlType := .text }
       ]
     pk := ["id"]
-    indexes := [{ name := "idx_sluggers_events_season", columns := ["season_id", "id"] }] }
+    indexes :=
+      [ { name := "idx_sluggers_events_season", columns := ["season_id", "id"] }
+      , { name := "idx_sluggers_events_actor", columns := ["actor_user_id"] }
+      ] }
 
 def sluggersTradesSpec : TableSpec :=
   { name := "sluggers_trades"
@@ -282,7 +305,11 @@ def sluggersTradesSpec : TableSpec :=
       , { name := "updated_at", sqlType := .text, notNull := false }
       ]
     pk := ["id"]
-    indexes := [] }
+    indexes :=
+      [ { name := "idx_sluggers_trades_season", columns := ["season_id"] }
+      , { name := "idx_sluggers_trades_from_user", columns := ["from_user_id"] }
+      , { name := "idx_sluggers_trades_to_user", columns := ["to_user_id"] }
+      ] }
 
 def sluggersTradePlayersSpec : TableSpec :=
   { name := "sluggers_trade_players"
@@ -294,7 +321,11 @@ def sluggersTradePlayersSpec : TableSpec :=
       , { name := "to_team_id", sqlType := .integer, notNull := false }
       ]
     pk := ["trade_id", "player_id"]
-    indexes := [] }
+    indexes :=
+      [ { name := "idx_sluggers_trade_players_player", columns := ["player_id"] }
+      , { name := "idx_sluggers_trade_players_from_team", columns := ["from_team_id"] }
+      , { name := "idx_sluggers_trade_players_to_team", columns := ["to_team_id"] }
+      ] }
 
 def sluggersDraftPreMovesSpec : TableSpec :=
   { name := "sluggers_draft_pre_moves"
@@ -307,7 +338,10 @@ def sluggersDraftPreMovesSpec : TableSpec :=
       ]
     pk := ["season_id", "user_id", "player_id"]
     indexes :=
-      [{ name := "idx_sluggers_pre_moves_order", columns := ["season_id", "user_id", "position"] }] }
+      [ { name := "idx_sluggers_pre_moves_order", columns := ["season_id", "user_id", "position"] }
+      , { name := "idx_sluggers_pre_moves_user", columns := ["user_id"] }
+      , { name := "idx_sluggers_pre_moves_player", columns := ["player_id"] }
+      ] }
 
 def sluggersSeasonPlayerStatsSpec : TableSpec :=
   { name := "sluggers_season_player_stats"
@@ -340,7 +374,10 @@ def sluggersSeasonPlayerStatsSpec : TableSpec :=
       , { name := "mvps", sqlType := .integer, notNull := false }
       ]
     pk := ["season_id", "player_id"]
-    indexes := [] }
+    indexes :=
+      [ { name := "idx_sluggers_season_stats_player", columns := ["player_id"] }
+      , { name := "idx_sluggers_season_stats_team", columns := ["team_id"] }
+      ] }
 
 /-- Tables owned by each per-league `SluggersOrb`. -/
 def tableSpecs : List TableSpec :=
@@ -372,7 +409,7 @@ def relations : List TableRelSpec :=
   , { fromTable := "sluggers_users_seasons", fromCol := "season_id", toTable := "sluggers_seasons", toCol := "id", label := "in_season", onDelete := some "cascade" }
   , { fromTable := "sluggers_conferences", fromCol := "season_id", toTable := "sluggers_seasons", toCol := "id", label := "in_season", onDelete := some "cascade" }
   , { fromTable := "sluggers_teams", fromCol := "season_id", toTable := "sluggers_seasons", toCol := "id", label := "in_season", onDelete := some "cascade" }
-  , { fromTable := "sluggers_teams", fromCol := "user_id", toTable := "sluggers_users", toCol := "id", label := "managed_by" }
+  , { fromTable := "sluggers_teams", fromCol := "user_id", toTable := "sluggers_users", toCol := "id", label := "managed_by", onDelete := some "restrict" }
   , { fromTable := "sluggers_teams", fromCol := "captain_id", toTable := "sluggers_players", toCol := "id", label := "captained_by", onDelete := some "set null" }
   , { fromTable := "sluggers_teams", fromCol := "conference_id", toTable := "sluggers_conferences", toCol := "id", label := "in_conference", onDelete := some "set null" }
   , { fromTable := "sluggers_players", fromCol := "season_id", toTable := "sluggers_seasons", toCol := "id", label := "in_season", onDelete := some "cascade" }
@@ -382,8 +419,8 @@ def relations : List TableRelSpec :=
   , { fromTable := "sluggers_match_days", fromCol := "season_id", toTable := "sluggers_seasons", toCol := "id", label := "in_season", onDelete := some "cascade" }
   , { fromTable := "sluggers_matches", fromCol := "season_id", toTable := "sluggers_seasons", toCol := "id", label := "in_season", onDelete := some "cascade" }
   , { fromTable := "sluggers_matches", fromCol := "match_day_id", toTable := "sluggers_match_days", toCol := "id", label := "scheduled_on", onDelete := some "set null" }
-  , { fromTable := "sluggers_matches", fromCol := "team_a_id", toTable := "sluggers_teams", toCol := "id", label := "home_team" }
-  , { fromTable := "sluggers_matches", fromCol := "team_b_id", toTable := "sluggers_teams", toCol := "id", label := "away_team" }
+  , { fromTable := "sluggers_matches", fromCol := "team_a_id", toTable := "sluggers_teams", toCol := "id", label := "home_team", onDelete := some "restrict" }
+  , { fromTable := "sluggers_matches", fromCol := "team_b_id", toTable := "sluggers_teams", toCol := "id", label := "away_team", onDelete := some "restrict" }
   , { fromTable := "sluggers_matches", fromCol := "location_id", toTable := "sluggers_match_locations", toCol := "id", label := "played_at", onDelete := some "set null" }
   , { fromTable := "sluggers_match_batting_orders", fromCol := "match_id", toTable := "sluggers_matches", toCol := "id", label := "lineup_for", onDelete := some "cascade" }
   , { fromTable := "sluggers_match_batting_orders", fromCol := "team_id", toTable := "sluggers_teams", toCol := "id", label := "for_team", onDelete := some "cascade" }
@@ -397,7 +434,7 @@ def relations : List TableRelSpec :=
   , { fromTable := "sluggers_events", fromCol := "season_id", toTable := "sluggers_seasons", toCol := "id", label := "in_season", onDelete := some "cascade" }
   , { fromTable := "sluggers_events", fromCol := "actor_user_id", toTable := "sluggers_users", toCol := "id", label := "triggered_by", onDelete := some "set null" }
   , { fromTable := "sluggers_trades", fromCol := "season_id", toTable := "sluggers_seasons", toCol := "id", label := "in_season", onDelete := some "cascade" }
-  , { fromTable := "sluggers_trades", fromCol := "from_user_id", toTable := "sluggers_users", toCol := "id", label := "proposed_by" }
+  , { fromTable := "sluggers_trades", fromCol := "from_user_id", toTable := "sluggers_users", toCol := "id", label := "proposed_by", onDelete := some "restrict" }
   , { fromTable := "sluggers_trades", fromCol := "to_user_id", toTable := "sluggers_users", toCol := "id", label := "proposed_to", onDelete := some "set null" }
   , { fromTable := "sluggers_trade_players", fromCol := "trade_id", toTable := "sluggers_trades", toCol := "id", label := "part_of", onDelete := some "cascade" }
   , { fromTable := "sluggers_trade_players", fromCol := "player_id", toTable := "sluggers_players", toCol := "id", label := "moves", onDelete := some "cascade" }
@@ -442,7 +479,7 @@ def sluggersMembershipsSpec : TableSpec :=
       , { name := "joined_at", sqlType := .integer }
       ]
     pk := ["did", "league_slug"]
-    indexes := [] }
+    indexes := [{ name := "idx_sluggers_memberships_league", columns := ["league_slug"] }] }
 
 def sluggersInvitesSpec : TableSpec :=
   { name := "sluggers_invites"
@@ -458,7 +495,7 @@ def sluggersInvitesSpec : TableSpec :=
       , { name := "claimed_at", sqlType := .integer, notNull := false }
       ]
     pk := ["code"]
-    indexes := [] }
+    indexes := [{ name := "idx_sluggers_invites_league", columns := ["league_slug"] }] }
 
 /-- Tables owned by the singleton `SluggersDirectoryOrb`. -/
 def directoryTableSpecs : List TableSpec :=

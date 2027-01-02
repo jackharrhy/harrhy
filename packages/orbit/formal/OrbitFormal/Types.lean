@@ -16,6 +16,10 @@ structure ColumnSpec where
   notNull : Bool := true
   defaultVal : Option String := none
   tsType : Option String := none
+  /-- Optional allowed literal values for SQL `CHECK (col IN (...))` and auto-derived TS union. -/
+  enumValues : List String := []
+  /-- When true on a non-null TEXT column, emits SQL `CHECK (trim(col, ' ' || char(9) || char(10) || char(13)) <> '')`. -/
+  notBlank : Bool := false
   deriving DecidableEq, Repr, BEq
 
 structure IndexSpec where
@@ -38,6 +42,8 @@ structure TableSpec where
   uniqueCols : List String := []
   nonKeyFds : List FD := []
   indexes : List IndexSpec := []
+  /-- True for append-only audit/history tables (forbids `ON DELETE CASCADE` targeting or originating here). -/
+  appendOnly : Bool := false
   deriving DecidableEq, Repr, BEq
 
 inductive Cardinality where

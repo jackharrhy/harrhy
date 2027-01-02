@@ -329,7 +329,7 @@ export async function createWeatherStore(
           lat: o.lat,
           temp_c: o.tempC,
           wind_kmh: o.windKmh,
-          wind_dir: o.windDir,
+          wind_dir: o.windDir !== null ? Math.round(o.windDir) : null,
           gust_kmh: o.gustKmh,
           visibility_km: o.visibilityKm,
           snow_depth_cm: o.snowDepthCm,

@@ -84,10 +84,10 @@ def tableSpecs : List TableSpec :=
   ]
 
 def relations : List TableRelSpec :=
-  [ { fromTable := "artbin_folders", fromCol := "parent_id", toTable := "artbin_folders", toCol := "id", label := "parent" }
-  , { fromTable := "artbin_files", fromCol := "folder_id", toTable := "artbin_folders", toCol := "id", label := "folder" }
-  , { fromTable := "artbin_file_tags", fromCol := "file_id", toTable := "artbin_files", toCol := "id", label := "file" }
-  , { fromTable := "artbin_file_tags", fromCol := "tag_id", toTable := "artbin_tags", toCol := "id", label := "tag" }
+  [ { fromTable := "artbin_folders", fromCol := "parent_id", toTable := "artbin_folders", toCol := "id", label := "parent", onDelete := some "restrict" }
+  , { fromTable := "artbin_files", fromCol := "folder_id", toTable := "artbin_folders", toCol := "id", label := "folder", onDelete := some "restrict" }
+  , { fromTable := "artbin_file_tags", fromCol := "file_id", toTable := "artbin_files", toCol := "id", label := "file", onDelete := some "cascade" }
+  , { fromTable := "artbin_file_tags", fromCol := "tag_id", toTable := "artbin_tags", toCol := "id", label := "tag", onDelete := some "cascade" }
   ]
 
 end HarrhyFormal.Data.Artbin

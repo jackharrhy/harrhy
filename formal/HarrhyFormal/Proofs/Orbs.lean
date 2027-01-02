@@ -21,12 +21,17 @@ def nodupStrings : List String → Bool
   | [] => true
   | x :: xs => !xs.contains x && nodupStrings xs
 
-/-- Every Orb's tables are in BCNF. -/
+set_option maxHeartbeats 1200000 in
+/-- Every Orb's tables are in BCNF (including `dbdeslop` snake_case, CHECK, and non-redundant index checks). -/
 theorem all_orb_tables_bcnf : allOrbs.all (fun o => o.tables.all isBCNF) = true := by decide
 
 /-- Every intra-Orb relation joins existing, type-matched columns of that Orb's own tables. -/
 theorem all_orb_relations_valid :
     allOrbs.all (fun o => o.relations.all (tableRelValid o.tables)) = true := by decide
+
+/-- SQLite index names share a DB-wide namespace per Orb, so every Orb's index names must be unique across all its tables. -/
+theorem all_orb_index_names_unique :
+    allOrbs.all (fun o => nodupStrings (o.tables.flatMap fun t => t.indexes.map (·.name))) = true := by decide
 
 /-- Every table in `allSchemas` is owned by at least one Orb in `allOrbs`, and vice versa. -/
 theorem all_schema_tables_match_orbs :

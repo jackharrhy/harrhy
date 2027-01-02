@@ -3,208 +3,208 @@
 import type { OrbReadPolicy } from "@harrhy/orbit";
 
 export const HARBOUR_VIEW_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  "entities": {
-    "kind": "public"
+  entities: {
+    kind: "public",
   },
-  "directory": {
-    "kind": "public"
+  directory: {
+    kind: "public",
   },
-  "jobs": {
-    "kind": "public"
+  jobs: {
+    kind: "public",
   },
-  "events": {
-    "kind": "public"
+  events: {
+    kind: "public",
   },
-  "news": {
-    "kind": "public"
+  news: {
+    kind: "public",
   },
-  "tags": {
-    "kind": "public"
+  tags: {
+    kind: "public",
   },
-  "imports": {
-    "relation": "manage_imports",
-    "objectType": "system",
-    "objectId": "harbour",
-    "kind": "capability"
+  imports: {
+    relation: "manage_imports",
+    objectType: "system",
+    objectId: "harbour",
+    kind: "capability",
   },
-  "audit": {
-    "kind": "authenticated"
+  audit: {
+    kind: "authenticated",
   },
-  "roles": {
-    "relation": "superadmin",
-    "objectType": "system",
-    "objectId": "harbour",
-    "kind": "capability"
-  }
+  roles: {
+    relation: "superadmin",
+    objectType: "system",
+    objectId: "harbour",
+    kind: "capability",
+  },
 };
 
 export const HARBOUR_QUERY_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  "listEntities": {
-    "kind": "public"
+  listEntities: {
+    kind: "public",
   },
-  "listJobs": {
-    "kind": "public"
+  listJobs: {
+    kind: "public",
   },
-  "listEvents": {
-    "kind": "public"
+  listEvents: {
+    kind: "public",
   },
-  "listNews": {
-    "kind": "public"
+  listNews: {
+    kind: "public",
   },
-  "listImportSources": {
-    "relation": "manage_imports",
-    "objectType": "system",
-    "objectId": "harbour",
-    "kind": "capability"
+  listImportSources: {
+    relation: "manage_imports",
+    objectType: "system",
+    objectId: "harbour",
+    kind: "capability",
   },
-  "getCapabilities": {
-    "kind": "authenticated"
-  }
+  getCapabilities: {
+    kind: "authenticated",
+  },
 };
 
 export const PLOW_VIEW_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  "live": {
-    "kind": "public"
+  live: {
+    kind: "public",
   },
-  "vehicles": {
-    "kind": "public"
+  vehicles: {
+    kind: "public",
   },
-  "sources": {
-    "kind": "public"
+  sources: {
+    kind: "public",
   },
-  "subscribers": {
-    "relation": "manage_subscribers",
-    "objectType": "system",
-    "objectId": "plow",
-    "kind": "capability"
+  subscribers: {
+    relation: "manage_subscribers",
+    objectType: "system",
+    objectId: "plow",
+    kind: "capability",
   },
-  "campaigns": {
-    "relation": "manage_subscribers",
-    "objectType": "system",
-    "objectId": "plow",
-    "kind": "capability"
+  campaigns: {
+    relation: "manage_subscribers",
+    objectType: "system",
+    objectId: "plow",
+    kind: "capability",
   },
-  "access": {
-    "relation": "superadmin",
-    "objectType": "system",
-    "objectId": "plow",
-    "kind": "capability"
-  }
+  access: {
+    relation: "superadmin",
+    objectType: "system",
+    objectId: "plow",
+    kind: "capability",
+  },
 };
 
 export const PLOW_QUERY_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  "listLiveVehicles": {
-    "kind": "public"
+  listLiveVehicles: {
+    kind: "public",
   },
-  "getCapabilities": {
-    "kind": "authenticated"
-  }
+  getCapabilities: {
+    kind: "authenticated",
+  },
 };
 
 export const ARTBIN_VIEW_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  "folders": {
-    "kind": "public"
+  folders: {
+    kind: "public",
   },
-  "files": {
-    "kind": "public"
+  files: {
+    kind: "public",
   },
-  "tags": {
-    "kind": "public"
+  tags: {
+    kind: "public",
   },
-  "stats": {
-    "kind": "public"
+  stats: {
+    kind: "public",
   },
-  "admin": {
-    "kind": "operator"
+  admin: {
+    kind: "operator",
   },
-  "moderation": {
-    "kind": "operator"
-  }
+  moderation: {
+    kind: "operator",
+  },
 };
 
 export const ARTBIN_QUERY_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  "listFolders": {
-    "kind": "public"
+  listFolders: {
+    kind: "public",
   },
-  "getFolder": {
-    "kind": "public"
+  getFolder: {
+    kind: "public",
   },
-  "listFiles": {
-    "kind": "public"
+  listFiles: {
+    kind: "public",
   },
-  "fileFacets": {
-    "kind": "public"
+  fileFacets: {
+    kind: "public",
   },
-  "listFolderTreeFiles": {
-    "kind": "public"
+  listFolderTreeFiles: {
+    kind: "public",
   },
-  "getFile": {
-    "kind": "public"
+  getFile: {
+    kind: "public",
   },
-  "listTags": {
-    "kind": "public"
+  listTags: {
+    kind: "public",
   },
-  "stats": {
-    "kind": "public"
+  stats: {
+    kind: "public",
   },
-  "lucky": {
-    "kind": "public"
-  }
+  lucky: {
+    kind: "public",
+  },
 };
 
 export const LISTS_VIEW_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  "lists": {
-    "kind": "public"
+  lists: {
+    kind: "public",
   },
-  "subscriptions": {
-    "relation": "manage_subscribers",
-    "objectType": "system",
-    "objectId": "lists",
-    "kind": "capability"
+  subscriptions: {
+    relation: "manage_subscribers",
+    objectType: "system",
+    objectId: "lists",
+    kind: "capability",
   },
-  "campaigns": {
-    "relation": "send_campaigns",
-    "objectType": "system",
-    "objectId": "lists",
-    "kind": "capability"
+  campaigns: {
+    relation: "send_campaigns",
+    objectType: "system",
+    objectId: "lists",
+    kind: "capability",
   },
-  "access": {
-    "relation": "superadmin",
-    "objectType": "system",
-    "objectId": "lists",
-    "kind": "capability"
+  access: {
+    relation: "superadmin",
+    objectType: "system",
+    objectId: "lists",
+    kind: "capability",
   },
-  "audit": {
-    "kind": "authenticated"
-  }
+  audit: {
+    kind: "authenticated",
+  },
 };
 
 export const LISTS_QUERY_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  "listLists": {
-    "kind": "public"
+  listLists: {
+    kind: "public",
   },
-  "getList": {
-    "kind": "public"
+  getList: {
+    kind: "public",
   },
-  "capabilities": {
-    "kind": "authenticated"
+  capabilities: {
+    kind: "authenticated",
   },
-  "manageSnapshot": {
-    "kind": "authenticated"
-  }
+  manageSnapshot: {
+    kind: "authenticated",
+  },
 };
 
 export const SITE_VIEW_POLICIES: Readonly<Record<string, OrbReadPolicy>> = {
-  "pages": {
-    "kind": "authenticated"
+  pages: {
+    kind: "authenticated",
   },
-  "assets": {
-    "kind": "authenticated"
+  assets: {
+    kind: "authenticated",
   },
-  "settings": {
-    "kind": "authenticated"
+  settings: {
+    kind: "authenticated",
   },
-  "members": {
-    "kind": "authenticated"
-  }
+  members: {
+    kind: "authenticated",
+  },
 };

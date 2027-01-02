@@ -73,7 +73,7 @@ def sourceTableSpecs : List TableSpec :=
   [vehiclesSpec, positionsSpec, sourceStateSpec, archivesSpec]
 
 def sourceRelations : List TableRelSpec :=
-  [ { fromTable := "plow_positions", fromCol := "vehicle_id", toTable := "plow_vehicles", toCol := "vehicle_id", label := "reported" } ]
+  [ { fromTable := "plow_positions", fromCol := "vehicle_id", toTable := "plow_vehicles", toCol := "vehicle_id", label := "reported", onDelete := some "cascade" } ]
 
 def liveVehiclesSpec : TableSpec :=
   { name := "plow_live_vehicles"

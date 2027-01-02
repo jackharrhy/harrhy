@@ -57,7 +57,11 @@ def tableSpecs : List TableSpec :=
         , { name := "updated_at", sqlType := .integer }
         ]
       pk := ["subscription_id"]
-      uniqueCols := ["unsubscribe_token"] }
+      uniqueCols := ["unsubscribe_token"]
+      indexes :=
+        [ { name := "idx_list_subscriptions_list", columns := ["list_id"] }
+        , { name := "idx_list_subscriptions_subscriber", columns := ["subscriber_id"] }
+        ] }
   , { name := "list_campaigns"
       tsIdent := "listCampaigns"
       columns :=
@@ -75,9 +79,13 @@ def tableSpecs : List TableSpec :=
         , { name := "created_at", sqlType := .integer }
         , { name := "updated_at", sqlType := .integer }
         ]
-      pk := ["campaign_id"] }
+      pk := ["campaign_id"]
+      indexes :=
+        [ { name := "idx_list_campaigns_list", columns := ["list_id"] }
+        ] }
   , { name := "list_audit_log"
       tsIdent := "listAuditLog"
+      appendOnly := true
       columns :=
         [ { name := "audit_id", sqlType := .text }
         , { name := "list_id", sqlType := .text, notNull := false }
@@ -94,13 +102,13 @@ def tableSpecs : List TableSpec :=
 def relations : List TableRelSpec :=
   [ { fromTable := "list_subscriptions", fromCol := "list_id"
       toTable := "lists", toCol := "list_id"
-      label := "subscribes_to_list", cardinality := .oneToMany, enforcedFk := true }
+      label := "subscribes_to_list", cardinality := .oneToMany, enforcedFk := true, onDelete := some "cascade" }
   , { fromTable := "list_subscriptions", fromCol := "subscriber_id"
       toTable := "list_subscribers", toCol := "subscriber_id"
-      label := "held_by_subscriber", cardinality := .oneToMany, enforcedFk := true }
+      label := "held_by_subscriber", cardinality := .oneToMany, enforcedFk := true, onDelete := some "cascade" }
   , { fromTable := "list_campaigns", fromCol := "list_id"
       toTable := "lists", toCol := "list_id"
-      label := "sent_to_list", cardinality := .oneToMany, enforcedFk := true }
+      label := "sent_to_list", cardinality := .oneToMany, enforcedFk := true, onDelete := some "cascade" }
   , { fromTable := "list_audit_log", fromCol := "list_id"
       toTable := "lists", toCol := "list_id"
       label := "audits_list", cardinality := .oneToMany, enforcedFk := false }

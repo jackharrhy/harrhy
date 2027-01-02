@@ -23,52 +23,52 @@ export interface HubBucketSpec {
 
 export const HUB_BUCKETS: readonly HubBucketSpec[] = [
   {
-    "tier": "vps",
-    "nodeId": "r2:site_media",
-    "bucketName": "harrhy-media",
-    "binding": "MEDIA_BUCKET"
+    tier: "vps",
+    nodeId: "r2:site_media",
+    bucketName: "harrhy-media",
+    binding: "MEDIA_BUCKET",
   },
   {
-    "tier": "vps",
-    "nodeId": "r2:site_media",
-    "bucketName": "andrew-media",
-    "binding": "ANDREW_MEDIA_BUCKET"
+    tier: "vps",
+    nodeId: "r2:site_media",
+    bucketName: "andrew-media",
+    binding: "ANDREW_MEDIA_BUCKET",
   },
   {
-    "tier": "vps",
-    "nodeId": "r2:site_media",
-    "bucketName": "luke-media",
-    "binding": "LUKE_MEDIA_BUCKET"
+    tier: "vps",
+    nodeId: "r2:site_media",
+    bucketName: "luke-media",
+    binding: "LUKE_MEDIA_BUCKET",
   },
   {
-    "tier": "vps",
-    "nodeId": "r2:plow_archives",
-    "bucketName": "harrhy-plow",
-    "binding": "PLOW_BUCKET"
+    tier: "vps",
+    nodeId: "r2:plow_archives",
+    bucketName: "harrhy-plow",
+    binding: "PLOW_BUCKET",
   },
   {
-    "tier": "vps",
-    "nodeId": "r2:fourm_media",
-    "bucketName": "harrhy-fourm",
-    "binding": "FOURM_BUCKET"
+    tier: "vps",
+    nodeId: "r2:fourm_media",
+    bucketName: "harrhy-fourm",
+    binding: "FOURM_BUCKET",
   },
   {
-    "tier": "remote",
-    "nodeId": "r2:artbin_media",
-    "bucketName": "harrhy-artbin",
-    "binding": "ARTBIN_BUCKET"
+    tier: "remote",
+    nodeId: "r2:artbin_media",
+    bucketName: "harrhy-artbin",
+    binding: "ARTBIN_BUCKET",
   },
   {
-    "tier": "remote",
-    "nodeId": "r2:sluggers_media",
-    "bucketName": "harrhy-sluggers",
-    "binding": "SLUGGERS_BUCKET"
-  }
+    tier: "remote",
+    nodeId: "r2:sluggers_media",
+    bucketName: "harrhy-sluggers",
+    binding: "SLUGGERS_BUCKET",
+  },
 ];
 
 export const REMOTE_BACKED_BUCKETS = {
-  "ARTBIN_BUCKET": "harrhy-artbin",
-  "SLUGGERS_BUCKET": "harrhy-sluggers"
+  ARTBIN_BUCKET: "harrhy-artbin",
+  SLUGGERS_BUCKET: "harrhy-sluggers",
 } as const satisfies Readonly<Record<string, string>>;
 
 export type RemoteBackedBucketBinding = keyof typeof REMOTE_BACKED_BUCKETS;

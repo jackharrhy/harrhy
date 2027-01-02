@@ -81,6 +81,6 @@ def powerTableSpecs : List TableSpec :=
   [powerOutagesSpec, powerAreasSpec, powerAreaOutagesSpec, powerPollsSpec]
 
 def powerRelations : List TableRelSpec :=
-  [ { fromTable := "power_area_outages", fromCol := "area_key", toTable := "power_areas", toCol := "area_key", label := "was out" } ]
+  [ { fromTable := "power_area_outages", fromCol := "area_key", toTable := "power_areas", toCol := "area_key", label := "was out", onDelete := some "cascade" } ]
 
 end HarrhyFormal.Data.Power

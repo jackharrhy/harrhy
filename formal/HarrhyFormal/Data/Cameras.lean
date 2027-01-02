@@ -71,8 +71,8 @@ def cameraTableSpecs : List TableSpec :=
   [camerasSpec, cameraFramesSpec, cameraDailyCoverageSpec]
 
 def cameraRelations : List TableRelSpec :=
-  [ { fromTable := "camera_frames", fromCol := "camera_id", toTable := "cameras", toCol := "camera_id", label := "captured" }
-  , { fromTable := "camera_daily_coverage", fromCol := "camera_id", toTable := "cameras", toCol := "camera_id", label := "coverage" }
+  [ { fromTable := "camera_frames", fromCol := "camera_id", toTable := "cameras", toCol := "camera_id", label := "captured", onDelete := some "cascade" }
+  , { fromTable := "camera_daily_coverage", fromCol := "camera_id", toTable := "cameras", toCol := "camera_id", label := "coverage", onDelete := some "cascade" }
   ]
 
 end HarrhyFormal.Data.Cameras

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { StorageDbValue } from "@harrhy/orbit/storage";
 import { PUBLIC_API_GROUPS } from "../src/api/docs.ts";
 import type {
   ApiResponseFormat,
@@ -17,9 +16,13 @@ import {
 } from "../src/api/routes.ts";
 import type { PublicApiActions } from "../src/routers/api.tsx";
 
-type WireJson<T> = T extends StorageDbValue<string>
-  ? string
-  : T extends string | number | boolean | bigint | null | undefined
+type WireJson<T> = T extends
+  | string
+  | number
+  | boolean
+  | bigint
+  | null
+  | undefined
   ? T
   : T extends ArrayBuffer
     ? ArrayBuffer

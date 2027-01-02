@@ -68,8 +68,8 @@ def streetsTableSpecs : List TableSpec :=
   [streetSegmentsSpec, streetPassesSpec, snowRemovalNoticesSpec, snowRemovalStreetsSpec]
 
 def streetsRelations : List TableRelSpec :=
-  [ { fromTable := "street_passes", fromCol := "segment_id", toTable := "street_segments", toCol := "segment_id", label := "plowed" }
-  , { fromTable := "snow_removal_streets", fromCol := "notice_id", toTable := "snow_removal_notices", toCol := "notice_id", label := "lists" }
+  [ { fromTable := "street_passes", fromCol := "segment_id", toTable := "street_segments", toCol := "segment_id", label := "plowed", onDelete := some "restrict" }
+  , { fromTable := "snow_removal_streets", fromCol := "notice_id", toTable := "snow_removal_notices", toCol := "notice_id", label := "lists", onDelete := some "cascade" }
   ]
 
 end HarrhyFormal.Data.Streets

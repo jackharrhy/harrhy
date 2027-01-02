@@ -3,6 +3,7 @@ export { channel } from "./channel.ts";
 export {
   createNodeSqlStorage,
   createOrbDrizzle,
+  escapeLikePattern,
   resolveOrbSqlStorage,
   syncDrizzleSchema,
   type DurableSqlCursor,
