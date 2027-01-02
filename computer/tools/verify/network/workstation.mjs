@@ -52,6 +52,8 @@ const serviceKey = twinProjects ? randomBytes(32).toString("hex") : "";
 const mixed = interactive || process.argv.includes("--browser");
 const recursive = process.argv.includes("--recursive");
 const hardware = process.argv.includes("--hardware");
+const testExecution = process.argv.includes("--execution");
+const traceHits = twinProjects || hardware || testExecution;
 const portals = process.argv.includes("--portals");
 let browser;
 let player = resolve(process.argv[2]);
@@ -201,7 +203,7 @@ async function verify() {
     !["--ensemble", "--pocket", "--execution"].some((flag) =>
       process.argv.includes(flag),
     );
-  if (process.argv.includes("--execution")) {
+  if (testExecution) {
     writeFileSync(map, selectProjection(fixture, 'kind = "workspace" canvas'));
   } else if (needsProjection) {
     writeFileSync(map, selectProjection(fixture, 'kind = "workspace" canvas'));
@@ -522,7 +524,7 @@ async function verify() {
           });
         }
       };
-    }, twinProjects || hardware);
+    }, traceHits);
     const url = new URL(readFileSync(grants.pop(), "utf8").trim());
     if (recursive) url.searchParams.set("desktop", "1");
     await page.goto(url.href);
@@ -1202,7 +1204,7 @@ async function verify() {
     );
     return;
   }
-  if (process.argv.includes("--execution")) {
+  if (testExecution) {
     assert(page, "--execution requires --browser");
     const { verifyExecution } =
       await import("../../../hosts/web/test/workstation-execution.ts");

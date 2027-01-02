@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { click, hit, wire, type Hit } from "./canvas-hits.ts";
 import { channel } from "./channel.mjs";
 import {
   sessionCore,
@@ -14,14 +15,6 @@ import { writeFileSync, copyFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import type { Page } from "playwright-core";
 
-type Hit = {
-  k: number;
-  a: number;
-  b: number;
-  id: number;
-  x: number;
-  y: number;
-};
 type Wall = {
   level(): number;
   workstation: {
@@ -52,41 +45,6 @@ type Observation = {
   graph: string;
 };
 
-async function hit(p: Page, kind: number, node?: number, pin?: number) {
-  const result = await p.waitForFunction(
-    ([k, a, b]) => {
-      const { hits, width, layout } = (window as unknown as Wall).workstation;
-      const h = hits?.find(
-        (s) =>
-          s.k === k && (a == null || s.a === a) && (b == null || s.b === b),
-      );
-      if (!h) return null;
-      const scale = width / layout[0];
-      return {
-        ...h,
-        x: innerWidth / 2 + (h.x - layout[0] / 2) * scale,
-        y: innerHeight / 2 + (h.y - layout[1] / 2) * scale,
-      };
-    },
-    [kind, node, pin],
-    { timeout: 4500 },
-  );
-  return (await result.jsonValue())!;
-}
-async function click(p: Page, k: number, a?: number, b?: number) {
-  const h = await hit(p, k, a, b);
-  await p.mouse.click(h.x, h.y, { delay: 120 });
-  await p.waitForTimeout(350);
-}
-async function wire(p: Page, src: Hit, dst: Hit) {
-  await p.mouse.move(src.x, src.y);
-  await p.mouse.down();
-  await p.waitForTimeout(125);
-  await p.mouse.move(dst.x, dst.y, { steps: 18 });
-  await p.waitForTimeout(160);
-  await p.mouse.up();
-  await p.waitForTimeout(450);
-}
 async function state(page: Page) {
   return page.evaluate(() => {
     const w = window as unknown as Wall;
@@ -442,8 +400,19 @@ export async function twoSongs(
     copyFileSync(prefix + ".mac.png", prefix + ".cut.mac.png");
     // Pan in the gap left by the unplugged cable. A late editor moves the
     // physical device at the root without disturbing this child's camera.
-    const gap = { ...src, x: (src.x + dst.x) / 2 };
-    await wire(page, gap, { ...gap, y: gap.y + 80 });
+    const gapX = (src.x + dst.x) / 2;
+    await page.mouse.move(gapX, src.y);
+    await page.mouse.down();
+    try {
+      await page.waitForTimeout(125);
+      await page.mouse.move(gapX, src.y + 80, { steps: 18 });
+      // Keep the drag active until the wall reports the new pin position.
+      // A frame on the browser's clock can precede the projected update.
+      await hit(page, 30, master, 3, src.y + 40);
+      await page.waitForTimeout(160);
+    } finally {
+      await page.mouse.up();
+    }
     const panned = await hit(page, 30, master, 3);
     assert(panned.y > src.y + 40);
     assert(

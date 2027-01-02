@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 
 import type { Page } from "playwright-core";
+import { click, hit, wire } from "../../../tools/verify/network/canvas-hits.ts";
 import type { Manifest } from "../src/protocol.ts";
 
 type Pane = {
@@ -98,8 +99,7 @@ export async function verifyExecution(
       { timeout: 12000 },
     );
 
-    await page.mouse.click(900, 69, { delay: 150 });
-    await page.waitForTimeout(350);
+    await click(page, 2); // Run
     await capture("run");
     await page.keyboard.type("displays", { delay: 65 });
     await page.keyboard.press("Enter");
@@ -111,18 +111,21 @@ export async function verifyExecution(
       null,
       { timeout: 6500 },
     );
-    await page.mouse.click(2600, 69, { delay: 150 });
-    await page.waitForTimeout(300);
+    await click(page, 10); // Fit
     await capture("open");
     const before = await page.evaluate(status);
     assert(before);
     assert.equal(before.executor, null);
     // Bypass Composite and send Display bench directly to the beam.
-    await page.mouse.move(1574, 1167);
-    await page.mouse.down();
-    await page.mouse.move(2282, 892, { steps: 12 });
-    await page.waitForTimeout(100);
-    await page.mouse.up();
+    const projector = await page.evaluate(() =>
+      window.__fbStitchDebug.slots.find((s) => s.appId === "projector"),
+    );
+    assert(projector);
+    await wire(
+      page,
+      await hit(page, 30, before.port),
+      await hit(page, 31, projector.port),
+    );
     await page.waitForFunction(
       () => {
         const { slots, wires: connections } = window.__fbStitchDebug;
@@ -197,7 +200,7 @@ export async function verifyExecution(
     await capture("delegated");
     assert.equal((await page.evaluate(status))?.executor, "local-quic");
     assert.deepEqual(await wires(), original);
-    await page.mouse.click(900, 69, { delay: 150 });
+    await click(page, 2);
     await page.keyboard.type("resources", { delay: 65 });
     await page.keyboard.press("Enter");
     await page.waitForTimeout(400);
@@ -258,22 +261,28 @@ export async function verifyExecution(
     assert.match(log, /returning pane .* committed [1-9]/);
     assert.match(log, /resumed .* tick/);
     assert.match(log, /faults 0 links 10/);
-    // Display bench draws a cyan curve on a near-black background.
-    // Sample inside the projected image, clear of the title bar.
+    // In the 1600×900 fixture the two waveforms move independently.
+    // Sample the full East throw plot, excluding the title and legend.
     for (const name of ["initial", "resumed"]) {
       const pixels = readFileSync(join(dir, name));
-      let trace = 0;
-      for (let y = 472; y < 526; y++)
-        for (let x = 1290; x < 1420; x++) {
+      assert.equal(pixels.length, 1600 * 900 * 4);
+      let mint = 0;
+      let orange = 0;
+      for (let y = 400; y < 510; y++) {
+        for (let x = 1200; x < 1430; x++) {
           const i = 4 * (1600 * y + x);
-          if (
-            pixels[i + 1] - pixels[i + 2] > 50 &&
-            pixels[i] - pixels[i + 2] > 32
-          )
-            trace++;
+          const b = pixels[i],
+            g = pixels[i + 1],
+            r = pixels[i + 2];
+          if (y < 470 && g - r > 50 && b - r > 32) mint++;
+          if (y >= 450 && r - g > 35 && g - b > 25) orange++;
         }
-      console.log("Display bench on native projector", name, trace);
-      assert(trace > 30);
+      }
+      console.log("Display bench on native projector", name, { mint, orange });
+      assert(
+        mint > 100 && orange > 100,
+        name + ": missing Display bench trace",
+      );
     }
     assert.equal(await page.evaluate(() => window.workstation.cameras), 0);
   } catch (error) {
