@@ -97,7 +97,7 @@ export interface CamerasResponse {
     view: string | null;
     lng: number;
     lat: number;
-    state: "pending" | "live" | "stale" | "offline";
+    state: "live" | "offline" | "pending" | "stale";
     live_image: string | null;
     archived: boolean;
     first_frame_at: number | null;
@@ -118,7 +118,7 @@ export interface CameraResponse {
   view: string | null;
   lng: number;
   lat: number;
-  state: "pending" | "live" | "stale" | "offline";
+  state: "live" | "offline" | "pending" | "stale";
   credit: string;
   live_image: string | null;
   stream: string | null;
@@ -748,14 +748,16 @@ export interface HarbourJobsResponse {
     job_description: string | null;
     job_id: string;
     job_location: string | null;
-    job_status: string;
+    job_status:
+      | "archived"
+      | "blocked"
+      | "hidden"
+      | "pending"
+      | "published"
+      | "rejected";
     job_title: string;
     job_url: string | null;
-    pdf_r2_key:
-      | (string & {
-          __orbitStorageDbValueRule: "harbour-pdfs";
-        })
-      | null;
+    pdf_r2_key: string | null;
     posted_at: number;
     workplace_type: string | null;
   }[];
@@ -773,11 +775,7 @@ export interface HarbourEntitiesResponse {
     entity_description: string | null;
     entity_id: string;
     entity_kind: string;
-    entity_logo_r2_key:
-      | (string & {
-          __orbitStorageDbValueRule: "harbour-media";
-        })
-      | null;
+    entity_logo_r2_key: string | null;
     entity_name: string;
     entity_slug: string;
     entity_website: string | null;
@@ -793,11 +791,7 @@ export interface HarbourEventsResponse {
     organizer_slug: string | null;
     organizer_name: string | null;
     tags: string[];
-    cover_r2_key:
-      | (string & {
-          __orbitStorageDbValueRule: "harbour-media";
-        })
-      | null;
+    cover_r2_key: string | null;
     ends_at: number | null;
     event_description: string | null;
     event_id: string;
@@ -806,11 +800,7 @@ export interface HarbourEventsResponse {
     event_status: string;
     event_title: string;
     event_url: string | null;
-    icon_r2_key:
-      | (string & {
-          __orbitStorageDbValueRule: "harbour-media";
-        })
-      | null;
+    icon_r2_key: string | null;
     organizer_entity_id: string | null;
     recurrence_rule: string | null;
     starts_at: number;
@@ -826,11 +816,7 @@ export interface HarbourNewsResponse {
     entity_slug: string | null;
     entity_name: string | null;
     tags: string[];
-    cover_r2_key:
-      | (string & {
-          __orbitStorageDbValueRule: "harbour-media";
-        })
-      | null;
+    cover_r2_key: string | null;
     entity_id: string | null;
     news_excerpt: string | null;
     news_id: string;
@@ -887,11 +873,11 @@ export const PUBLIC_API_RESPONSE_TYPES = {
   plowSources:
     'interface PlowSourcesResponse {\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    id: string;\n    name: string;\n    center: [number, number];\n    zoom: number;\n    minCoverageZoom: number;\n    homepage: string | null;\n    health: "pending" | "healthy" | "degraded" | "down";\n    lastSuccessAt: number | null;\n    vehicleCount: number;\n    depots: {\n      name: string;\n      lng: number;\n      lat: number;\n      radiusM: number;\n    }[];\n  }[];\n}',
   cameras:
-    'interface CamerasResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    id: string;\n    provider: "gov_nl" | "city";\n    name: string;\n    roadway: string | null;\n    view: string | null;\n    lng: number;\n    lat: number;\n    state: "pending" | "live" | "stale" | "offline";\n    live_image: string | null;\n    archived: boolean;\n    first_frame_at: number | null;\n    last_frame_at: number | null;\n    total_frames: number;\n    coverage_days: number;\n  }[];\n}',
+    'interface CamerasResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    id: string;\n    provider: "gov_nl" | "city";\n    name: string;\n    roadway: string | null;\n    view: string | null;\n    lng: number;\n    lat: number;\n    state: "live" | "offline" | "pending" | "stale";\n    live_image: string | null;\n    archived: boolean;\n    first_frame_at: number | null;\n    last_frame_at: number | null;\n    total_frames: number;\n    coverage_days: number;\n  }[];\n}',
   cameraFrame:
     "// HTTP 200 · Content-Type: image/jpeg\ntype CameraFrameResponse = ArrayBuffer;",
   camera:
-    'interface CameraResponse {\n  id: string;\n  name: string;\n  provider: "gov_nl" | "city";\n  roadway: string | null;\n  view: string | null;\n  lng: number;\n  lat: number;\n  state: "pending" | "live" | "stale" | "offline";\n  credit: string;\n  live_image: string | null;\n  stream: string | null;\n  coverage: {\n    timezone: string;\n    total_frames: number;\n    first_frame_at: number | null;\n    last_frame_at: number | null;\n    days: {\n      day_local: string;\n      frame_count: number;\n      first_at: number;\n      last_at: number;\n    }[];\n  };\n}',
+    'interface CameraResponse {\n  id: string;\n  name: string;\n  provider: "gov_nl" | "city";\n  roadway: string | null;\n  view: string | null;\n  lng: number;\n  lat: number;\n  state: "live" | "offline" | "pending" | "stale";\n  credit: string;\n  live_image: string | null;\n  stream: string | null;\n  coverage: {\n    timezone: string;\n    total_frames: number;\n    first_frame_at: number | null;\n    last_frame_at: number | null;\n    days: {\n      day_local: string;\n      frame_count: number;\n      first_at: number;\n      last_at: number;\n    }[];\n  };\n}',
   cameraFrames:
     'interface CameraFramesResponse {\n  id: string;\n  name: string;\n  provider: "gov_nl" | "city";\n  credit: string;\n  since: number;\n  until: number;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    at: number;\n    url: string;\n    content_type: "image/jpeg" | "video/h264";\n    bytes: number;\n  }[];\n}',
   cameraLive:
@@ -935,11 +921,11 @@ export const PUBLIC_API_RESPONSE_TYPES = {
   nlFoodInspections:
     "interface NlFoodInspectionsResponse {\n  credit: string;\n  fetched_at: string;\n  page: number;\n  total_pages: number;\n  count: number;\n  total: number;\n  nextLink: null;\n  value: {\n    id: string;\n    name: string;\n    location: string;\n    region: string;\n    report_url: string;\n    lat: number | null;\n    lon: number | null;\n  }[];\n}",
   harbourJobs:
-    'interface HarbourJobsResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    entity_slug: string;\n    entity_name: string;\n    entity_logo_r2_key: string | null;\n    affiliations: string[];\n    entity_tags: string[];\n    tags: string[];\n    apply_instructions: string | null;\n    archived_at: number | null;\n    department: string | null;\n    entity_id: string;\n    expires_at: number | null;\n    job_description: string | null;\n    job_id: string;\n    job_location: string | null;\n    job_status: string;\n    job_title: string;\n    job_url: string | null;\n    pdf_r2_key:\n      | (string & {\n          __orbitStorageDbValueRule: "harbour-pdfs";\n        })\n      | null;\n    posted_at: number;\n    workplace_type: string | null;\n  }[];\n}',
+    'interface HarbourJobsResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    entity_slug: string;\n    entity_name: string;\n    entity_logo_r2_key: string | null;\n    affiliations: string[];\n    entity_tags: string[];\n    tags: string[];\n    apply_instructions: string | null;\n    archived_at: number | null;\n    department: string | null;\n    entity_id: string;\n    expires_at: number | null;\n    job_description: string | null;\n    job_id: string;\n    job_location: string | null;\n    job_status:\n      | "archived"\n      | "blocked"\n      | "hidden"\n      | "pending"\n      | "published"\n      | "rejected";\n    job_title: string;\n    job_url: string | null;\n    pdf_r2_key: string | null;\n    posted_at: number;\n    workplace_type: string | null;\n  }[];\n}',
   harbourEntities:
-    'interface HarbourEntitiesResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    affiliations: string[];\n    tags: string[];\n    entity_created_at: number;\n    entity_description: string | null;\n    entity_id: string;\n    entity_kind: string;\n    entity_logo_r2_key:\n      | (string & {\n          __orbitStorageDbValueRule: "harbour-media";\n        })\n      | null;\n    entity_name: string;\n    entity_slug: string;\n    entity_website: string | null;\n  }[];\n}',
+    "interface HarbourEntitiesResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    affiliations: string[];\n    tags: string[];\n    entity_created_at: number;\n    entity_description: string | null;\n    entity_id: string;\n    entity_kind: string;\n    entity_logo_r2_key: string | null;\n    entity_name: string;\n    entity_slug: string;\n    entity_website: string | null;\n  }[];\n}",
   harbourEvents:
-    'interface HarbourEventsResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    organizer_slug: string | null;\n    organizer_name: string | null;\n    tags: string[];\n    cover_r2_key:\n      | (string & {\n          __orbitStorageDbValueRule: "harbour-media";\n        })\n      | null;\n    ends_at: number | null;\n    event_description: string | null;\n    event_id: string;\n    event_location: string | null;\n    event_slug: string;\n    event_status: string;\n    event_title: string;\n    event_url: string | null;\n    icon_r2_key:\n      | (string & {\n          __orbitStorageDbValueRule: "harbour-media";\n        })\n      | null;\n    organizer_entity_id: string | null;\n    recurrence_rule: string | null;\n    starts_at: number;\n  }[];\n}',
+    "interface HarbourEventsResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    organizer_slug: string | null;\n    organizer_name: string | null;\n    tags: string[];\n    cover_r2_key: string | null;\n    ends_at: number | null;\n    event_description: string | null;\n    event_id: string;\n    event_location: string | null;\n    event_slug: string;\n    event_status: string;\n    event_title: string;\n    event_url: string | null;\n    icon_r2_key: string | null;\n    organizer_entity_id: string | null;\n    recurrence_rule: string | null;\n    starts_at: number;\n  }[];\n}",
   harbourNews:
-    'interface HarbourNewsResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    entity_slug: string | null;\n    entity_name: string | null;\n    tags: string[];\n    cover_r2_key:\n      | (string & {\n          __orbitStorageDbValueRule: "harbour-media";\n        })\n      | null;\n    entity_id: string | null;\n    news_excerpt: string | null;\n    news_id: string;\n    news_kind: string;\n    news_slug: string;\n    news_status: string;\n    news_title: string;\n    news_url: string | null;\n    published_at: number;\n  }[];\n}',
+    "interface HarbourNewsResponse {\n  credit: string;\n  count: number;\n  total: number;\n  nextLink: string | null;\n  value: {\n    entity_slug: string | null;\n    entity_name: string | null;\n    tags: string[];\n    cover_r2_key: string | null;\n    entity_id: string | null;\n    news_excerpt: string | null;\n    news_id: string;\n    news_kind: string;\n    news_slug: string;\n    news_status: string;\n    news_title: string;\n    news_url: string | null;\n    published_at: number;\n  }[];\n}",
 } as const;

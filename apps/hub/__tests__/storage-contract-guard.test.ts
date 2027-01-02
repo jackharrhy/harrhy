@@ -114,7 +114,7 @@ test("createHubStorageContract receipts round-trip cleanly through evaluateBucke
     { bucketOverrides: { "harrhy-media": fakeBucket } },
   );
 
-  const refScope = contract.openScope("ref-board-media", {
+  const refScope = contract.scope("ref-board-media", {
     did: "did:plc:op",
     isOperator: true,
   });

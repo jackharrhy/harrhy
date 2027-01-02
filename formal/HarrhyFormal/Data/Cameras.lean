@@ -1,4 +1,5 @@
 import OrbitFormal.Types
+import HarrhyFormal.Data.Machines
 
 /-!
 # Cameras Data Definitions (`CameraOrb`)
@@ -27,7 +28,7 @@ def camerasSpec : TableSpec :=
       , { name := "image_url", sqlType := .text, notNull := false }
       , { name := "feed_url", sqlType := .text, notNull := false }
       , { name := "archive_enabled", sqlType := .integer, defaultVal := some "1" }
-      , { name := "camera_state", sqlType := .text, tsType := some "CameraState" }
+      , { name := "camera_state", sqlType := .text, enumValues := Data.Machines.cameraMachine.states }
       , { name := "consecutive_failures", sqlType := .integer, defaultVal := some "0" }
       , { name := "last_modified", sqlType := .text, notNull := false }
       , { name := "last_frame_at", sqlType := .integer, notNull := false }

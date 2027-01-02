@@ -8,11 +8,14 @@
  */
 
 import type { BucketLike } from "./buckets.ts";
-import type {
-  IrBucketPrefixSpec,
-  IrKeyTransform,
-  IrSidecarRule,
-} from "./codegen/types.ts";
+import type { IrBucketPrefixSpec } from "./codegen/types.ts";
+import {
+  applyKeyTransform,
+  deriveSidecarParentKeys,
+  matchPrefixRule,
+} from "./storage-keys.ts";
+
+export { applyKeyTransform, deriveSidecarParentKeys, matchPrefixRule };
 
 /** Compile-time read-only bucket surface — `put`, `delete`, and `copy` are absent. */
 export type ReadOnlyBucketLike = Pick<BucketLike, "head" | "list">;
@@ -110,57 +113,6 @@ export interface EvaluateBucketAuditInput {
   readonly nowMs?: number;
   /** Max findings retained per category (counts are always exact). Defaults to 50. */
   readonly maxSamples?: number;
-}
-
-/** Applies a Lean `KeyTransform` to map a raw DB column value to a physical R2 key. */
-export function applyKeyTransform(
-  raw: string,
-  transform: IrKeyTransform,
-): string {
-  const trimmed = raw.trim();
-  if (transform.kind === "identity") return trimmed;
-  if (trimmed.startsWith(transform.fromPrefix)) {
-    return `${transform.toPrefix}${trimmed.slice(transform.fromPrefix.length)}`;
-  }
-  return trimmed;
-}
-
-/** Matches an R2 key to the most specific (longest-prefix) `IrBucketPrefixSpec` in its bucket. */
-export function matchPrefixRule(
-  specs: readonly IrBucketPrefixSpec[],
-  bucketName: string,
-  key: string,
-): IrBucketPrefixSpec | null {
-  let best: IrBucketPrefixSpec | null = null;
-  for (const s of specs) {
-    if (s.bucketName !== bucketName) continue;
-    if (s.prefix === "" || key.startsWith(s.prefix)) {
-      if (!best || s.prefix.length > best.prefix.length) {
-        best = s;
-      }
-    }
-  }
-  return best;
-}
-
-/** Returns candidate parent keys if `key` matches any `IrSidecarRule`. */
-export function deriveSidecarParentKeys(
-  key: string,
-  sidecars: readonly IrSidecarRule[],
-): string[] {
-  const parents: string[] = [];
-  for (const rule of sidecars) {
-    if (rule.kind === "appendSuffix") {
-      if (key.endsWith(rule.suffix) && key.length > rule.suffix.length) {
-        parents.push(key.slice(0, -rule.suffix.length));
-      }
-    } else if (rule.kind === "replaceExt") {
-      if (key.endsWith(rule.toExt) && key.length > rule.toExt.length) {
-        parents.push(`${key.slice(0, -rule.toExt.length)}${rule.fromExt}`);
-      }
-    }
-  }
-  return parents;
 }
 
 /** Mirrors `sanitizeAssetPath` in `@harrhy/hub` for safe fallback lookups. */

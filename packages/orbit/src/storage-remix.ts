@@ -1,10 +1,10 @@
 /**
  * Remix 3 native adapter for `@harrhy/orbit/storage`.
  *
- * Bridges Lean-verified `StorageScope` / `PublicReadStorageScope` objects with:
- * - `remix/lazy-file` (`LazyFile` with lazy R2 byte-range reads)
+ * Bridges Lean-verified `StorageScope` / `ReadStorageScope` objects with:
+ * - `remix/lazy-file` (`LazyFile` with lazy zero-copy R2 byte-range reads)
  * - `remix/response/file` (`createFileResponse` with zero-RAM R2 ETag + `304`/`206` + mandatory sandbox CSP)
- * - `remix/multipart-parser/future` (true zero-buffering streaming multipart uploads)
+ * - `remix/multipart-parser/future` (zero-buffering streaming multipart uploads)
  */
 
 import { LazyFile, type LazyContent } from "remix/lazy-file";
@@ -13,25 +13,15 @@ import {
   type MultipartPart,
 } from "remix/multipart-parser/future";
 import { createFileResponse } from "remix/response/file";
-import type { BucketObjectLike } from "./buckets.ts";
+import type { BucketObjectBodyLike, BucketObjectLike } from "./buckets.ts";
 import { applySandboxedAssetHeaders } from "./http.ts";
-import type {
-  BlobReceipt,
-  PublicReadStorageScope,
-  StorageKeyInputShape,
-  StoragePutAndTrackOptions,
-  StoragePutOptions,
-  StorageScope,
-} from "./storage.ts";
+import { stripEtagQuotes } from "./storage-keys.ts";
+import type { ReadStorageScope, StorageScope } from "./storage.ts";
 
 export type ReadableStorageScope<RuleId extends string = string> = Pick<
-  StorageScope<RuleId, unknown> | PublicReadStorageScope<RuleId>,
+  StorageScope<RuleId, unknown> | ReadStorageScope<RuleId>,
   "ruleId" | "spec" | "get" | "head"
 >;
-
-function stripEtagQuotes(etag: string): string {
-  return etag.replace(/^W\//i, "").replace(/^"|"$/g, "");
-}
 
 function emptyByteStream(): ReadableStream<Uint8Array<ArrayBuffer>> {
   return new ReadableStream<Uint8Array<ArrayBuffer>>({
@@ -39,6 +29,15 @@ function emptyByteStream(): ReadableStream<Uint8Array<ArrayBuffer>> {
       controller.close();
     },
   });
+}
+
+function asArrayBufferUint8(chunk: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (chunk.buffer instanceof ArrayBuffer) {
+    return chunk as Uint8Array<ArrayBuffer>;
+  }
+  const copy = new Uint8Array(chunk.byteLength);
+  copy.set(chunk);
+  return copy;
 }
 
 /**
@@ -49,8 +48,9 @@ export async function toLazyFile<RuleId extends string>(
   scope: ReadableStorageScope<RuleId>,
   r2Key: string,
   objectMeta?: BucketObjectLike | null,
+  preopenedBody?: BucketObjectBodyLike | null,
 ): Promise<LazyFile | null> {
-  const meta = objectMeta ?? (await scope.head(r2Key));
+  const meta = objectMeta ?? preopenedBody ?? (await scope.head(r2Key));
   if (!meta) return null;
 
   const totalSize = meta.size;
@@ -58,16 +58,36 @@ export async function toLazyFile<RuleId extends string>(
   const contentType =
     meta.httpMetadata?.contentType ?? "application/octet-stream";
 
+  let pendingPreopened = preopenedBody ?? null;
+
   const lazyContent: LazyContent = {
     byteLength: totalSize,
-    stream(start?: number, end?: number): ReadableStream<Uint8Array<ArrayBuffer>> {
+    stream(
+      start?: number,
+      end?: number,
+    ): ReadableStream<Uint8Array<ArrayBuffer>> {
       const s = Math.max(0, start ?? 0);
       const e = Math.min(totalSize, end ?? totalSize);
       if (e <= s) {
+        if (pendingPreopened) {
+          void pendingPreopened.body.cancel().catch(() => {});
+          pendingPreopened = null;
+        }
         return emptyByteStream();
       }
       const expectedLength = e - s;
       const isRanged = s > 0 || e < totalSize;
+
+      // Fast path: unconditional full-body read with pre-opened 1-RTT body (zero copy!)
+      if (!isRanged && pendingPreopened) {
+        const body = pendingPreopened.body;
+        pendingPreopened = null;
+        return body as ReadableStream<Uint8Array<ArrayBuffer>>;
+      }
+      if (pendingPreopened) {
+        void pendingPreopened.body.cancel().catch(() => {});
+        pendingPreopened = null;
+      }
 
       let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
       let bytesEmitted = 0;
@@ -86,8 +106,15 @@ export async function toLazyFile<RuleId extends string>(
               controller.close();
               return;
             }
-            // If a mock bucket ignored `range` and returned the full object, skip `s` bytes gracefully.
-            if (isRanged && obj.size === totalSize && totalSize > expectedLength) {
+            // Only skip bytes when a naive mock ignored `{ range }` (i.e. `obj.range` is absent
+            // AND `obj.size === totalSize > expectedLength`). Real workerd R2 sets `obj.range`
+            // while keeping `obj.size === totalSize`, so checking `!obj.range` prevents shifting real 206 bodies!
+            if (
+              isRanged &&
+              !obj.range &&
+              obj.size === totalSize &&
+              totalSize > expectedLength
+            ) {
               bytesToSkip = s;
             }
             activeReader = (
@@ -129,10 +156,7 @@ export async function toLazyFile<RuleId extends string>(
                 chunk = chunk.subarray(0, remaining);
               }
               bytesEmitted += chunk.byteLength;
-              // Copy into an ArrayBuffer-backed Uint8Array if needed for strict TS BufferSource compatibility
-              const out = new Uint8Array(chunk.byteLength);
-              out.set(chunk);
-              controller.enqueue(out);
+              controller.enqueue(asArrayBufferUint8(chunk));
               if (bytesEmitted >= expectedLength) {
                 await activeReader.cancel().catch(() => {});
                 controller.close();
@@ -169,6 +193,7 @@ export interface ServeStorageObjectOptions {
 
 /**
  * Serves an R2 object via Remix `createFileResponse` with:
+ * - 1-RTT unconditional `GET` (single `scope.get()`, zero pre-flight `HEAD`)
  * - Zero-RAM native R2 ETag (`If-None-Match` → `304 Not Modified`)
  * - Lazy byte-range streaming (`Range` → `206 Partial Content`)
  * - Mandatory `applySandboxedAssetHeaders` (`nosniff`, sandbox CSP, attachment on active MIME/ext)
@@ -179,13 +204,27 @@ export async function serveStorageObject<RuleId extends string>(
   r2Key: string,
   options?: ServeStorageObjectOptions,
 ): Promise<Response | null> {
-  const meta = options?.objectMeta ?? (await scope.head(r2Key));
+  const isUnconditionalGet =
+    !options?.objectMeta &&
+    request.method === "GET" &&
+    !request.headers.has("if-none-match") &&
+    !request.headers.has("if-modified-since") &&
+    !request.headers.has("range");
+
+  let meta: BucketObjectLike | null;
+  let preopenedBody: BucketObjectBodyLike | null = null;
+  if (isUnconditionalGet) {
+    preopenedBody = await scope.get(r2Key);
+    meta = preopenedBody;
+  } else {
+    meta = options?.objectMeta ?? (await scope.head(r2Key));
+  }
   if (!meta) return null;
 
-  const lazyFile = await toLazyFile(scope, r2Key, meta);
+  const lazyFile = await toLazyFile(scope, r2Key, meta, preopenedBody);
   if (!lazyFile) return null;
 
-  const cleanEtag = meta.etag ? stripEtagQuotes(meta.etag) : "";
+  const cleanEtag = stripEtagQuotes(meta.etag) ?? "";
   const response = await createFileResponse(lazyFile, request, {
     cacheControl: options?.cacheControl,
     acceptRanges: options?.acceptRanges ?? true,
@@ -193,25 +232,22 @@ export async function serveStorageObject<RuleId extends string>(
     digest: cleanEtag ? async () => cleanEtag : undefined,
   });
 
-  const headers = new Headers(response.headers);
   if (response.status === 200 || response.status === 206) {
-    applySandboxedAssetHeaders(headers, {
+    applySandboxedAssetHeaders(response.headers, {
       contentType:
         meta.httpMetadata?.contentType ?? "application/octet-stream",
       filename: options?.filename ?? lazyFile.name,
       cacheControl: options?.cacheControl,
     });
   } else {
-    // 304 / 412 / 416: preserve security headers without fabricating Content-Type on bodyless responses
-    headers.set("X-Content-Type-Options", "nosniff");
-    headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+    response.headers.set("X-Content-Type-Options", "nosniff");
+    response.headers.set(
+      "Content-Security-Policy",
+      "default-src 'none'; sandbox",
+    );
   }
 
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+  return response;
 }
 
 /**
@@ -244,64 +280,4 @@ export function parseStorageMultipartRequest<RuleId extends string>(
       ? { maxTotalSize: options.maxTotalSize }
       : {}),
   });
-}
-
-/**
- * Streams a `remix/multipart-parser/future` `MultipartPart` directly into `scope.put`
- * without buffering the file in memory.
- */
-export async function uploadMultipartPart<
-  RuleId extends string,
-  TKeyInput = StorageKeyInputShape,
->(
-  scope: StorageScope<RuleId, TKeyInput>,
-  keyInput: TKeyInput,
-  part: MultipartPart,
-  options?: StoragePutOptions,
-): Promise<BlobReceipt<RuleId>> {
-  const contentType =
-    options?.httpMetadata?.contentType ??
-    part.mediaType ??
-    "application/octet-stream";
-  return scope.put(keyInput, part.body, {
-    ...options,
-    rawFilename: options?.rawFilename ?? part.filename,
-    httpMetadata: {
-      ...options?.httpMetadata,
-      contentType,
-    },
-  });
-}
-
-/**
- * Streams a `remix/multipart-parser/future` `MultipartPart` directly into `scope.putAndTrack`.
- */
-export async function uploadAndTrackMultipartPart<
-  RuleId extends string,
-  TKeyInput,
-  TTracked,
->(
-  scope: StorageScope<RuleId, TKeyInput>,
-  keyInput: TKeyInput,
-  part: MultipartPart,
-  options: StoragePutAndTrackOptions,
-  trackFn: (receipt: BlobReceipt<RuleId>) => Promise<TTracked>,
-): Promise<{ readonly receipt: BlobReceipt<RuleId>; readonly tracked: TTracked }> {
-  const contentType =
-    options.httpMetadata?.contentType ??
-    part.mediaType ??
-    "application/octet-stream";
-  return scope.putAndTrack(
-    keyInput,
-    part.body,
-    {
-      ...options,
-      rawFilename: options.rawFilename ?? part.filename,
-      httpMetadata: {
-        ...options.httpMetadata,
-        contentType,
-      },
-    },
-    trackFn,
-  );
 }

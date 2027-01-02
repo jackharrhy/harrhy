@@ -1,4 +1,5 @@
 import OrbitFormal.Types
+import HarrhyFormal.Data.Machines
 
 /-!
 # `TelemetryOrb` Data Definitions (7 Tables + Typed Intra-Orb Relationships)
@@ -94,7 +95,7 @@ def sourcePoliciesSpec : TableSpec :=
     tsIdent := "sourcePolicies"
     columns :=
       [ { name := "service", sqlType := .text }
-      , { name := "gear", sqlType := .text, defaultVal := some "\"sneeze\"" }
+      , { name := "gear", sqlType := .text, defaultVal := some "\"sneeze\"", enumValues := Data.Machines.telemetryGearMachine.states }
       , { name := "sample_asset_rate", sqlType := .real, defaultVal := some "0.05" }
       , { name := "slow_ms", sqlType := .integer, defaultVal := some "250" }
       , { name := "auto_brake", sqlType := .integer, defaultVal := some "1" }
@@ -184,7 +185,7 @@ def errorIssuesSpec : TableSpec :=
     tsIdent := "errorIssues"
     columns :=
       [ { name := "fingerprint", sqlType := .text }
-      , { name := "status", sqlType := .text, defaultVal := some "\"open\"" }
+      , { name := "status", sqlType := .text, defaultVal := some "\"open\"", enumValues := Data.Machines.errorIssueMachine.states }
       , { name := "service", sqlType := .text, defaultVal := some "\"\"" }
       , { name := "event_kind", sqlType := .text, defaultVal := some "\"event\"" }
       , { name := "operation", sqlType := .text, defaultVal := some "\"\"" }

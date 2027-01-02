@@ -15,7 +15,6 @@ structure ColumnSpec where
   sqlType : SqlType
   notNull : Bool := true
   defaultVal : Option String := none
-  tsType : Option String := none
   /-- Optional allowed literal values for SQL `CHECK (col IN (...))` and auto-derived TS union. -/
   enumValues : List String := []
   /-- When true on a non-null TEXT column, emits SQL `CHECK (trim(col, ' ' || char(9) || char(10) || char(13)) <> '')`. -/
@@ -25,6 +24,7 @@ structure ColumnSpec where
 structure IndexSpec where
   name : String
   columns : List String
+  unique : Bool := false
   deriving DecidableEq, Repr, BEq
 
 structure FD where
@@ -32,17 +32,15 @@ structure FD where
   rhs : List String
   deriving DecidableEq, Repr, BEq
 
-/-- Canonical SQLite table specification. `nonKeyFds` lets domain authors declare
-    real non-key functional dependencies so `isBCNF` is a genuine check, not a tautology. -/
+/-- Canonical SQLite table specification. -/
 structure TableSpec where
   name : String
   tsIdent : String
   columns : List ColumnSpec
   pk : List String
   uniqueCols : List String := []
-  nonKeyFds : List FD := []
   indexes : List IndexSpec := []
-  /-- True for append-only audit/history tables (forbids `ON DELETE CASCADE` targeting or originating here). -/
+  /-- True for append-only audit/history tables (forbids `ON DELETE CASCADE`, `update`, and `delete`). -/
   appendOnly : Bool := false
   deriving DecidableEq, Repr, BEq
 
@@ -109,7 +107,8 @@ structure MachineSpec where
   name : String
   tsPrefix : String
   ownerOrb : String
-  governsTable : String
+  /-- Formally verified `(tableName, colName)` pairs: auto-checked against `enumValues` & locked in `upsert`. -/
+  governs : List (String × String)
   initialState : String
   states : List String
   events : List String
@@ -358,20 +357,19 @@ def AuditSchedule.label : AuditSchedule → String
   | .daily => "daily"
   | .onDemand => "onDemand"
 
-inductive ContentExtractor where
-  | teacmsMarkdown (siteId : String)
-  | teacmsChromeJson (siteId : String)
-  | refBoardUrls (siteId : String)
-  deriving DecidableEq, Repr, BEq
-
 structure ContentUrlRule where
   orbNodeId : String
   target : OrbTarget
   tableName : String
   columns : List String
-  extractor : ContentExtractor
+  /-- Application-defined extractor identifier (e.g. `"teacmsMarkdown"`, `"teacmsChromeJson"`, `"refBoardUrls"`). -/
+  extractor : String
+  /-- Optional extractor parameter (e.g. site id) passed opaquely to the application audit runner. -/
+  extractorScope : Option String := none
   canonicalPrefix : String
   forbiddenLegacyPrefixes : List String := []
+  /-- When true, Lean proves `canonicalPrefix == parent.urlPrefix ++ relSub` where `relSub` is the child's relative key prefix. -/
+  derivesFromParentPrefix : Bool := false
   deriving DecidableEq, Repr, BEq
 
 inductive CapabilityTarget where
@@ -403,16 +401,37 @@ inductive BlobKeyShape where
   | timePartitioned (scopeSegment : Option String := none) (style : TimePartitionStyle := .isoDay)
   deriving DecidableEq, Repr, BEq
 
-inductive BucketReadPolicy where
-  | publicRead
-  | authenticated
-  | sameAsWrite
+inductive BucketExposure where
+  | privateSameAsWrite
+  | authenticatedRead
+  | publicRead (urlPrefix : String)
   deriving DecidableEq, Repr, BEq
 
-def BucketReadPolicy.label : BucketReadPolicy → String
-  | .publicRead => "public"
-  | .authenticated => "authenticated"
-  | .sameAsWrite => "sameAsWrite"
+def BucketExposure.readPolicyLabel : BucketExposure → String
+  | .privateSameAsWrite => "sameAsWrite"
+  | .authenticatedRead => "authenticated"
+  | .publicRead _ => "public"
+
+def BucketExposure.publicUrlPrefix : BucketExposure → Option String
+  | .publicRead p => some p
+  | _ => none
+
+inductive ContentPolicy where
+  | passive (mimes : List String := []) (extensions : List String := [])
+  | activeOperatorOnly
+  deriving DecidableEq, Repr, BEq
+
+def ContentPolicy.allowActiveContent : ContentPolicy → Bool
+  | .activeOperatorOnly => true
+  | .passive _ _ => false
+
+def ContentPolicy.allowedContentTypes : ContentPolicy → List String
+  | .passive mimes _ => mimes
+  | .activeOperatorOnly => []
+
+def ContentPolicy.allowedExtensions : ContentPolicy → List String
+  | .passive _ exts => exts
+  | .activeOperatorOnly => []
 
 structure BucketPrefixSpec where
   id : String
@@ -426,18 +445,13 @@ structure BucketPrefixSpec where
   graceHours : Nat := 24
   auditSchedule : AuditSchedule := .daily
   writePolicy : WritePolicy := .operator
-  readPolicy : BucketReadPolicy := .sameAsWrite
+  exposure : BucketExposure := .privateSameAsWrite
   keyShape : BlobKeyShape := .nestedPath
-  publicUrlPrefix : Option String := none
-  allowActiveContent : Bool := false
+  contentPolicy : ContentPolicy := .passive
   /-- Optional hard upper bound on uploaded byte length. -/
   maxBytes : Option Nat := none
   /-- Write-once / no-overwrite constraint (delete still permitted for retention/tiering). -/
   immutable : Bool := false
-  /-- Optional MIME allowlist (exact match like `"application/pdf"` or prefix like `"image/"`). Empty = any non-active type. -/
-  allowedContentTypes : List String := []
-  /-- Optional lowercase extension allowlist (e.g. `[".pdf"]`, `[".jpg", ".h264"]`, `[".ndjson.gz"]`). Empty = any non-active extension. -/
-  allowedExtensions : List String := []
   deriving DecidableEq, Repr, BEq
 
 /-! ## Orb Specs -/

@@ -20,15 +20,151 @@ export function hasRole(actual: OrbRole, required: OrbRole): boolean {
   return ROLE_RANK[actual] >= ROLE_RANK[required];
 }
 
-export class OrbAuthError extends Error {
-  constructor(message: string) {
+export type OrbErrorCode =
+  | "invalid_input"
+  | "unauthenticated"
+  | "forbidden"
+  | "not_found"
+  | "conflict"
+  | "precondition_failed"
+  | "payload_too_large"
+  | "locked_column"
+  | "unknown_operation"
+  | "unavailable"
+  | "internal";
+
+const STATUS_TO_CODE: Readonly<Record<number, OrbErrorCode>> = {
+  400: "invalid_input",
+  401: "unauthenticated",
+  403: "forbidden",
+  404: "not_found",
+  409: "conflict",
+  412: "precondition_failed",
+  413: "payload_too_large",
+  422: "invalid_input",
+  503: "unavailable",
+};
+
+const CODE_TO_STATUS: Readonly<Record<OrbErrorCode, number>> = {
+  invalid_input: 400,
+  unauthenticated: 401,
+  forbidden: 403,
+  not_found: 404,
+  conflict: 409,
+  precondition_failed: 412,
+  payload_too_large: 413,
+  locked_column: 400,
+  unknown_operation: 404,
+  unavailable: 503,
+  internal: 500,
+};
+
+export class OrbError extends Error {
+  readonly code: OrbErrorCode;
+  readonly status: number;
+  readonly issues?: readonly StandardSchemaV1.Issue[];
+
+  constructor(
+    code: OrbErrorCode,
+    message: string,
+    options?: {
+      readonly status?: number;
+      readonly issues?: readonly StandardSchemaV1.Issue[];
+    },
+  ) {
     super(message);
+    this.name = "OrbError";
+    this.code = code;
+    this.status = options?.status ?? CODE_TO_STATUS[code];
+    if (options?.issues) {
+      this.issues = options.issues;
+    }
+  }
+
+  static codeForStatus(status: number): OrbErrorCode {
+    return STATUS_TO_CODE[status] ?? (status >= 400 && status < 500 ? "invalid_input" : "internal");
+  }
+
+  /**
+   * Reconstructs an `OrbError` from local throws AND cross-isolate `workerd`
+   * Durable Object RPC errors (where JS Error prototypes are stripped).
+   */
+  static from(err: unknown): OrbError | null {
+    if (err instanceof OrbError) return err;
+    if (!err || typeof err !== "object") return null;
+    const rec = err as {
+      name?: unknown;
+      message?: unknown;
+      code?: unknown;
+      status?: unknown;
+      issues?: unknown;
+    };
+    const msg = typeof rec.message === "string" ? rec.message : "";
+    if (
+      typeof rec.status === "number" &&
+      rec.status >= 400 &&
+      rec.status <= 599
+    ) {
+      const code: OrbErrorCode =
+        typeof rec.code === "string" && rec.code in CODE_TO_STATUS
+          ? (rec.code as OrbErrorCode)
+          : OrbError.codeForStatus(rec.status);
+      return new OrbError(code, msg || "Request failed", {
+        status: rec.status,
+        issues: Array.isArray(rec.issues)
+          ? (rec.issues as StandardSchemaV1.Issue[])
+          : undefined,
+      });
+    }
+    const name = typeof rec.name === "string" ? rec.name : "";
+    if (
+      name === "OrbAuthError" ||
+      msg.includes("OrbAuthError") ||
+      msg.startsWith("Forbidden:") ||
+      msg.startsWith("Authentication required") ||
+      msg.startsWith("Unauthorized")
+    ) {
+      const isUnauth =
+        msg.startsWith("Authentication required") ||
+        msg.startsWith("Unauthorized");
+      return new OrbAuthError(msg || "Forbidden", isUnauth ? 401 : 403);
+    }
+    if (name === "OrbValidationError" || msg.includes("OrbValidationError")) {
+      return new OrbError("invalid_input", msg || "Invalid input", {
+        status: 400,
+      });
+    }
+    if (
+      name === "OrbLockedColumnError" ||
+      msg.includes("Cannot overwrite locked column")
+    ) {
+      return new OrbError("locked_column", msg || "Locked column", {
+        status: 400,
+      });
+    }
+    if (
+      name === "OrbUnknownOperationError" ||
+      msg.startsWith("Unknown operation:")
+    ) {
+      return new OrbError("unknown_operation", msg || "Unknown operation", {
+        status: 404,
+      });
+    }
+    return null;
+  }
+}
+
+export class OrbAuthError extends OrbError {
+  constructor(message: string, status: 401 | 403 = 403) {
+    super(status === 401 ? "unauthenticated" : "forbidden", message, {
+      status,
+    });
     this.name = "OrbAuthError";
   }
 }
 
-export class OrbValidationError extends Error {
-  readonly issues: readonly StandardSchemaV1.Issue[];
+export class OrbValidationError extends OrbError {
+  declare readonly issues: readonly StandardSchemaV1.Issue[];
 
   constructor(issues: readonly StandardSchemaV1.Issue[]) {
     const summary = issues
@@ -41,9 +177,11 @@ export class OrbValidationError extends Error {
         return path ? `${path}: ${issue.message}` : issue.message;
       })
       .join("; ");
-    super(summary || "Invalid input");
+    super("invalid_input", summary || "Invalid input", {
+      status: 400,
+      issues,
+    });
     this.name = "OrbValidationError";
-    this.issues = issues;
   }
 }
 

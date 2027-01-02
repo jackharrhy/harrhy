@@ -721,19 +721,18 @@ export function createArtbinRouter(
       resolveActorDid: (p) => p.did,
       isOperator: (p) => p.isOperator,
     });
-    const artbinScope = artbinStorage.openScope("artbin-files", {
+    const artbinScope = artbinStorage.scope("artbin-files", {
       did: actorDid?.trim() || "did:orbit:bearer-operator",
       isOperator: true,
     });
-    const { tracked } = await artbinScope.putAndTrack(
+    const { tracked } = await artbinScope.put(
       { path: r2Key },
       bytes,
       {
         httpMetadata: { contentType: mimeType },
         customMetadata: { sha256 },
-      },
-      async (receipt) =>
-        await client.registerFile(
+        track: async (receipt) =>
+          await client.registerFile(
           {
             folderId: folder.id,
             name: safeName,
@@ -748,6 +747,7 @@ export function createArtbinRouter(
           },
           actorDid,
         ),
+      },
     );
     return tracked;
   }
@@ -1100,14 +1100,14 @@ export function createArtbinRouter(
                     : null,
                 resolveActorDid: (p) => p.did,
                 isOperator: (p) => p.isOperator,
-              }).openScope("artbin-files", {
+              }).scope("artbin-files", {
                 did: auth.actorDid?.trim() || "did:orbit:bearer-operator",
                 isOperator: true,
               });
               for (const rename of moved.renames) {
                 const existing = await artbinScope.head(rename.from);
                 if (!existing) continue;
-                await artbinScope.moveObject(rename.from, rename.to, {
+                await artbinScope.move(rename.from, rename.to, {
                   overwrite: true,
                 });
               }

@@ -413,7 +413,7 @@ function clientErrorStatus(err: unknown): number | null {
     return status;
   }
   const name = (err as { name?: unknown }).name;
-  if (name === "OrbValidationError") return 400;
+  if (name === "OrbValidationError" || name === "OrbLockedColumnError") return 400;
   if (name === "OrbAuthError") return 403;
   if (name === "OrbUnknownOperationError") return 404;
   return null;

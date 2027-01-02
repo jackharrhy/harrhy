@@ -373,13 +373,13 @@ export function createSiteOrbAssetsAdapter(
         siteId === "jack" && fromR2Key.startsWith("jack/ref/")
           ? "ref-board-media"
           : siteMediaRuleId(siteId);
-      const scope = storage.openScope(ruleId, {
+      const scope = storage.scope(ruleId, {
         did: "did:teacms:site-orb",
         hasCapability: true,
       });
       const head = await scope.head(fromR2Key);
       if (!head) return false;
-      await scope.copyObject(fromR2Key, toR2Key, { overwrite: true });
+      await scope.copy(fromR2Key, toR2Key, { overwrite: true });
       return true;
     },
     async deleteObject(r2Key) {

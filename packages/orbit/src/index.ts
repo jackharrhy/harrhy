@@ -1,11 +1,16 @@
 export { z } from "zod";
 export { channel } from "./channel.ts";
 export {
+  compileDrizzleSchema,
+  computeCombinedDdlHash,
   createNodeSqlStorage,
   createOrbDrizzle,
   escapeLikePattern,
   resolveOrbSqlStorage,
   syncDrizzleSchema,
+  type CompiledColumnPlan,
+  type CompiledSchemaPlan,
+  type CompiledTablePlan,
   type DurableSqlCursor,
   type DurableSqlStorage,
   type NodeSqliteDatabase,
@@ -81,11 +86,13 @@ export {
   createOperatorAuthorize,
   extractInputJsonSchema,
   newHttpBatchRpcResponse,
+  newHttpBatchRpcSession,
   OrbUnknownOperationError,
   RpcTarget,
   type OrbInvokePrincipal,
   type OrbManifest,
   type OrbOperationDescriptor,
+  type RpcStub,
 } from "./rpc.ts";
 export { DurableObjectKVStore, type OrbitKVStore } from "./store.ts";
 export {
@@ -94,12 +101,14 @@ export {
   isValidOrbDid,
   normalizeOrbPrincipal,
   OrbAuthError,
+  OrbError,
   type JsonArray,
   type JsonObject,
   type JsonPrimitive,
   type JsonValue,
   type OrbBinarySink,
   type OrbEphemeralEntry,
+  type OrbErrorCode,
   type OrbRole,
   type OrbSessionApi,
 } from "./types.ts";

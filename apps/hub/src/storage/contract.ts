@@ -7,15 +7,18 @@
  * goes through this contract.
  */
 
-import type { BucketLike } from "@harrhy/orbit/buckets";
 import {
   createStorageContract,
+  ORB_INTERNAL,
+  type BucketLike,
   type StorageContract,
 } from "@harrhy/orbit/storage";
 import {
   BUCKET_PREFIX_SPECS,
   type BucketKeyInputByRule,
-  type BucketRuleId,
+  type InternalBucketRuleId,
+  type PublicBucketRuleId,
+  type UserBucketRuleId,
 } from "@harrhy/spec/bucket-layout";
 import type { SiteId } from "@harrhy/teacms";
 import { getOperatorDid, type HubEnv } from "../env.ts";
@@ -32,7 +35,10 @@ export interface HubStoragePrincipal {
 
 export type HubStorageContract = StorageContract<
   HubStoragePrincipal,
-  BucketKeyInputByRule
+  BucketKeyInputByRule,
+  UserBucketRuleId,
+  InternalBucketRuleId,
+  PublicBucketRuleId
 >;
 
 export type SiteMediaRuleId =
@@ -56,7 +62,13 @@ export function createHubStorageContract(
   },
 ): HubStorageContract {
   const operatorDid = getOperatorDid(env);
-  return createStorageContract<HubStoragePrincipal, BucketKeyInputByRule>({
+  return createStorageContract<
+    HubStoragePrincipal,
+    BucketKeyInputByRule,
+    UserBucketRuleId,
+    InternalBucketRuleId,
+    PublicBucketRuleId
+  >({
     specs: BUCKET_PREFIX_SPECS,
     operatorDid,
     resolveBucket(bucketName) {
@@ -81,17 +93,19 @@ export function createHubStorageContract(
  * (e.g. `CameraOrb`, `WeatherOrb`, `MarineOrb`, `TransitOrb`, `PlowSourceOrb`)
  * rather than full `HubEnv`. Enforces the exact same Lean `orbInternal` scope!
  */
-export function createSingleBucketInternalScope<R extends BucketRuleId>(
+export function createSingleBucketInternalScope<R extends InternalBucketRuleId>(
   ruleId: R,
   bucket: BucketLike,
 ) {
-  const spec = BUCKET_PREFIX_SPECS.find((s) => s.id === ruleId);
-  if (!spec) {
-    throw new Error(`Unknown bucket prefix rule: ${ruleId}`);
-  }
-  const contract = createStorageContract<never, BucketKeyInputByRule>({
+  const contract = createStorageContract<
+    never,
+    BucketKeyInputByRule,
+    never,
+    InternalBucketRuleId,
+    never
+  >({
     specs: BUCKET_PREFIX_SPECS,
-    resolveBucket: (name) => (name === spec.bucketName ? bucket : null),
+    resolveBucket: bucket,
   });
-  return contract.openInternalScope(ruleId);
+  return contract.scope(ruleId, ORB_INTERNAL);
 }

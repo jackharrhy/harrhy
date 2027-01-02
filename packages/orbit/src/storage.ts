@@ -9,21 +9,13 @@
  */
 
 import {
-  applyKeyTransform,
-  deriveSidecarParentKeys,
-  matchPrefixRule,
-} from "./bucket-audit.ts";
-import {
   BucketAccessError,
   copyBucketObject,
   moveBucketObject,
-  validateBucketKey,
-  type BucketCopyResult,
   type BucketGetOptions,
   type BucketHttpMetadata,
   type BucketLike,
   type BucketListPageLike,
-  type BucketMoveResult,
   type BucketObjectBodyLike,
   type BucketObjectLike,
 } from "./buckets.ts";
@@ -38,47 +30,56 @@ import {
   sniffActiveMarkupBytes,
 } from "./http.ts";
 import {
-  assertValidTicketParams,
-  createS3PresignBackend,
-  createSignedLocalUploadBackend,
-  handleSignedLocalUpload,
-  signUploadTicket,
-  verifyUploadTicket,
-  type UploadTicket,
-  type UploadTicketBackend,
-  type UploadTicketBackendMintResult,
-} from "./storage-tickets.ts";
+  applyKeyTransform,
+  compileStorageSpecs,
+  deriveSidecarParentKeys,
+  encodeRfc3986Segment,
+  invertKeyTransform,
+  matchPrefixRule,
+  validateStorageKey,
+  type CompiledStorageRule,
+} from "./storage-keys.ts";
 import {
   extractNormalizedActorDid,
   isValidOrbDid,
   OrbAuthError,
+  OrbError,
   OrbValidationError,
 } from "./types.ts";
 
 export {
+  applyKeyTransform,
   BucketAccessError,
-  createS3PresignBackend,
-  createSignedLocalUploadBackend,
-  handleSignedLocalUpload,
+  compileStorageSpecs,
+  deriveSidecarParentKeys,
+  invertKeyTransform,
+  matchPrefixRule,
   OrbAuthError,
+  OrbError,
   OrbValidationError,
+  validateStorageKey,
   type BucketGetOptions,
   type BucketLike,
-  type UploadTicket,
-  type UploadTicketBackend,
+  type CompiledStorageRule,
 };
 
 const BLOB_RECEIPT_BRAND: unique symbol = Symbol("orbit.BlobReceipt");
 
-/** Unforgeable branded R2 object key guaranteed to belong to `RuleId`. */
-export type BucketKey<RuleId extends string = string> = string & {
-  readonly __orbitBucketKeyRule: RuleId;
-};
+/** Unforgeable capability symbol for opening `orbInternal` storage scopes. */
+export const ORB_INTERNAL: unique symbol = Symbol("orbit.internal");
+
+/** Unforgeable capability symbol for opening unauthenticated public-read storage scopes. */
+export const PUBLIC_READ: unique symbol = Symbol("orbit.publicRead");
+
+/** Internal symbol used by `@harrhy/orbit/storage-tickets` to access scope internals. */
+export const STORAGE_SCOPE_INTERNALS: unique symbol = Symbol(
+  "orbit.storageScopeInternals",
+);
 
 /**
  * Zero-cost covariant branded DB column value guaranteed to conform to `RuleId`'s
- * Lean `BucketPrefixSpec` and `KeyTransform`. Minted by `BlobReceipt<R>.dbValue`
- * or validated synchronously via `parseStorageDbValue(specs, ruleId, raw)`.
+ * Lean `BucketPrefixSpec` and `KeyTransform`. Minted by `BlobReceipt<R>.dbValue`,
+ * `StorageKey<R>.dbValue`, or validated synchronously via `parseStorageDbValue`.
  */
 export type StorageDbValue<RuleId extends string = string> = string & {
   readonly __orbitStorageDbValueRule: RuleId;
@@ -91,16 +92,21 @@ export function unsafeStorageDbValue<RuleId extends string = string>(
   return raw as StorageDbValue<RuleId>;
 }
 
-/** Frozen receipt returned by `StorageScope.put` / `putExistingKey` / `putSidecar`. */
-export interface BlobReceipt<RuleId extends string = string> {
-  readonly [BLOB_RECEIPT_BRAND]: true;
+/** Validated key coordinates returned by `scope.resolveKey(...)`. */
+export interface StorageKey<RuleId extends string = string> {
   readonly ruleId: RuleId;
-  readonly bucketName: string;
-  readonly r2Key: BucketKey<RuleId>;
+  readonly r2Key: string;
   /** Value to persist in the owning DB column (inverse of Lean `KeyTransform`). */
   readonly dbValue: StorageDbValue<RuleId>;
-  /** Canonical public URL derived from Lean `publicUrlPrefix`, or null for internal rules. */
+  /** Canonical public URL derived from Lean `publicUrlPrefix`, or null for private rules. */
   readonly publicUrl: string | null;
+}
+
+/** Frozen receipt returned by `StorageScope.put`, `copy`, `move`, and `claimUpload`. */
+export interface BlobReceipt<RuleId extends string = string>
+  extends StorageKey<RuleId> {
+  readonly [BLOB_RECEIPT_BRAND]: true;
+  readonly bucketName: string;
   readonly sizeBytes: number;
   readonly contentType: string;
   readonly etag: string | null;
@@ -122,29 +128,19 @@ export interface StoragePutOptions {
   readonly allowEmpty?: boolean;
   /** Optional hard upper bound on uploaded byte length (enforced even on ReadableStream). */
   readonly maxBytes?: number;
-}
-
-export interface StoragePutAndTrackOptions extends StoragePutOptions {
-  /** What to do when `r2Key` already exists in R2. Defaults to `"overwrite"`. */
+  /** Conflict policy: defaults to `"overwrite"` (or `"reject"` when `spec.immutable`). */
   readonly onConflict?: "overwrite" | "reject";
+  /**
+   * Declare that this write is a passive sidecar derived from `parentKey`.
+   * Sidecars always enforce passive MIME/markup rules even when the parent rule allows active content.
+   */
+  readonly sidecarOf?:
+    | string
+    | {
+        readonly parentKey: string;
+        readonly allowMissingParent?: boolean;
+      };
 }
-
-export interface StoragePutSidecarOptions extends StoragePutOptions {
-  /** Allow writing a sidecar before the parent exists (for batch imports). Defaults to false. */
-  readonly allowMissingParent?: boolean;
-}
-
-export interface BuiltStorageKey<RuleId extends string = string> {
-  readonly r2Key: BucketKey<RuleId>;
-  readonly dbValue: StorageDbValue<RuleId>;
-  readonly publicUrl: string | null;
-}
-
-export type StorageCopyResult<RuleId extends string = string> =
-  BucketCopyResult & BuiltStorageKey<RuleId>;
-
-export type StorageMoveResult<RuleId extends string = string> =
-  BucketMoveResult & BuiltStorageKey<RuleId>;
 
 export interface StorageKeyInputShape {
   readonly name?: string;
@@ -168,7 +164,9 @@ export interface StorageCapabilityCheck<TPrincipal = unknown> {
 
 export interface StorageContractConfig<TPrincipal = unknown> {
   readonly specs: readonly IrBucketPrefixSpec[];
-  readonly resolveBucket: (bucketName: string) => BucketLike | null;
+  readonly resolveBucket:
+    | BucketLike
+    | ((bucketName: string) => BucketLike | null);
   readonly resolveActorDid?: (
     principal: TPrincipal,
   ) => Promise<string | null> | string | null;
@@ -187,46 +185,34 @@ export interface StorageContractConfig<TPrincipal = unknown> {
   readonly checkCapability?: (
     check: StorageCapabilityCheck<TPrincipal>,
   ) => Promise<boolean> | boolean;
-  /** Optional HMAC-SHA256 secret (>= 16 chars) enabling `mintUploadTicket` / `claimUpload`. */
-  readonly ticketSecret?: string;
-  /** Optional pluggable upload-ticket backend resolver (local Worker-signed or S3 presigned). */
-  readonly resolveUploadTicketBackend?: (
-    bucketName: string,
-  ) => UploadTicketBackend | null;
 }
 
-export interface MintUploadTicketOptions {
-  readonly contentType: string;
-  readonly contentLength: number;
-  readonly rawFilename?: string;
-  readonly expiresInSeconds?: number;
-}
-
-export interface MintedUploadTicket<RuleId extends string = string>
-  extends BuiltStorageKey<RuleId>, UploadTicketBackendMintResult {
-  readonly ticket: UploadTicket<RuleId>;
-  readonly expiresAt: number;
-}
-
-/** Read-only public scope for rules with `publicUrlPrefix != null`, jailed to `spec.prefix` & child-prefix exclusion. */
-export interface PublicReadStorageScope<RuleId extends string = string> {
+export interface StorageScopeInternals<
+  RuleId extends string = string,
+  TKeyInput = StorageKeyInputShape,
+> {
   readonly ruleId: RuleId;
   readonly spec: IrBucketPrefixSpec;
-  get(
+  readonly mode: "user" | "internal";
+  getBucket(): BucketLike;
+  resolveActorContext(): Promise<{ actorDid: string; isOp: boolean }>;
+  resolvePrimaryKey(key: TKeyInput | string): Promise<StorageKey<RuleId>>;
+  assertContentSafety(
     r2Key: string,
-    options?: BucketGetOptions,
-  ): Promise<BucketObjectBodyLike | null>;
-  head(r2Key: string): Promise<BucketObjectLike | null>;
-  list(options?: {
-    readonly subPrefix?: string;
-    readonly delimiter?: string;
-    readonly limit?: number;
-    readonly cursor?: string;
-  }): Promise<BucketListPageLike>;
-  listAll(options?: {
-    readonly subPrefix?: string;
-    readonly pageSize?: number;
-  }): AsyncGenerator<BucketObjectLike>;
+    options?: StoragePutOptions,
+    mode?: "primary" | "sidecar",
+  ): void;
+  mintReceipt(
+    key: StorageKey<RuleId>,
+    knownSize: number | null,
+    putRes: BucketObjectLike | undefined,
+    options?: StoragePutOptions,
+  ): BlobReceipt<RuleId>;
+  mintKey(r2Key: string): StorageKey<RuleId>;
+  validateOwnedKey(rawKey: string, mode?: "read" | "write"): string;
+  assertKeyMatchesShape(r2Key: string): void;
+  assertNotDeclaredSidecar(r2Key: string): void;
+  enforceWritePolicy(r2Key: string): Promise<void>;
 }
 
 export interface StorageScope<
@@ -235,49 +221,36 @@ export interface StorageScope<
 > {
   readonly ruleId: RuleId;
   readonly spec: IrBucketPrefixSpec;
-  /** Pure synchronous key formatter & shape validator (no auth check). */
-  formatKey(input: TKeyInput): BuiltStorageKey<RuleId>;
-  buildKey(input: TKeyInput): Promise<BuiltStorageKey<RuleId>>;
-  adoptKey(rawFullR2Key: string): Promise<BuiltStorageKey<RuleId>>;
-  put(
-    input: TKeyInput,
+  readonly [STORAGE_SCOPE_INTERNALS]: StorageScopeInternals<RuleId, TKeyInput>;
+
+  /** Validates key shape, ownership, non-sidecar status, passive filename/extension rules, and write auth. */
+  resolveKey(key: TKeyInput | string): Promise<StorageKey<RuleId>>;
+
+  put<T>(
+    key: TKeyInput | string,
     body: StorageBody,
-    options?: StoragePutOptions,
-  ): Promise<BlobReceipt<RuleId>>;
-  putAndTrack<T>(
-    input: TKeyInput,
-    body: StorageBody,
-    options: StoragePutAndTrackOptions,
-    trackFn: (receipt: BlobReceipt<RuleId>) => Promise<T>,
+    options: StoragePutOptions & {
+      readonly track: (receipt: BlobReceipt<RuleId>) => Promise<T>;
+    },
   ): Promise<{ readonly receipt: BlobReceipt<RuleId>; readonly tracked: T }>;
-  putExistingKey(
-    fullR2Key: string,
+  put(
+    key: TKeyInput | string,
     body: StorageBody,
     options?: StoragePutOptions,
   ): Promise<BlobReceipt<RuleId>>;
-  putSidecar(
-    parentKey: BucketKey<RuleId> | string,
-    candidateSidecarKey: string,
-    body: StorageBody,
-    options?: StoragePutSidecarOptions,
+
+  copy(
+    fromKey: string,
+    toKey: TKeyInput | string,
+    options?: { readonly overwrite?: boolean },
   ): Promise<BlobReceipt<RuleId>>;
-  mintUploadTicket(
-    input: TKeyInput,
-    options: MintUploadTicketOptions,
-  ): Promise<MintedUploadTicket<RuleId>>;
-  claimUpload(ticket: UploadTicket<RuleId> | string): Promise<BlobReceipt<RuleId>>;
-  copyObject(
+  move(
     fromKey: string,
-    toKey: string,
+    toKey: TKeyInput | string,
     options?: { readonly overwrite?: boolean },
-  ): Promise<StorageCopyResult<RuleId>>;
-  moveObject(
-    fromKey: string,
-    toKey: string,
-    options?: { readonly overwrite?: boolean },
-  ): Promise<StorageMoveResult<RuleId>>;
-  delete(r2Key: string): Promise<void>;
-  deleteMany(r2Keys: readonly string[]): Promise<void>;
+  ): Promise<BlobReceipt<RuleId>>;
+  delete(keys: string | readonly string[]): Promise<void>;
+
   get(
     r2Key: string,
     options?: BucketGetOptions,
@@ -289,32 +262,39 @@ export interface StorageScope<
     readonly limit?: number;
     readonly cursor?: string;
   }): Promise<BucketListPageLike>;
-  listAll(options?: {
-    readonly subPrefix?: string;
-    readonly pageSize?: number;
-  }): AsyncGenerator<BucketObjectLike>;
 }
+
+/** Read-only public scope for rules with `readPolicy === "public"`. */
+export type ReadStorageScope<RuleId extends string = string> = Pick<
+  StorageScope<RuleId, never>,
+  "ruleId" | "spec" | "get" | "head" | "list"
+>;
 
 export interface StorageContract<
   TPrincipal = unknown,
   TKeyInputByRule extends object = Record<string, StorageKeyInputShape>,
+  TUserRule extends keyof TKeyInputByRule & string = keyof TKeyInputByRule &
+    string,
+  TInternalRule extends keyof TKeyInputByRule & string = keyof TKeyInputByRule &
+    string,
+  TPublicRule extends keyof TKeyInputByRule & string = keyof TKeyInputByRule &
+    string,
 > {
   /** Opens a user/operator-authenticated scope. Unconditionally rejects `orbInternal` rules. */
-  openScope<R extends keyof TKeyInputByRule & string>(
+  scope<R extends TUserRule>(
     ruleId: R,
     principal: TPrincipal,
   ): StorageScope<R, TKeyInputByRule[R]>;
   /** Opens an internal Orb alarm/store scope. Only accepts `orbInternal` rules. */
-  openInternalScope<R extends keyof TKeyInputByRule & string>(
+  scope<R extends TInternalRule>(
     ruleId: R,
+    auth: typeof ORB_INTERNAL,
   ): StorageScope<R, TKeyInputByRule[R]>;
-  /**
-   * Opens an unauthenticated read-only scope for rules that explicitly expose `publicUrlPrefix`.
-   * Rejects private rules (`publicUrlPrefix == null`) and enforces prefix + child-prefix exclusion.
-   */
-  openPublicReadScope<R extends keyof TKeyInputByRule & string>(
+  /** Opens an unauthenticated read-only scope for rules with `readPolicy === "public"`. */
+  scope<R extends TPublicRule>(
     ruleId: R,
-  ): PublicReadStorageScope<R>;
+    auth: typeof PUBLIC_READ,
+  ): ReadStorageScope<R>;
 }
 
 export function isBlobReceipt<RuleId extends string = string>(
@@ -327,33 +307,9 @@ export function isBlobReceipt<RuleId extends string = string>(
   );
 }
 
-/** Inverse of Lean `KeyTransform` — maps a physical R2 key back to its DB column value. */
-export function invertKeyTransform(
-  r2Key: string,
-  transform: IrKeyTransform,
-): string {
-  if (transform.kind === "identity") return r2Key;
-  if (r2Key.startsWith(transform.toPrefix)) {
-    return `${transform.fromPrefix}${r2Key.slice(transform.toPrefix.length)}`;
-  }
-  return r2Key;
-}
-
 function getUniformTransform(spec: IrBucketPrefixSpec): IrKeyTransform {
   if (spec.ownership.kind === "staticAssets") return { kind: "identity" };
   return spec.ownership.sources[0]?.transform ?? { kind: "identity" };
-}
-
-function encodePathSegments(relPath: string): string {
-  return relPath
-    .split("/")
-    .map((seg) =>
-      encodeURIComponent(seg).replace(
-        /[!'()*]/g,
-        (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-      ),
-    )
-    .join("/");
 }
 
 function buildPublicUrl(
@@ -363,7 +319,8 @@ function buildPublicUrl(
   const urlPrefix = spec.publicUrlPrefix ?? null;
   if (!urlPrefix) return null;
   const rel = spec.prefix ? r2Key.slice(spec.prefix.length) : r2Key;
-  return `${urlPrefix}${encodePathSegments(rel)}`;
+  const encoded = rel.split("/").map(encodeRfc3986Segment).join("/");
+  return `${urlPrefix}${encoded}`;
 }
 
 function assertSingleSegment(value: string, label: string): string {
@@ -415,12 +372,10 @@ function buildRelativeKeyForShape(
     const name = assertSingleSegment(input.name ?? "", "name");
     return { relKey: name, leadingSegment: null };
   }
-
   if (shape.kind === "nestedPath") {
     const rel = assertRelativePath(input.path ?? "", "path");
     return { relKey: rel, leadingSegment: null };
   }
-
   if (shape.kind === "scopedSegment") {
     const seg = assertSingleSegment(input.segment ?? "", shape.segmentName);
     const rel = assertRelativePath(input.path ?? "", "path");
@@ -478,9 +433,7 @@ function assertKeyMatchesShape(
     }
     return;
   }
-  if (shape.kind === "nestedPath") {
-    return;
-  }
+  if (shape.kind === "nestedPath") return;
   if (shape.kind === "scopedSegment") {
     const slash = rel.indexOf("/");
     if (slash <= 0 || slash === rel.length - 1) {
@@ -492,7 +445,6 @@ function assertKeyMatchesShape(
     }
     return;
   }
-  // timePartitioned
   let dateAndLeaf = rel;
   if (shape.scopeSegment) {
     const slash = rel.indexOf("/");
@@ -527,13 +479,15 @@ function assertKeyMatchesShape(
   }
 }
 
+const utf8Encoder = new TextEncoder();
+
 function normalizeStreamChunk(value: unknown, ruleId: string): Uint8Array {
   if (value instanceof Uint8Array) return value;
   if (ArrayBuffer.isView(value)) {
     return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
   }
   if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  if (typeof value === "string") return new TextEncoder().encode(value);
+  if (typeof value === "string") return utf8Encoder.encode(value);
   throw new OrbValidationError([
     {
       message: `Unsupported ReadableStream chunk type '${typeof value}' on storage rule '${ruleId}'`,
@@ -560,7 +514,10 @@ function assertPassiveBodyBytes(
   bytes: Uint8Array,
   mode: "primary" | "sidecar",
 ): void {
-  if ((mode === "sidecar" || !spec.allowActiveContent) && sniffActiveMarkupBytes(bytes)) {
+  if (
+    (mode === "sidecar" || !spec.allowActiveContent) &&
+    sniffActiveMarkupBytes(bytes)
+  ) {
     throw new OrbValidationError([
       {
         message: `Active markup polyglot bytes blocked by storage rule '${spec.id}'`,
@@ -570,14 +527,207 @@ function assertPassiveBodyBytes(
 }
 
 /**
- * Normalizes and validates body size and active-markup polyglot bytes for strings,
- * buffers, Blobs, and ReadableStreams:
- * - Encodes string once to `Uint8Array` (avoiding double allocation).
- * - Coalesces initial chunks up to `min(streamLen, 512)` bytes on `ReadableStream`
- *   to block 0-byte streams and split-chunk polyglots before `bucket.put`.
- * - Single-chunk / small (≤512 B) streams collapse directly to a `Uint8Array` (workerd-safe).
- * - Enforces Lean `spec.maxBytes` (and optional tighter `options.maxBytes`) across all body types.
+ * Coalesces only the first `min(streamLen, 512)` bytes of a `ReadableStream` to
+ * enforce 0-byte, `maxBytes`/`exactBytes`, and active-markup polyglot checks,
+ * then streams the remainder with zero full-body buffering (`FixedLengthStream`
+ * when `exactBytes` is known on `workerd`, or a bounded `ReadableStream`).
  */
+export async function probeAndBoundStream(
+  stream: ReadableStream,
+  options: {
+    readonly ruleId: string;
+    readonly allowEmpty?: boolean;
+    readonly maxBytes?: number;
+    readonly exactBytes?: number;
+    readonly sniffPassive: boolean;
+  },
+): Promise<{
+  readonly body: Uint8Array | ReadableStream<Uint8Array>;
+  readonly knownSize: number | null;
+}> {
+  const { ruleId, allowEmpty = false, sniffPassive } = options;
+  const maxBytes = options.exactBytes ?? options.maxBytes;
+  const probeLimit =
+    options.exactBytes !== undefined
+      ? Math.min(options.exactBytes, 512)
+      : 512;
+
+  const reader = stream.getReader();
+  let totalRead = 0;
+  const initialChunks: Uint8Array[] = [];
+  let streamEnded = false;
+
+  try {
+    while (totalRead < probeLimit) {
+      const { done, value } = await reader.read();
+      if (done) {
+        streamEnded = true;
+        break;
+      }
+      const chunk = normalizeStreamChunk(value, ruleId);
+      if (chunk.byteLength === 0) continue;
+      totalRead += chunk.byteLength;
+      if (maxBytes !== undefined && totalRead > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new BucketAccessError(
+          413,
+          `Upload exceeds maximum allowed size (${maxBytes} bytes) for '${ruleId}'`,
+        );
+      }
+      initialChunks.push(chunk);
+    }
+    if (!streamEnded && initialChunks.length === 1 && totalRead >= probeLimit) {
+      const { done, value } = await reader.read();
+      if (done) {
+        streamEnded = true;
+      } else {
+        const chunk = normalizeStreamChunk(value, ruleId);
+        if (chunk.byteLength > 0) {
+          totalRead += chunk.byteLength;
+          if (maxBytes !== undefined && totalRead > maxBytes) {
+            await reader.cancel().catch(() => {});
+            throw new BucketAccessError(
+              413,
+              `Upload exceeds maximum allowed size (${maxBytes} bytes) for '${ruleId}'`,
+            );
+          }
+          initialChunks.push(chunk);
+        }
+      }
+    }
+  } catch (err) {
+    await reader.cancel().catch(() => {});
+    throw err;
+  }
+
+  if (initialChunks.length === 0) {
+    if (options.exactBytes !== undefined && options.exactBytes > 0) {
+      throw new BucketAccessError(
+        400,
+        `Uploaded body length (0) does not match expected length (${options.exactBytes})`,
+      );
+    }
+    if (!allowEmpty) {
+      throw new OrbValidationError([
+        { message: `Empty 0-byte stream rejected by storage rule '${ruleId}'` },
+      ]);
+    }
+    return { body: new Uint8Array(0), knownSize: 0 };
+  }
+
+  if (sniffPassive) {
+    const probeLen = Math.min(totalRead, 512);
+    let probeBytes: Uint8Array;
+    if (initialChunks.length === 1) {
+      probeBytes = initialChunks[0]!.subarray(0, probeLen);
+    } else {
+      probeBytes = new Uint8Array(probeLen);
+      let off = 0;
+      for (const c of initialChunks) {
+        if (off >= probeLen) break;
+        const take = Math.min(c.byteLength, probeLen - off);
+        probeBytes.set(c.subarray(0, take), off);
+        off += take;
+      }
+    }
+    if (sniffActiveMarkupBytes(probeBytes)) {
+      await reader.cancel().catch(() => {});
+      throw new OrbValidationError([
+        {
+          message: `Active markup polyglot bytes blocked by storage rule '${ruleId}'`,
+        },
+      ]);
+    }
+  }
+
+  if (streamEnded) {
+    if (
+      options.exactBytes !== undefined &&
+      totalRead !== options.exactBytes
+    ) {
+      throw new BucketAccessError(
+        400,
+        `Uploaded body length (${totalRead}) does not match expected length (${options.exactBytes})`,
+      );
+    }
+    if (initialChunks.length === 1) {
+      return { body: initialChunks[0]!, knownSize: initialChunks[0]!.byteLength };
+    }
+    const merged = new Uint8Array(totalRead);
+    let off = 0;
+    for (const c of initialChunks) {
+      merged.set(c, off);
+      off += c.byteLength;
+    }
+    return { body: merged, knownSize: merged.byteLength };
+  }
+
+  const boundedStream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const c of initialChunks) controller.enqueue(c);
+    },
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          if (
+            options.exactBytes !== undefined &&
+            totalRead !== options.exactBytes
+          ) {
+            controller.error(
+              new BucketAccessError(
+                400,
+                `Uploaded body length (${totalRead}) does not match expected length (${options.exactBytes})`,
+              ),
+            );
+            return;
+          }
+          controller.close();
+          return;
+        }
+        const chunk = normalizeStreamChunk(value, ruleId);
+        if (chunk.byteLength === 0) return;
+        totalRead += chunk.byteLength;
+        if (maxBytes !== undefined && totalRead > maxBytes) {
+          await reader.cancel().catch(() => {});
+          controller.error(
+            new BucketAccessError(
+              413,
+              `Upload exceeds maximum allowed size (${maxBytes} bytes) for '${ruleId}'`,
+            ),
+          );
+          return;
+        }
+        controller.enqueue(chunk);
+      } catch (err) {
+        await reader.cancel().catch(() => {});
+        controller.error(err);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason).catch(() => {});
+    },
+  });
+
+  // On workerd, pipe through FixedLengthStream when exactBytes is known so R2 accepts
+  // zero-buffering streaming PUTs without needing to buffer the full body in V8 heap.
+  const FixedLengthStreamCtor = (
+    globalThis as unknown as {
+      FixedLengthStream?: new (expectedLength: number) => TransformStream<
+        Uint8Array,
+        Uint8Array
+      >;
+    }
+  ).FixedLengthStream;
+  if (options.exactBytes !== undefined && typeof FixedLengthStreamCtor === "function") {
+    const fixed = new FixedLengthStreamCtor(options.exactBytes);
+    void boundedStream.pipeTo(fixed.writable).catch(() => {});
+    return { body: fixed.readable, knownSize: options.exactBytes };
+  }
+
+  return { body: boundedStream, knownSize: options.exactBytes ?? null };
+}
+
 async function prepareBodyForPut(
   spec: IrBucketPrefixSpec,
   body: StorageBody,
@@ -596,7 +746,7 @@ async function prepareBodyForPut(
         { message: `Empty 0-byte upload rejected by storage rule '${spec.id}'` },
       ]);
     }
-    const encoded = new TextEncoder().encode(body);
+    const encoded = utf8Encoder.encode(body);
     if (maxBytes !== undefined && encoded.byteLength > maxBytes) {
       throw new BucketAccessError(
         413,
@@ -649,140 +799,13 @@ async function prepareBodyForPut(
     return { normalizedBody: body, knownSize: body.size };
   }
 
-  // ReadableStream: coalesce initial chunks up to 512 bytes (closes split-chunk polyglot bypass!)
-  const reader = body.getReader();
-  let totalRead = 0;
-  const initialChunks: Uint8Array[] = [];
-  let streamEnded = false;
-
-  try {
-    while (totalRead < 512) {
-      const { done, value } = await reader.read();
-      if (done) {
-        streamEnded = true;
-        break;
-      }
-      const chunk = normalizeStreamChunk(value, spec.id);
-      if (chunk.byteLength === 0) continue;
-      totalRead += chunk.byteLength;
-      if (maxBytes !== undefined && totalRead > maxBytes) {
-        await reader.cancel().catch(() => {});
-        throw new BucketAccessError(
-          413,
-          `Upload exceeds maximum allowed size (${maxBytes} bytes) for '${spec.id}'`,
-        );
-      }
-      initialChunks.push(chunk);
-    }
-    // Check if the stream ends immediately after the initial read when single-chunk
-    if (!streamEnded && initialChunks.length === 1 && totalRead >= 512) {
-      const { done, value } = await reader.read();
-      if (done) {
-        streamEnded = true;
-      } else {
-        const chunk = normalizeStreamChunk(value, spec.id);
-        if (chunk.byteLength > 0) {
-          totalRead += chunk.byteLength;
-          if (maxBytes !== undefined && totalRead > maxBytes) {
-            await reader.cancel().catch(() => {});
-            throw new BucketAccessError(
-              413,
-              `Upload exceeds maximum allowed size (${maxBytes} bytes) for '${spec.id}'`,
-            );
-          }
-          initialChunks.push(chunk);
-        }
-      }
-    }
-  } catch (err) {
-    await reader.cancel().catch(() => {});
-    throw err;
-  }
-
-  if (initialChunks.length === 0) {
-    if (!allowEmpty) {
-      throw new OrbValidationError([
-        { message: `Empty 0-byte stream rejected by storage rule '${spec.id}'` },
-      ]);
-    }
-    return { normalizedBody: new Uint8Array(0), knownSize: 0 };
-  }
-
-  // Build up to 512-byte contiguous probe for active-markup sniffing
-  const probeLen = Math.min(totalRead, 512);
-  let probeBytes: Uint8Array;
-  if (initialChunks.length === 1) {
-    probeBytes = initialChunks[0]!.subarray(0, probeLen);
-  } else {
-    probeBytes = new Uint8Array(probeLen);
-    let off = 0;
-    for (const c of initialChunks) {
-      if (off >= probeLen) break;
-      const take = Math.min(c.byteLength, probeLen - off);
-      probeBytes.set(c.subarray(0, take), off);
-      off += take;
-    }
-  }
-  try {
-    assertPassiveBodyBytes(spec, probeBytes, mode);
-  } catch (err) {
-    await reader.cancel().catch(() => {});
-    throw err;
-  }
-
-  // If the entire stream finished during the initial probe, return a single Uint8Array directly (workerd-safe!)
-  if (streamEnded) {
-    if (initialChunks.length === 1) {
-      return {
-        normalizedBody: initialChunks[0]!,
-        knownSize: initialChunks[0]!.byteLength,
-      };
-    }
-    const merged = new Uint8Array(totalRead);
-    let off = 0;
-    for (const c of initialChunks) {
-      merged.set(c, off);
-      off += c.byteLength;
-    }
-    return { normalizedBody: merged, knownSize: merged.byteLength };
-  }
-
-  const boundedStream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const c of initialChunks) controller.enqueue(c);
-    },
-    async pull(controller) {
-      try {
-        const { done, value } = await reader.read();
-        if (done) {
-          controller.close();
-          return;
-        }
-        const chunk = normalizeStreamChunk(value, spec.id);
-        if (chunk.byteLength === 0) return;
-        totalRead += chunk.byteLength;
-        if (maxBytes !== undefined && totalRead > maxBytes) {
-          await reader.cancel().catch(() => {});
-          controller.error(
-            new BucketAccessError(
-              413,
-              `Upload exceeds maximum allowed size (${maxBytes} bytes) for '${spec.id}'`,
-            ),
-          );
-          return;
-        }
-        controller.enqueue(chunk);
-      } catch (err) {
-        await reader.cancel().catch(() => {});
-        controller.error(err);
-      }
-    },
-    async cancel(reason) {
-      await reader.cancel(reason).catch(() => {});
-    },
+  const probed = await probeAndBoundStream(body, {
+    ruleId: spec.id,
+    allowEmpty,
+    maxBytes,
+    sniffPassive: mode === "sidecar" || !spec.allowActiveContent,
   });
-
-  return { normalizedBody: boundedStream, knownSize: null };
+  return { normalizedBody: probed.body, knownSize: probed.knownSize };
 }
 
 interface EnrichedPutOptions extends StoragePutOptions {
@@ -790,7 +813,6 @@ interface EnrichedPutOptions extends StoragePutOptions {
   readonly intrinsicBlobType?: string;
 }
 
-/** Auto-populates `httpMetadata.contentType` and `rawFilename` from Web `File`/`Blob` bodies, preserving intrinsic metadata for safety checks. */
 function enrichPutOptionsFromBody(
   body: StorageBody,
   options?: StoragePutOptions,
@@ -819,8 +841,9 @@ function enrichPutOptionsFromBody(
 
 const CUSTOM_META_KEY_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const HEADER_UNSAFE_RE = /[\r\n\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|[^\x20-\x7e]/;
-
+const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00)/i;
 const ORBIT_RULE_META_KEY = "orbit-rule";
+const DELETE_BATCH_SIZE = 100;
 
 function buildStampedCustomMetadata(
   spec: IrBucketPrefixSpec,
@@ -836,7 +859,6 @@ function assertMetadataHeadersSafe(
   spec: IrBucketPrefixSpec,
   options?: StoragePutOptions,
 ): void {
-  // Always account for the automatic `x-amz-meta-orbit-rule` provenance header in the 2048-byte budget
   let totalBytes = ORBIT_RULE_META_KEY.length + spec.id.length;
   if (options?.customMetadata) {
     for (const [k, v] of Object.entries(options.customMetadata)) {
@@ -892,6 +914,114 @@ function assertMetadataHeadersSafe(
   }
 }
 
+/** O(1) ownership check for childless rules (20/22), O(children) otherwise. */
+function isKeyOwnedByCompiledRule(
+  compiled: CompiledStorageRule,
+  key: string,
+): boolean {
+  if (!key.startsWith(compiled.spec.prefix)) return false;
+  const children = compiled.directChildPrefixes;
+  if (children.length === 0) return true;
+  for (const childPfx of children) {
+    if (key.startsWith(childPfx)) return false;
+  }
+  return true;
+}
+
+function assertKeyOwnedByCompiledRule(
+  compiled: CompiledStorageRule,
+  specs: readonly IrBucketPrefixSpec[],
+  rawKey: string,
+  mode: "read" | "write" = "write",
+): string {
+  const key = validateStorageKey(rawKey, mode);
+  if (
+    key.startsWith("/") ||
+    key.endsWith("/") ||
+    key.includes("//") ||
+    /[?#\uff0f\uff0e]/.test(key) ||
+    ENCODED_TRAVERSAL_RE.test(key)
+  ) {
+    throw new OrbValidationError([
+      { message: `Invalid key '${key}' on storage rule '${compiled.spec.id}'` },
+    ]);
+  }
+  if (!isKeyOwnedByCompiledRule(compiled, key)) {
+    const owner = matchPrefixRule(specs, compiled.spec.bucketName, key);
+    throw new OrbValidationError([
+      {
+        message: `Key '${key}' belongs to rule '${owner?.id ?? "unclaimed"}', not '${compiled.spec.id}'`,
+      },
+    ]);
+  }
+  return key;
+}
+
+function assertNotDeclaredSidecarForSpec(
+  spec: IrBucketPrefixSpec,
+  r2Key: string,
+): void {
+  if (spec.ownership.kind !== "tracked" || spec.ownership.sidecars.length === 0) {
+    return;
+  }
+  if (deriveSidecarParentKeys(r2Key, spec.ownership.sidecars).length > 0) {
+    throw new OrbValidationError([
+      {
+        message: `Key '${r2Key}' is a declared sidecar in rule '${spec.id}'; write sidecars via put(sidecarKey, body, { sidecarOf: parentKey })`,
+      },
+    ]);
+  }
+}
+
+function assertAllowedExtensionForRule(
+  compiled: CompiledStorageRule,
+  r2Key: string,
+  rawFilename?: string,
+): void {
+  const allowedExts = compiled.lowerAllowedExtensions;
+  if (allowedExts.length === 0) return;
+  const leaf = r2Key.split("/").pop()?.toLowerCase() ?? "";
+  const keyExtOk = allowedExts.some(
+    (ext) => leaf.length > ext.length && leaf.endsWith(ext),
+  );
+  const rawLeaf = rawFilename?.split(/[/\\]/).pop()?.toLowerCase();
+  const rawExtOk =
+    !rawLeaf ||
+    allowedExts.some(
+      (ext) => rawLeaf.length > ext.length && rawLeaf.endsWith(ext),
+    );
+  if (!keyExtOk || !rawExtOk) {
+    throw new OrbValidationError([
+      {
+        message: `File extension on '${r2Key}' is not allowed by storage rule '${compiled.spec.id}' (allowed: ${(compiled.spec.allowedExtensions ?? []).join(", ")})`,
+      },
+    ]);
+  }
+}
+
+/** Shared single validator backing both `parseStorageDbValue` and `scope.resolveKey`. */
+function validatePrimaryRuleKey(
+  compiled: CompiledStorageRule,
+  specs: readonly IrBucketPrefixSpec[],
+  rawR2Key: string,
+): string {
+  const validKey = assertKeyOwnedByCompiledRule(compiled, specs, rawR2Key, "write");
+  assertKeyMatchesShape(compiled.spec, validKey);
+  assertNotDeclaredSidecarForSpec(compiled.spec, validKey);
+  if (
+    !compiled.spec.allowActiveContent &&
+    isActiveAssetType({ filename: validKey })
+  ) {
+    throw new OrbValidationError([
+      {
+        message: `Active content key blocked by storage rule '${compiled.spec.id}'`,
+      },
+    ]);
+  }
+  assertAllowedExtensionForRule(compiled, validKey);
+  return validKey;
+}
+
 /**
  * Pure synchronous validator for DB column values crossing RPC, `<form>`, or Drizzle `eq()` boundaries.
  * Applies `KeyTransform`, verifies prefix ownership, child-prefix exclusion, `BlobKeyShape`,
@@ -902,8 +1032,8 @@ export function parseStorageDbValue<RuleId extends string>(
   ruleId: RuleId,
   rawDbValue: string,
 ): StorageDbValue<RuleId> {
-  const spec = specs.find((s) => s.id === ruleId);
-  if (!spec) {
+  const compiled = compileStorageSpecs(specs).byId.get(ruleId);
+  if (!compiled) {
     throw new OrbValidationError([
       { message: `Unknown bucket prefix rule: ${ruleId}` },
     ]);
@@ -914,58 +1044,9 @@ export function parseStorageDbValue<RuleId extends string>(
       { message: `Storage DB value for '${ruleId}' cannot be empty` },
     ]);
   }
-  const transform = getUniformTransform(spec);
+  const transform = getUniformTransform(compiled.spec);
   const fullR2Key = applyKeyTransform(trimmed, transform);
-  const validKey = validateBucketKey(fullR2Key, "write");
-  if (
-    validKey.startsWith("/") ||
-    validKey.endsWith("/") ||
-    validKey.includes("//") ||
-    /[?#\uff0f\uff0e]/.test(validKey) ||
-    /%(?:2e|2f|5c|00)/i.test(validKey)
-  ) {
-    throw new OrbValidationError([
-      { message: `Invalid storage key '${fullR2Key}' for rule '${ruleId}'` },
-    ]);
-  }
-  const owner = matchPrefixRule(specs, spec.bucketName, validKey);
-  if (!owner || owner.id !== spec.id) {
-    throw new OrbValidationError([
-      {
-        message: `Key '${validKey}' belongs to rule '${owner?.id ?? "unclaimed"}', not '${spec.id}'`,
-      },
-    ]);
-  }
-  assertKeyMatchesShape(spec, validKey);
-  if (spec.ownership.kind === "tracked" && spec.ownership.sidecars.length > 0) {
-    if (deriveSidecarParentKeys(validKey, spec.ownership.sidecars).length > 0) {
-      throw new OrbValidationError([
-        {
-          message: `Key '${validKey}' is a declared sidecar in rule '${spec.id}'`,
-        },
-      ]);
-    }
-  }
-  if (!spec.allowActiveContent && isActiveAssetType({ filename: validKey })) {
-    throw new OrbValidationError([
-      { message: `Active content key blocked by storage rule '${spec.id}'` },
-    ]);
-  }
-  const allowedExts = spec.allowedExtensions ?? [];
-  if (allowedExts.length > 0) {
-    const leaf = validKey.split("/").pop()?.toLowerCase() ?? "";
-    const ok = allowedExts.some((ext) => {
-      const lowerExt = ext.toLowerCase();
-      return leaf.length > lowerExt.length && leaf.endsWith(lowerExt);
-    });
-    if (!ok) {
-      throw new OrbValidationError([
-        {
-          message: `File extension on '${validKey}' is not allowed by storage rule '${spec.id}' (allowed: ${allowedExts.join(", ")})`,
-        },
-      ]);
-    }
-  }
+  const validKey = validatePrimaryRuleKey(compiled, specs, fullR2Key);
   return invertKeyTransform(validKey, transform) as StorageDbValue<RuleId>;
 }
 
@@ -975,28 +1056,42 @@ export function parseStorageDbValue<RuleId extends string>(
 export function createStorageContract<
   TPrincipal = unknown,
   TKeyInputByRule extends object = Record<string, StorageKeyInputShape>,
+  TUserRule extends keyof TKeyInputByRule & string = keyof TKeyInputByRule &
+    string,
+  TInternalRule extends keyof TKeyInputByRule & string = keyof TKeyInputByRule &
+    string,
+  TPublicRule extends keyof TKeyInputByRule & string = keyof TKeyInputByRule &
+    string,
 >(
   config: StorageContractConfig<TPrincipal>,
-): StorageContract<TPrincipal, TKeyInputByRule> {
-  const specsById = new Map<string, IrBucketPrefixSpec>(
-    config.specs.map((s) => [s.id, s]),
-  );
+): StorageContract<
+  TPrincipal,
+  TKeyInputByRule,
+  TUserRule,
+  TInternalRule,
+  TPublicRule
+> {
+  const compiledSpecs = compileStorageSpecs(config.specs);
   const resolveActorDid =
     config.resolveActorDid ??
     ((p: TPrincipal) => extractNormalizedActorDid(p));
+  const resolveBucketFn =
+    typeof config.resolveBucket === "function"
+      ? config.resolveBucket
+      : () => config.resolveBucket as BucketLike;
 
-  function getSpec(ruleId: string): IrBucketPrefixSpec {
-    const spec = specsById.get(ruleId);
-    if (!spec) {
+  function getCompiledRule(ruleId: string): CompiledStorageRule {
+    const rule = compiledSpecs.byId.get(ruleId);
+    if (!rule) {
       throw new OrbValidationError([
         { message: `Unknown bucket prefix rule: ${ruleId}` },
       ]);
     }
-    return spec;
+    return rule;
   }
 
   function getBucket(spec: IrBucketPrefixSpec): BucketLike {
-    const bucket = config.resolveBucket(spec.bucketName);
+    const bucket = resolveBucketFn(spec.bucketName);
     if (!bucket) {
       throw new BucketAccessError(
         503,
@@ -1006,64 +1101,13 @@ export function createStorageContract<
     return bucket;
   }
 
-  const ENCODED_TRAVERSAL_RE = /%(?:2e|2f|5c|00)/i;
-
-  function assertKeyOwnedByRule(
-    spec: IrBucketPrefixSpec,
-    rawKey: string,
-    mode: "read" | "write" = "write",
-  ): string {
-    const key = validateBucketKey(rawKey, mode);
-    // Unconditionally block leading/trailing slashes, empty segments, query/fragment chars,
-    // fullwidth slash/dot, and percent-encoded traversal even in "read" mode so root rules
-    // (prefix: "") can never bypass child-prefix exclusion via "/admin/secret.json".
-    if (
-      key.startsWith("/") ||
-      key.endsWith("/") ||
-      key.includes("//") ||
-      /[?#\uff0f\uff0e]/.test(key) ||
-      ENCODED_TRAVERSAL_RE.test(key)
-    ) {
-      throw new OrbValidationError([
-        {
-          message: `Invalid key '${key}' on storage rule '${spec.id}'`,
-        },
-      ]);
-    }
-    const owner = matchPrefixRule(config.specs, spec.bucketName, key);
-    if (!owner || owner.id !== spec.id) {
-      throw new OrbValidationError([
-        {
-          message: `Key '${key}' belongs to rule '${owner?.id ?? "unclaimed"}', not '${spec.id}'`,
-        },
-      ]);
-    }
-    return key;
-  }
-
-  function assertNotDeclaredSidecar(
-    spec: IrBucketPrefixSpec,
-    r2Key: string,
-  ): void {
-    if (spec.ownership.kind !== "tracked" || spec.ownership.sidecars.length === 0) {
-      return;
-    }
-    const parents = deriveSidecarParentKeys(r2Key, spec.ownership.sidecars);
-    if (parents.length > 0) {
-      throw new OrbValidationError([
-        {
-          message: `Key '${r2Key}' is a declared sidecar in rule '${spec.id}'; write sidecars via putSidecar(parentKey, sidecarKey, body)`,
-        },
-      ]);
-    }
-  }
-
   function assertContentSafety(
-    spec: IrBucketPrefixSpec,
+    compiled: CompiledStorageRule,
     r2Key: string,
     options?: EnrichedPutOptions,
     mode: "primary" | "sidecar" = "primary",
   ): void {
+    const spec = compiled.spec;
     assertMetadataHeadersSafe(spec, options);
     const rawContentType = options?.httpMetadata?.contentType;
     let essence: string | null = null;
@@ -1079,7 +1123,6 @@ export function createStorageContract<
       }
     }
 
-    // Sidecars (previews/thumbnails/metadata JSON) must ALWAYS be passive even when parent rule allows active content
     const mustBePassive = mode === "sidecar" || !spec.allowActiveContent;
     if (mustBePassive) {
       if (
@@ -1110,51 +1153,28 @@ export function createStorageContract<
 
     if (mode === "sidecar") return;
 
-    const allowedMimes = spec.allowedContentTypes ?? [];
+    const allowedMimes = compiled.lowerAllowedContentTypes;
     if (allowedMimes.length > 0) {
       if (!essence) {
         throw new OrbValidationError([
           {
-            message: `Content-Type is required by storage rule '${spec.id}' (allowed: ${allowedMimes.join(", ")})`,
+            message: `Content-Type is required by storage rule '${spec.id}' (allowed: ${(spec.allowedContentTypes ?? []).join(", ")})`,
           },
         ]);
       }
       const mimeOk = allowedMimes.some((allowed) =>
-        allowed.endsWith("/")
-          ? essence!.startsWith(allowed.toLowerCase())
-          : essence === allowed.toLowerCase(),
+        allowed.endsWith("/") ? essence!.startsWith(allowed) : essence === allowed,
       );
       if (!mimeOk) {
         throw new OrbValidationError([
           {
-            message: `Content-Type '${rawContentType}' is not allowed by storage rule '${spec.id}' (allowed: ${allowedMimes.join(", ")})`,
+            message: `Content-Type '${rawContentType}' is not allowed by storage rule '${spec.id}' (allowed: ${(spec.allowedContentTypes ?? []).join(", ")})`,
           },
         ]);
       }
     }
 
-    const allowedExts = spec.allowedExtensions ?? [];
-    if (allowedExts.length > 0) {
-      const leaf = r2Key.split("/").pop()?.toLowerCase() ?? "";
-      const keyExtOk = allowedExts.some((ext) => {
-        const lowerExt = ext.toLowerCase();
-        return leaf.length > lowerExt.length && leaf.endsWith(lowerExt);
-      });
-      const rawLeaf = options?.rawFilename?.split(/[/\\]/).pop()?.toLowerCase();
-      const rawExtOk =
-        !rawLeaf ||
-        allowedExts.some((ext) => {
-          const lowerExt = ext.toLowerCase();
-          return rawLeaf.length > lowerExt.length && rawLeaf.endsWith(lowerExt);
-        });
-      if (!keyExtOk || !rawExtOk) {
-        throw new OrbValidationError([
-          {
-            message: `File extension on '${r2Key}' is not allowed by storage rule '${spec.id}' (allowed: ${allowedExts.join(", ")})`,
-          },
-        ]);
-      }
-    }
+    assertAllowedExtensionForRule(compiled, r2Key, options?.rawFilename);
   }
 
   async function resolveActorContext(
@@ -1199,7 +1219,7 @@ export function createStorageContract<
 
     if (mode === "internal") {
       throw new OrbAuthError(
-        `Storage rule '${spec.id}' is not orbInternal; use openScope(ruleId, principal)`,
+        `Storage rule '${spec.id}' is not orbInternal; use scope(ruleId, principal)`,
       );
     }
 
@@ -1235,7 +1255,6 @@ export function createStorageContract<
       return;
     }
 
-    // policy.kind === "capability"
     if (isOp) return;
     if (!config.checkCapability) {
       throw new OrbAuthError(
@@ -1267,27 +1286,19 @@ export function createStorageContract<
     }
   }
 
-  /**
-   * Read authorization for `get`/`head`/`list`:
-   * - `internal` mode: always allowed for its own `orbInternal` rule.
-   * - `scopedToActor` rules: require matching actor segment (or operator).
-   * - Private rules (`publicUrlPrefix == null`): enforce the same policy as writes.
-   * - Public non-actor-scoped rules: require an authenticated principal (or capability/operator).
-   */
   async function enforceReadPolicy(
     spec: IrBucketPrefixSpec,
-    mode: "user" | "internal",
+    mode: "user" | "internal" | "public",
     principal: TPrincipal | undefined,
     leadingSegment: string | null,
   ): Promise<void> {
-    if (mode === "internal") return;
+    if (mode === "internal" || mode === "public") return;
     const policy: IrWritePolicy = spec.writePolicy ?? { kind: "operator" };
     const isScopedActor =
       policy.kind === "authenticated" && policy.scopedToActor;
     const effectiveReadPolicy =
       spec.readPolicy ??
       (spec.publicUrlPrefix != null ? "public" : "sameAsWrite");
-    // Always preserve cross-actor isolation on user StorageScope even when readPolicy === "public"
     if (isScopedActor || effectiveReadPolicy === "sameAsWrite") {
       await enforceWritePolicy(spec, mode, principal, leadingSegment);
       return;
@@ -1297,34 +1308,48 @@ export function createStorageContract<
 
   function makeScope<R extends string, TKeyInput>(
     ruleId: R,
-    mode: "user" | "internal",
+    mode: "user" | "internal" | "public",
     principal: TPrincipal | undefined,
   ): StorageScope<R, TKeyInput> {
-    const spec = getSpec(ruleId);
+    const compiled = getCompiledRule(ruleId);
+    const spec = compiled.spec;
     const policy: IrWritePolicy = spec.writePolicy ?? { kind: "operator" };
+
     if (mode === "user" && policy.kind === "orbInternal") {
       throw new OrbAuthError(
-        `Storage rule '${spec.id}' is orbInternal and cannot be opened via openScope`,
+        `Storage rule '${spec.id}' is orbInternal and cannot be opened with a user principal`,
       );
     }
     if (mode === "internal" && policy.kind !== "orbInternal") {
       throw new OrbAuthError(
-        `Storage rule '${spec.id}' is not orbInternal; use openScope(ruleId, principal)`,
+        `Storage rule '${spec.id}' is not orbInternal; use scope(ruleId, principal)`,
       );
+    }
+    if (mode === "public") {
+      const isPublic =
+        spec.readPolicy !== undefined
+          ? spec.readPolicy === "public"
+          : spec.publicUrlPrefix != null;
+      if (!isPublic) {
+        throw new OrbAuthError(
+          `Storage rule '${spec.id}' is private (readPolicy '${spec.readPolicy ?? "sameAsWrite"}') and cannot be opened with PUBLIC_READ`,
+        );
+      }
     }
 
     const transform = getUniformTransform(spec);
 
-    function mintBuiltKey(r2Key: string): BuiltStorageKey<R> {
+    function mintKey(r2Key: string): StorageKey<R> {
       return {
-        r2Key: r2Key as BucketKey<R>,
+        ruleId,
+        r2Key,
         dbValue: invertKeyTransform(r2Key, transform) as StorageDbValue<R>,
         publicUrl: buildPublicUrl(spec, r2Key),
       };
     }
 
     function mintReceipt(
-      built: BuiltStorageKey<R>,
+      key: StorageKey<R>,
       knownSize: number | null,
       putRes: BucketObjectLike | undefined,
       options?: StoragePutOptions,
@@ -1335,11 +1360,11 @@ export function createStorageContract<
           : (knownSize ?? putRes?.size ?? 0);
       return Object.freeze({
         [BLOB_RECEIPT_BRAND]: true as const,
-        ruleId,
+        ruleId: key.ruleId,
         bucketName: spec.bucketName,
-        r2Key: built.r2Key,
-        dbValue: built.dbValue,
-        publicUrl: built.publicUrl,
+        r2Key: key.r2Key,
+        dbValue: key.dbValue,
+        publicUrl: key.publicUrl,
         sizeBytes: reportedSize,
         contentType:
           options?.httpMetadata?.contentType ??
@@ -1355,104 +1380,161 @@ export function createStorageContract<
       return slash === -1 ? null : rel.slice(0, slash);
     }
 
+    function toRawR2Key(key: TKeyInput | string): {
+      r2Key: string;
+      leadingSegment: string | null;
+    } {
+      if (typeof key === "string") {
+        const valid = assertKeyOwnedByCompiledRule(
+          compiled,
+          config.specs,
+          key,
+          "write",
+        );
+        assertKeyMatchesShape(spec, valid);
+        return { r2Key: valid, leadingSegment: leadingSegmentOf(valid) };
+      }
+      const { relKey, leadingSegment } = buildRelativeKeyForShape(
+        spec,
+        key as StorageKeyInputShape,
+      );
+      const valid = assertKeyOwnedByCompiledRule(
+        compiled,
+        config.specs,
+        `${spec.prefix}${relKey}`,
+        "write",
+      );
+      return { r2Key: valid, leadingSegment };
+    }
+
+    const writeMode = mode === "internal" ? "internal" : "user";
+
+    async function resolvePrimaryKey(
+      key: TKeyInput | string,
+    ): Promise<StorageKey<R>> {
+      const { r2Key, leadingSegment } = toRawR2Key(key);
+      assertNotDeclaredSidecarForSpec(spec, r2Key);
+      if (!spec.allowActiveContent && isActiveAssetType({ filename: r2Key })) {
+        throw new OrbValidationError([
+          { message: `Active content key blocked by storage rule '${spec.id}'` },
+        ]);
+      }
+      assertAllowedExtensionForRule(compiled, r2Key);
+      await enforceWritePolicy(spec, writeMode, principal, leadingSegment);
+      return mintKey(r2Key);
+    }
+
+    async function transferObject(
+      fromKey: string,
+      toKey: TKeyInput | string,
+      isMove: boolean,
+      options?: { readonly overwrite?: boolean },
+    ): Promise<BlobReceipt<R>> {
+      const verb = isMove ? "move" : "copy";
+      if (spec.immutable && options?.overwrite) {
+        throw new OrbValidationError([
+          {
+            message: `Storage rule '${spec.id}' is immutable and does not allow overwrite on ${verb}`,
+          },
+        ]);
+      }
+      const validFrom = assertKeyOwnedByCompiledRule(
+        compiled,
+        config.specs,
+        fromKey,
+        "read",
+      );
+      const { r2Key: validTo, leadingSegment: toSeg } = toRawR2Key(toKey);
+      assertNotDeclaredSidecarForSpec(spec, validTo);
+      const fromSeg = leadingSegmentOf(validFrom);
+      await enforceWritePolicy(spec, writeMode, principal, fromSeg);
+      if (toSeg !== fromSeg) {
+        await enforceWritePolicy(spec, writeMode, principal, toSeg);
+      }
+      const bucket = getBucket(spec);
+      const srcHead =
+        typeof bucket.head === "function"
+          ? await bucket.head(validFrom)
+          : await bucket.get(validFrom);
+      if (!srcHead) {
+        throw new BucketAccessError(404, `Source object not found: ${validFrom}`);
+      }
+      if (
+        !spec.allowActiveContent &&
+        !srcHead.httpMetadata?.contentType &&
+        isActiveAssetType({ filename: validFrom })
+      ) {
+        throw new OrbValidationError([
+          {
+            message: `Active source object '${validFrom}' cannot be ${isMove ? "moved" : "copied"} under passive rule '${spec.id}'`,
+          },
+        ]);
+      }
+      assertContentSafety(compiled, validTo, {
+        httpMetadata: srcHead.httpMetadata,
+      });
+      const res = isMove
+        ? await moveBucketObject(bucket, spec.bucketName, {
+            from: validFrom,
+            to: validTo,
+            overwrite: spec.immutable ? false : options?.overwrite,
+            srcHead,
+          })
+        : await copyBucketObject(bucket, spec.bucketName, {
+            from: validFrom,
+            to: validTo,
+            overwrite: spec.immutable ? false : options?.overwrite,
+            srcHead,
+          });
+      return mintReceipt(
+        mintKey(validTo),
+        res.size,
+        {
+          key: validTo,
+          size: res.size,
+          etag: res.etag ?? "",
+          uploaded: new Date(),
+          httpMetadata: srcHead.httpMetadata,
+        },
+        { httpMetadata: srcHead.httpMetadata },
+      );
+    }
+
+    const internals: StorageScopeInternals<R, TKeyInput> = {
+      ruleId,
+      spec,
+      mode: writeMode,
+      getBucket: () => getBucket(spec),
+      resolveActorContext: () => resolveActorContext(spec, principal),
+      resolvePrimaryKey,
+      assertContentSafety: (r2Key, opts, m) =>
+        assertContentSafety(compiled, r2Key, opts, m),
+      mintReceipt,
+      mintKey,
+      validateOwnedKey: (rawKey, m = "write") =>
+        assertKeyOwnedByCompiledRule(compiled, config.specs, rawKey, m),
+      assertKeyMatchesShape: (r2Key) => assertKeyMatchesShape(spec, r2Key),
+      assertNotDeclaredSidecar: (r2Key) =>
+        assertNotDeclaredSidecarForSpec(spec, r2Key),
+      enforceWritePolicy: (r2Key) =>
+        enforceWritePolicy(spec, writeMode, principal, leadingSegmentOf(r2Key)),
+    };
+
     const scope: StorageScope<R, TKeyInput> = {
       ruleId,
       spec,
+      [STORAGE_SCOPE_INTERNALS]: internals,
 
-      formatKey(input: TKeyInput): BuiltStorageKey<R> {
-        const { relKey } = buildRelativeKeyForShape(
-          spec,
-          input as StorageKeyInputShape,
-        );
-        const r2Key = assertKeyOwnedByRule(spec, `${spec.prefix}${relKey}`, "write");
-        return mintBuiltKey(r2Key);
-      },
-
-      async buildKey(input: TKeyInput): Promise<BuiltStorageKey<R>> {
-        const { relKey, leadingSegment } = buildRelativeKeyForShape(
-          spec,
-          input as StorageKeyInputShape,
-        );
-        const r2Key = assertKeyOwnedByRule(spec, `${spec.prefix}${relKey}`, "write");
-        await enforceWritePolicy(spec, mode, principal, leadingSegment);
-        return mintBuiltKey(r2Key);
-      },
-
-      async adoptKey(rawFullR2Key: string): Promise<BuiltStorageKey<R>> {
-        const r2Key = assertKeyOwnedByRule(spec, rawFullR2Key, "write");
-        assertKeyMatchesShape(spec, r2Key);
-        assertNotDeclaredSidecar(spec, r2Key);
-        await enforceWritePolicy(
-          spec,
-          mode,
-          principal,
-          leadingSegmentOf(r2Key),
-        );
-        // Check passive filename and extension allowlist (without requiring Content-Type since no body is supplied)
-        if (!spec.allowActiveContent && isActiveAssetType({ filename: r2Key })) {
-          throw new OrbValidationError([
-            {
-              message: `Active content key blocked by storage rule '${spec.id}'`,
-            },
-          ]);
-        }
-        const allowedExts = spec.allowedExtensions ?? [];
-        if (allowedExts.length > 0) {
-          const leaf = r2Key.split("/").pop()?.toLowerCase() ?? "";
-          const keyExtOk = allowedExts.some((ext) => {
-            const lowerExt = ext.toLowerCase();
-            return leaf.length > lowerExt.length && leaf.endsWith(lowerExt);
-          });
-          if (!keyExtOk) {
-            throw new OrbValidationError([
-              {
-                message: `File extension on '${r2Key}' is not allowed by storage rule '${spec.id}' (allowed: ${allowedExts.join(", ")})`,
-              },
-            ]);
-          }
-        }
-        return mintBuiltKey(r2Key);
-      },
+      resolveKey: resolvePrimaryKey,
 
       async put(
-        input: TKeyInput,
+        key: TKeyInput | string,
         body: StorageBody,
-        rawOptions?: StoragePutOptions,
-      ): Promise<BlobReceipt<R>> {
-        const options = enrichPutOptionsFromBody(body, rawOptions);
-        const built = await scope.buildKey(input);
-        assertNotDeclaredSidecar(spec, built.r2Key);
-        assertContentSafety(spec, built.r2Key, options);
-        const bucket = getBucket(spec);
-        const { normalizedBody, knownSize } = await prepareBodyForPut(
-          spec,
-          body,
-          options,
-          "primary",
-        );
-        const putRes = await bucket.put(built.r2Key, normalizedBody, {
-          httpMetadata: options.httpMetadata,
-          customMetadata: buildStampedCustomMetadata(spec, options.customMetadata),
-          ...(spec.immutable ? { onlyIf: { etagDoesNotMatch: "*" } } : {}),
-        });
-        if (putRes === null) {
-          throw new BucketAccessError(
-            409,
-            spec.immutable
-              ? `Immutable object already exists at '${built.r2Key}'`
-              : `Precondition failed writing '${built.r2Key}'`,
-          );
-        }
-        return mintReceipt(built, knownSize, putRes, options);
-      },
-
-      async putAndTrack<T>(
-        input: TKeyInput,
-        body: StorageBody,
-        rawOptions: StoragePutAndTrackOptions,
-        trackFn: (receipt: BlobReceipt<R>) => Promise<T>,
-      ): Promise<{ readonly receipt: BlobReceipt<R>; readonly tracked: T }> {
-        if (spec.immutable && rawOptions.onConflict === "overwrite") {
+        rawOptions?: StoragePutOptions & {
+          readonly track?: (receipt: BlobReceipt<R>) => Promise<unknown>;
+        },
+      ): Promise<any> {
+        if (spec.immutable && rawOptions?.onConflict === "overwrite") {
           throw new OrbValidationError([
             {
               message: `Storage rule '${spec.id}' is immutable and does not allow onConflict: "overwrite"`,
@@ -1461,512 +1543,209 @@ export function createStorageContract<
         }
         const effectiveOnConflict = spec.immutable
           ? "reject"
-          : (rawOptions.onConflict ?? "overwrite");
-        const options: EnrichedPutOptions & {
-          readonly onConflict: "overwrite" | "reject";
-        } = {
-          ...enrichPutOptionsFromBody(body, rawOptions),
-          onConflict: effectiveOnConflict,
-        };
-        const built = await scope.buildKey(input);
-        assertNotDeclaredSidecar(spec, built.r2Key);
-        assertContentSafety(spec, built.r2Key, options);
+          : (rawOptions?.onConflict ?? "overwrite");
+        const options = enrichPutOptionsFromBody(body, rawOptions);
         const bucket = getBucket(spec);
-        const prev =
-          typeof bucket.head === "function"
-            ? await bucket.head(built.r2Key)
-            : await bucket.get(built.r2Key);
-        if (prev && options.onConflict === "reject") {
-          throw new BucketAccessError(
-            409,
-            `Object already exists at '${built.r2Key}'`,
+
+        let builtKey: StorageKey<R>;
+        let contentMode: "primary" | "sidecar" = "primary";
+
+        if (rawOptions?.sidecarOf !== undefined) {
+          contentMode = "sidecar";
+          if (typeof key !== "string") {
+            throw new OrbValidationError([
+              {
+                message: `Sidecar writes require a string sidecar key on storage rule '${spec.id}'`,
+              },
+            ]);
+          }
+          const parentKey =
+            typeof rawOptions.sidecarOf === "string"
+              ? rawOptions.sidecarOf
+              : rawOptions.sidecarOf.parentKey;
+          const allowMissingParent =
+            typeof rawOptions.sidecarOf === "object" &&
+            rawOptions.sidecarOf.allowMissingParent === true;
+
+          const validParent = assertKeyOwnedByCompiledRule(
+            compiled,
+            config.specs,
+            parentKey,
+            "write",
           );
+          assertKeyMatchesShape(spec, validParent);
+          const sidecarKey = assertKeyOwnedByCompiledRule(
+            compiled,
+            config.specs,
+            key,
+            "write",
+          );
+          const sidecars =
+            spec.ownership.kind === "tracked" ? spec.ownership.sidecars : [];
+          if (!deriveSidecarParentKeys(sidecarKey, sidecars).includes(validParent)) {
+            throw new OrbValidationError([
+              {
+                message: `Key '${sidecarKey}' is not a declared sidecar of '${validParent}' in rule '${spec.id}'`,
+              },
+            ]);
+          }
+          await enforceWritePolicy(
+            spec,
+            writeMode,
+            principal,
+            leadingSegmentOf(sidecarKey),
+          );
+          assertContentSafety(compiled, sidecarKey, options, "sidecar");
+          if (!allowMissingParent) {
+            const parentExists =
+              typeof bucket.head === "function"
+                ? await bucket.head(validParent)
+                : await bucket.get(validParent);
+            if (!parentExists) {
+              throw new BucketAccessError(
+                404,
+                `Parent object '${validParent}' does not exist for sidecar '${sidecarKey}'`,
+              );
+            }
+          }
+          builtKey = mintKey(sidecarKey);
+        } else {
+          const { r2Key, leadingSegment } = toRawR2Key(key);
+          assertNotDeclaredSidecarForSpec(spec, r2Key);
+          await enforceWritePolicy(spec, writeMode, principal, leadingSegment);
+          assertContentSafety(compiled, r2Key, options, "primary");
+          builtKey = mintKey(r2Key);
         }
+
+        const trackFn = rawOptions?.track;
+        // For trackFn with overwrite: check whether the object pre-existed so rollback never deletes
+        // a pre-existing object. For reject/immutable on non-streams, skip pre-flight head() (2->1 RTT)!
+        let prev: BucketObjectLike | null = null;
+        if (
+          trackFn &&
+          (effectiveOnConflict === "overwrite" || body instanceof ReadableStream)
+        ) {
+          prev =
+            typeof bucket.head === "function"
+              ? await bucket.head(builtKey.r2Key)
+              : await bucket.get(builtKey.r2Key);
+          if (prev && effectiveOnConflict === "reject") {
+            throw new BucketAccessError(
+              409,
+              `Object already exists at '${builtKey.r2Key}'`,
+            );
+          }
+        }
+
         const { normalizedBody, knownSize } = await prepareBodyForPut(
           spec,
           body,
           options,
-          "primary",
+          contentMode,
         );
-        const putRes = await bucket.put(built.r2Key, normalizedBody, {
+        const putRes = await bucket.put(builtKey.r2Key, normalizedBody, {
           httpMetadata: options.httpMetadata,
           customMetadata: buildStampedCustomMetadata(spec, options.customMetadata),
-          ...(options.onConflict === "reject"
+          ...(effectiveOnConflict === "reject"
             ? { onlyIf: { etagDoesNotMatch: "*" } }
             : {}),
         });
         if (putRes === null) {
           throw new BucketAccessError(
             409,
-            `Object already exists at '${built.r2Key}'`,
+            spec.immutable
+              ? `Immutable object already exists at '${builtKey.r2Key}'`
+              : `Object already exists at '${builtKey.r2Key}'`,
           );
         }
-        const receipt = mintReceipt(built, knownSize, putRes, options);
+        const receipt = mintReceipt(builtKey, knownSize, putRes, options);
+        if (!trackFn) return receipt;
+
         try {
           const tracked = await trackFn(receipt);
           return { receipt, tracked };
         } catch (err) {
-          // Only rollback-delete if this put created a new object AND we confirm the current
-          // object's ETag still matches ours (never blindly delete on transient head() error).
           if (!prev) {
             if (typeof bucket.head === "function" && putRes?.etag) {
-              const current = await bucket.head(built.r2Key).catch(() => undefined);
+              const current = await bucket.head(builtKey.r2Key).catch(() => undefined);
               if (current && current.etag === putRes.etag) {
-                await bucket.delete(built.r2Key).catch(() => {});
+                await bucket.delete(builtKey.r2Key).catch(() => {});
               }
             } else if (!putRes?.etag) {
-              // Minimal mock bucket without etag support
-              await bucket.delete(built.r2Key).catch(() => {});
+              await bucket.delete(builtKey.r2Key).catch(() => {});
             }
           }
           throw err;
         }
       },
 
-      async putExistingKey(
-        fullR2Key: string,
-        body: StorageBody,
-        rawOptions?: StoragePutOptions,
-      ): Promise<BlobReceipt<R>> {
-        const options = enrichPutOptionsFromBody(body, rawOptions);
-        const r2Key = assertKeyOwnedByRule(spec, fullR2Key, "write");
-        assertKeyMatchesShape(spec, r2Key);
-        assertNotDeclaredSidecar(spec, r2Key);
-        await enforceWritePolicy(
-          spec,
-          mode,
-          principal,
-          leadingSegmentOf(r2Key),
-        );
-        assertContentSafety(spec, r2Key, options);
-        const bucket = getBucket(spec);
-        const { normalizedBody, knownSize } = await prepareBodyForPut(
-          spec,
-          body,
-          options,
-          "primary",
-        );
-        const putRes = await bucket.put(r2Key, normalizedBody, {
-          httpMetadata: options.httpMetadata,
-          customMetadata: buildStampedCustomMetadata(spec, options.customMetadata),
-          ...(spec.immutable ? { onlyIf: { etagDoesNotMatch: "*" } } : {}),
-        });
-        if (putRes === null) {
-          throw new BucketAccessError(
-            409,
-            spec.immutable
-              ? `Immutable object already exists at '${r2Key}'`
-              : `Precondition failed writing '${r2Key}'`,
-          );
-        }
-        return mintReceipt(mintBuiltKey(r2Key), knownSize, putRes, options);
+      copy(fromKey, toKey, options) {
+        return transferObject(fromKey, toKey, false, options);
       },
 
-      async putSidecar(
-        parentKey: BucketKey<R> | string,
-        candidateSidecarKey: string,
-        body: StorageBody,
-        rawOptions?: StoragePutSidecarOptions,
-      ): Promise<BlobReceipt<R>> {
-        const options: EnrichedPutOptions & {
-          readonly allowMissingParent?: boolean;
-        } = {
-          ...enrichPutOptionsFromBody(body, rawOptions),
-          allowMissingParent: rawOptions?.allowMissingParent,
-        };
-        const validParent = assertKeyOwnedByRule(spec, String(parentKey), "write");
-        assertKeyMatchesShape(spec, validParent);
-        const sidecarKey = assertKeyOwnedByRule(spec, candidateSidecarKey, "write");
-        const sidecars =
-          spec.ownership.kind === "tracked" ? spec.ownership.sidecars : [];
-        const derivedParents = deriveSidecarParentKeys(sidecarKey, sidecars);
-        if (!derivedParents.includes(validParent)) {
-          throw new OrbValidationError([
-            {
-              message: `Key '${sidecarKey}' is not a declared sidecar of '${validParent}' in rule '${spec.id}'`,
-            },
-          ]);
-        }
-        await enforceWritePolicy(
-          spec,
-          mode,
-          principal,
-          leadingSegmentOf(sidecarKey),
-        );
-        assertContentSafety(spec, sidecarKey, options, "sidecar");
-        const bucket = getBucket(spec);
-        if (!options.allowMissingParent) {
-          const parentExists =
-            typeof bucket.head === "function"
-              ? await bucket.head(validParent)
-              : await bucket.get(validParent);
-          if (!parentExists) {
-            throw new BucketAccessError(
-              404,
-              `Parent object '${validParent}' does not exist for sidecar '${sidecarKey}'`,
-            );
-          }
-        }
-        const { normalizedBody, knownSize } = await prepareBodyForPut(
-          spec,
-          body,
-          options,
-          "sidecar",
-        );
-        const putRes = await bucket.put(sidecarKey, normalizedBody, {
-          httpMetadata: options.httpMetadata,
-          customMetadata: buildStampedCustomMetadata(spec, options.customMetadata),
-          ...(spec.immutable ? { onlyIf: { etagDoesNotMatch: "*" } } : {}),
-        });
-        if (putRes === null) {
-          throw new BucketAccessError(
-            409,
-            `Precondition failed writing sidecar '${sidecarKey}'`,
-          );
-        }
-        return mintReceipt(mintBuiltKey(sidecarKey), knownSize, putRes, options);
+      move(fromKey, toKey, options) {
+        return transferObject(fromKey, toKey, true, options);
       },
 
-      async mintUploadTicket(
-        input: TKeyInput,
-        ticketOptions: MintUploadTicketOptions,
-      ): Promise<MintedUploadTicket<R>> {
-        if (!config.ticketSecret || !config.resolveUploadTicketBackend) {
-          throw new BucketAccessError(
-            503,
-            `Upload tickets are not configured for storage rule '${spec.id}'`,
-          );
-        }
-        const backend = config.resolveUploadTicketBackend(spec.bucketName);
-        if (!backend) {
-          throw new BucketAccessError(
-            503,
-            `No upload ticket backend registered for bucket '${spec.bucketName}'`,
-          );
-        }
-        const built = await scope.buildKey(input);
-        assertNotDeclaredSidecar(spec, built.r2Key);
-        assertContentSafety(spec, built.r2Key, {
-          rawFilename: ticketOptions.rawFilename,
-          httpMetadata: { contentType: ticketOptions.contentType },
-        });
-        const ttl = assertValidTicketParams(
-          spec,
-          ticketOptions.contentLength,
-          ticketOptions.expiresInSeconds,
-        );
-        const bucket = getBucket(spec);
-        const existing = await bucket.head(built.r2Key);
-        if (existing) {
-          throw new BucketAccessError(
-            409,
-            `Object already exists at '${built.r2Key}' (upload tickets require a fresh key)`,
-          );
-        }
-        const actorDid =
-          mode === "internal"
-            ? "did:orbit:internal"
-            : (await resolveActorContext(spec, principal)).actorDid;
-        const expiresAt = Date.now() + ttl * 1000;
-        const ticketToken = await signUploadTicket<R>(
-          {
-            v: 1,
-            ruleId: spec.id,
-            bucketName: spec.bucketName,
-            r2Key: built.r2Key,
-            actorDid,
-            contentType: ticketOptions.contentType,
-            contentLength: ticketOptions.contentLength,
-            expiresAt,
-            singleUse: true,
-          },
-          config.ticketSecret,
-        );
-        const minted = await backend.mintUploadUrl({
-          ruleId: spec.id,
-          bucketName: spec.bucketName,
-          r2Key: built.r2Key,
-          contentType: ticketOptions.contentType,
-          contentLength: ticketOptions.contentLength,
-          expiresInSeconds: ttl,
-          ticketToken,
-        });
-        return {
-          ...built,
-          ...minted,
-          ticket: ticketToken,
-          expiresAt,
-        };
-      },
-
-      async claimUpload(
-        rawTicket: UploadTicket<R> | string,
-      ): Promise<BlobReceipt<R>> {
-        if (!config.ticketSecret) {
-          throw new BucketAccessError(
-            503,
-            `Upload tickets are not configured for storage rule '${spec.id}'`,
-          );
-        }
-        const payload = await verifyUploadTicket(
-          String(rawTicket),
-          config.ticketSecret,
-        );
-        if (
-          payload.ruleId !== spec.id ||
-          payload.bucketName !== spec.bucketName
-        ) {
-          throw new OrbAuthError(
-            `Upload ticket rule '${payload.ruleId}' does not match scope '${spec.id}'`,
-          );
-        }
-        const validKey = assertKeyOwnedByRule(spec, payload.r2Key, "write");
-        assertKeyMatchesShape(spec, validKey);
-        assertNotDeclaredSidecar(spec, validKey);
-        await enforceWritePolicy(
-          spec,
-          mode,
-          principal,
-          leadingSegmentOf(validKey),
-        );
-        if (mode !== "internal") {
-          const { actorDid, isOp } = await resolveActorContext(spec, principal);
-          if (!isOp && actorDid !== payload.actorDid) {
-            throw new OrbAuthError(
-              `Upload ticket actor mismatch on storage rule '${spec.id}'`,
-            );
-          }
-        }
-        const bucket = getBucket(spec);
-        const head = await bucket.head(validKey);
-        if (!head) {
-          throw new BucketAccessError(
-            404,
-            `Uploaded object not found at '${validKey}'`,
-          );
-        }
-        if (head.size !== payload.contentLength) {
-          throw new OrbValidationError([
-            {
-              message: `Uploaded size (${head.size}) does not match ticket contentLength (${payload.contentLength})`,
-            },
-          ]);
-        }
-        if (
-          head.customMetadata?.["orbit-rule"] &&
-          head.customMetadata["orbit-rule"] !== spec.id
-        ) {
-          throw new OrbValidationError([
-            {
-              message: `Uploaded object provenance '${head.customMetadata["orbit-rule"]}' does not match rule '${spec.id}'`,
-            },
-          ]);
-        }
-        // Passive rules: ranged 512-byte polyglot sniff; quarantine-delete if malicious markup snuck past S3!
-        if (!spec.allowActiveContent) {
-          const probeObj = await bucket.get(validKey, {
-            range: { offset: 0, length: Math.min(head.size, 512) },
-          });
-          if (probeObj) {
-            const probeBuf = await probeObj.arrayBuffer();
-            const probeBytes = new Uint8Array(
-              probeBuf,
-              0,
-              Math.min(probeBuf.byteLength, 512),
-            );
-            if (sniffActiveMarkupBytes(probeBytes)) {
-              const latest = await bucket.head(validKey).catch(() => null);
-              if (latest && (!head.etag || latest.etag === head.etag)) {
-                await bucket.delete(validKey).catch(() => {});
-              }
-              throw new OrbValidationError([
-                {
-                  message: `Active markup polyglot quarantined on claimUpload for rule '${spec.id}'`,
-                },
-              ]);
-            }
-          }
-        }
-        return mintReceipt(mintBuiltKey(validKey), head.size, head, {
-          httpMetadata: {
-            contentType:
-              head.httpMetadata?.contentType ?? payload.contentType,
-          },
-        });
-      },
-
-      async copyObject(
-        fromKey: string,
-        toKey: string,
-        options?: { readonly overwrite?: boolean },
-      ): Promise<StorageCopyResult<R>> {
-        if (spec.immutable && options?.overwrite) {
-          throw new OrbValidationError([
-            {
-              message: `Storage rule '${spec.id}' is immutable and does not allow overwrite on copyObject`,
-            },
-          ]);
-        }
-        const validFrom = assertKeyOwnedByRule(spec, fromKey, "read");
-        const validTo = assertKeyOwnedByRule(spec, toKey, "write");
-        assertKeyMatchesShape(spec, validTo);
-        assertNotDeclaredSidecar(spec, validTo);
-        await enforceWritePolicy(
-          spec,
-          mode,
-          principal,
-          leadingSegmentOf(validFrom),
-        );
-        await enforceWritePolicy(
-          spec,
-          mode,
-          principal,
-          leadingSegmentOf(validTo),
-        );
-        const bucket = getBucket(spec);
-        const srcHead =
-          typeof bucket.head === "function"
-            ? await bucket.head(validFrom)
-            : await bucket.get(validFrom);
-        if (!srcHead) {
-          throw new BucketAccessError(404, `Source object not found: ${validFrom}`);
-        }
-        if (
-          !spec.allowActiveContent &&
-          !srcHead.httpMetadata?.contentType &&
-          isActiveAssetType({ filename: validFrom })
-        ) {
-          throw new OrbValidationError([
-            {
-              message: `Active source object '${validFrom}' cannot be copied under passive rule '${spec.id}'`,
-            },
-          ]);
-        }
-        assertContentSafety(spec, validTo, {
-          httpMetadata: srcHead.httpMetadata,
-        });
-        const res = await copyBucketObject(bucket, spec.bucketName, {
-          from: validFrom,
-          to: validTo,
-          overwrite: spec.immutable ? false : options?.overwrite,
-          srcHead,
-        });
-        return { ...res, ...mintBuiltKey(validTo) };
-      },
-
-      async moveObject(
-        fromKey: string,
-        toKey: string,
-        options?: { readonly overwrite?: boolean },
-      ): Promise<StorageMoveResult<R>> {
-        if (spec.immutable && options?.overwrite) {
-          throw new OrbValidationError([
-            {
-              message: `Storage rule '${spec.id}' is immutable and does not allow overwrite on moveObject`,
-            },
-          ]);
-        }
-        const validFrom = assertKeyOwnedByRule(spec, fromKey, "read");
-        const validTo = assertKeyOwnedByRule(spec, toKey, "write");
-        assertKeyMatchesShape(spec, validTo);
-        assertNotDeclaredSidecar(spec, validTo);
-        await enforceWritePolicy(
-          spec,
-          mode,
-          principal,
-          leadingSegmentOf(validFrom),
-        );
-        await enforceWritePolicy(
-          spec,
-          mode,
-          principal,
-          leadingSegmentOf(validTo),
-        );
-        const bucket = getBucket(spec);
-        const srcHead =
-          typeof bucket.head === "function"
-            ? await bucket.head(validFrom)
-            : await bucket.get(validFrom);
-        if (!srcHead) {
-          throw new BucketAccessError(404, `Source object not found: ${validFrom}`);
-        }
-        if (
-          !spec.allowActiveContent &&
-          !srcHead.httpMetadata?.contentType &&
-          isActiveAssetType({ filename: validFrom })
-        ) {
-          throw new OrbValidationError([
-            {
-              message: `Active source object '${validFrom}' cannot be moved under passive rule '${spec.id}'`,
-            },
-          ]);
-        }
-        assertContentSafety(spec, validTo, {
-          httpMetadata: srcHead.httpMetadata,
-        });
-        const res = await moveBucketObject(bucket, spec.bucketName, {
-          from: validFrom,
-          to: validTo,
-          overwrite: spec.immutable ? false : options?.overwrite,
-          srcHead,
-        });
-        return { ...res, ...mintBuiltKey(validTo) };
-      },
-
-      async delete(r2Key: string): Promise<void> {
-        const validKey = assertKeyOwnedByRule(spec, r2Key, "read");
-        await enforceWritePolicy(
-          spec,
-          mode,
-          principal,
-          leadingSegmentOf(validKey),
-        );
-        const bucket = getBucket(spec);
-        await bucket.delete(validKey);
-      },
-
-      async deleteMany(r2Keys: readonly string[]): Promise<void> {
-        if (r2Keys.length === 0) return;
+      async delete(keys: string | readonly string[]): Promise<void> {
+        const list = typeof keys === "string" ? [keys] : keys;
+        if (list.length === 0) return;
         const validated: string[] = [];
-        for (const rawKey of r2Keys) {
-          const validKey = assertKeyOwnedByRule(spec, rawKey, "read");
-          await enforceWritePolicy(
-            spec,
-            mode,
-            principal,
-            leadingSegmentOf(validKey),
+        const authorizedSegments = new Set<string | null>();
+        for (const rawKey of list) {
+          const validKey = assertKeyOwnedByCompiledRule(
+            compiled,
+            config.specs,
+            rawKey,
+            "read",
           );
+          const seg = leadingSegmentOf(validKey);
+          if (!authorizedSegments.has(seg)) {
+            await enforceWritePolicy(spec, writeMode, principal, seg);
+            authorizedSegments.add(seg);
+          }
           validated.push(validKey);
         }
         const bucket = getBucket(spec);
-        await bucket.delete(validated.length === 1 ? validated[0]! : validated);
+        for (let i = 0; i < validated.length; i += DELETE_BATCH_SIZE) {
+          const batch = validated.slice(i, i + DELETE_BATCH_SIZE);
+          await bucket.delete(batch.length === 1 ? batch[0]! : batch);
+        }
       },
 
       async get(
         r2Key: string,
         options?: BucketGetOptions,
       ): Promise<BucketObjectBodyLike | null> {
-        const validKey = assertKeyOwnedByRule(spec, r2Key, "read");
+        const validKey = assertKeyOwnedByCompiledRule(
+          compiled,
+          config.specs,
+          r2Key,
+          "read",
+        );
         await enforceReadPolicy(
           spec,
           mode,
           principal,
           leadingSegmentOf(validKey),
         );
-        const bucket = getBucket(spec);
-        return await bucket.get(validKey, options);
+        return await getBucket(spec).get(validKey, options);
       },
 
       async head(r2Key: string): Promise<BucketObjectLike | null> {
-        const validKey = assertKeyOwnedByRule(spec, r2Key, "read");
+        const validKey = assertKeyOwnedByCompiledRule(
+          compiled,
+          config.specs,
+          r2Key,
+          "read",
+        );
         await enforceReadPolicy(
           spec,
           mode,
           principal,
           leadingSegmentOf(validKey),
         );
-        const bucket = getBucket(spec);
-        return await bucket.head(validKey);
+        return await getBucket(spec).head(validKey);
       },
 
       async list(options?: {
@@ -1977,10 +1756,9 @@ export function createStorageContract<
       }): Promise<BucketListPageLike> {
         let sub = options?.subPrefix ? options.subPrefix.replace(/^\/+/, "") : "";
         if (sub) {
-          // Validate subPrefix for control chars, BiDi, encoded traversal, and traversal
           const trimmedSub = sub.replace(/\/+$/, "");
           if (trimmedSub) {
-            validateBucketKey(trimmedSub, "read");
+            validateStorageKey(trimmedSub, "read");
           }
           if (
             sub.includes("..") ||
@@ -1992,7 +1770,6 @@ export function createStorageContract<
           }
         }
 
-        // Enforce read policy & actor-segment scoping on list()
         let requiredActorPrefix: string | null = null;
         if (
           mode === "user" &&
@@ -2029,12 +1806,11 @@ export function createStorageContract<
         }
 
         const fullPrefix = `${spec.prefix}${sub}`;
-        if (fullPrefix !== spec.prefix) {
+        if (fullPrefix !== spec.prefix && compiled.directChildPrefixes.length > 0) {
           const probe = fullPrefix.endsWith("/") ? fullPrefix : `${fullPrefix}/`;
           if (
-            matchPrefixRule(config.specs, spec.bucketName, fullPrefix)?.id !==
-              spec.id ||
-            matchPrefixRule(config.specs, spec.bucketName, probe)?.id !== spec.id
+            !isKeyOwnedByCompiledRule(compiled, fullPrefix) ||
+            !isKeyOwnedByCompiledRule(compiled, probe)
           ) {
             throw new OrbValidationError([
               {
@@ -2044,194 +1820,55 @@ export function createStorageContract<
           }
         }
 
-        const bucket = getBucket(spec);
-        const page = await bucket.list({
+        const page = await getBucket(spec).list({
           prefix: fullPrefix || undefined,
           delimiter: options?.delimiter,
           limit: options?.limit,
           cursor: options?.cursor,
         });
+
+        // Fast-path: 20/22 rules have 0 child rules and no actor-prefix filter -> zero filtering!
+        if (
+          compiled.directChildPrefixes.length === 0 &&
+          !requiredActorPrefix
+        ) {
+          return page;
+        }
         return {
           ...page,
           objects: page.objects.filter(
             (obj) =>
-              matchPrefixRule(config.specs, spec.bucketName, obj.key)?.id ===
-                spec.id &&
+              isKeyOwnedByCompiledRule(compiled, obj.key) &&
               (!requiredActorPrefix || obj.key.startsWith(requiredActorPrefix)),
           ),
           delimitedPrefixes: page.delimitedPrefixes?.filter(
             (pfx) =>
-              matchPrefixRule(config.specs, spec.bucketName, pfx)?.id ===
-                spec.id &&
+              isKeyOwnedByCompiledRule(compiled, pfx) &&
               (!requiredActorPrefix || pfx.startsWith(requiredActorPrefix)),
           ),
         };
-      },
-
-      async *listAll(options?: {
-        readonly subPrefix?: string;
-        readonly pageSize?: number;
-      }): AsyncGenerator<BucketObjectLike> {
-        let cursor: string | undefined;
-        const seenCursors = new Set<string>();
-        while (true) {
-          const page = await scope.list({
-            subPrefix: options?.subPrefix,
-            limit: options?.pageSize ?? 500,
-            cursor,
-          });
-          for (const obj of page.objects) {
-            yield obj;
-          }
-          if (!page.truncated || !page.cursor) break;
-          if (seenCursors.has(page.cursor)) {
-            throw new BucketAccessError(
-              500,
-              `Bucket list pagination loop detected on rule '${spec.id}'`,
-            );
-          }
-          seenCursors.add(page.cursor);
-          cursor = page.cursor;
-        }
       },
     };
 
     return scope;
   }
 
-  function makePublicReadScope<R extends string>(
-    ruleId: R,
-  ): PublicReadStorageScope<R> {
-    const spec = getSpec(ruleId);
-    const isPublic =
-      spec.readPolicy !== undefined
-        ? spec.readPolicy === "public"
-        : spec.publicUrlPrefix != null;
-    if (!isPublic) {
-      throw new OrbAuthError(
-        `Storage rule '${spec.id}' is private (readPolicy '${spec.readPolicy ?? "sameAsWrite"}') and cannot be opened via openPublicReadScope`,
-      );
-    }
-
-    const publicScope: PublicReadStorageScope<R> = {
-      ruleId,
-      spec,
-
-      async get(
-        r2Key: string,
-        options?: BucketGetOptions,
-      ): Promise<BucketObjectBodyLike | null> {
-        const validKey = assertKeyOwnedByRule(spec, r2Key, "read");
-        const bucket = getBucket(spec);
-        return await bucket.get(validKey, options);
-      },
-
-      async head(r2Key: string): Promise<BucketObjectLike | null> {
-        const validKey = assertKeyOwnedByRule(spec, r2Key, "read");
-        const bucket = getBucket(spec);
-        return await bucket.head(validKey);
-      },
-
-      async list(options?: {
-        readonly subPrefix?: string;
-        readonly delimiter?: string;
-        readonly limit?: number;
-        readonly cursor?: string;
-      }): Promise<BucketListPageLike> {
-        const sub = options?.subPrefix
-          ? options.subPrefix.replace(/^\/+/, "")
-          : "";
-        if (sub) {
-          const trimmedSub = sub.replace(/\/+$/, "");
-          if (trimmedSub) {
-            validateBucketKey(trimmedSub, "read");
-          }
-          if (
-            sub.includes("..") ||
-            sub.includes("//") ||
-            /[?#\uff0f\uff0e]/.test(sub) ||
-            ENCODED_TRAVERSAL_RE.test(sub)
-          ) {
-            throw new BucketAccessError(400, "Invalid subPrefix");
-          }
-        }
-        const fullPrefix = `${spec.prefix}${sub}`;
-        if (fullPrefix !== spec.prefix) {
-          const probe = fullPrefix.endsWith("/") ? fullPrefix : `${fullPrefix}/`;
-          if (
-            matchPrefixRule(config.specs, spec.bucketName, fullPrefix)?.id !==
-              spec.id ||
-            matchPrefixRule(config.specs, spec.bucketName, probe)?.id !== spec.id
-          ) {
-            throw new OrbValidationError([
-              {
-                message: `subPrefix '${sub}' belongs to a child rule, not '${spec.id}'`,
-              },
-            ]);
-          }
-        }
-        const bucket = getBucket(spec);
-        const page = await bucket.list({
-          prefix: fullPrefix || undefined,
-          delimiter: options?.delimiter,
-          limit: options?.limit,
-          cursor: options?.cursor,
-        });
-        return {
-          ...page,
-          objects: page.objects.filter(
-            (obj) =>
-              matchPrefixRule(config.specs, spec.bucketName, obj.key)?.id ===
-              spec.id,
-          ),
-          delimitedPrefixes: page.delimitedPrefixes?.filter(
-            (pfx) =>
-              matchPrefixRule(config.specs, spec.bucketName, pfx)?.id ===
-              spec.id,
-          ),
-        };
-      },
-
-      async *listAll(options?: {
-        readonly subPrefix?: string;
-        readonly pageSize?: number;
-      }): AsyncGenerator<BucketObjectLike> {
-        let cursor: string | undefined;
-        const seenCursors = new Set<string>();
-        while (true) {
-          const page = await publicScope.list({
-            subPrefix: options?.subPrefix,
-            limit: options?.pageSize ?? 500,
-            cursor,
-          });
-          for (const obj of page.objects) {
-            yield obj;
-          }
-          if (!page.truncated || !page.cursor) break;
-          if (seenCursors.has(page.cursor)) {
-            throw new BucketAccessError(
-              500,
-              `Bucket list pagination loop detected on rule '${spec.id}'`,
-            );
-          }
-          seenCursors.add(page.cursor);
-          cursor = page.cursor;
-        }
-      },
-    };
-
-    return publicScope;
-  }
-
   return {
-    openScope(ruleId, principal) {
-      return makeScope(ruleId, "user", principal);
-    },
-    openInternalScope(ruleId) {
-      return makeScope(ruleId, "internal", undefined);
-    },
-    openPublicReadScope(ruleId) {
-      return makePublicReadScope(ruleId);
+    scope(ruleId: any, authOrPrincipal: any): any {
+      if (authOrPrincipal === ORB_INTERNAL) {
+        return makeScope(ruleId, "internal", undefined);
+      }
+      if (authOrPrincipal === PUBLIC_READ) {
+        const s = makeScope(ruleId, "public", undefined);
+        return {
+          ruleId: s.ruleId,
+          spec: s.spec,
+          get: s.get,
+          head: s.head,
+          list: s.list,
+        };
+      }
+      return makeScope(ruleId, "user", authOrPrincipal);
     },
   };
 }

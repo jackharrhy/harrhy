@@ -13,6 +13,7 @@ import {
   isValidOrbDid,
   normalizeOrbPrincipal,
   OrbAuthError,
+  OrbError,
   OrbValidationError,
 } from "./types.ts";
 
@@ -251,25 +252,35 @@ const INTERNAL_ORBIT_TABLES = new Set([
 export function assertOrbOperationSqlWrite(
   op: OrbOperationSpec,
   write: SqlWriteInfo,
+  appendOnlyTables?: ReadonlySet<string>,
 ): void {
   if (APPEND_ONLY_AUDIT_TABLES.has(write.table)) {
     if (write.verb !== "INSERT") {
-      throw new Error(
+      throw new OrbError(
+        "forbidden",
         `Illegal ${write.verb} on append-only audit table '${write.table}' during operation '${op.name}'`,
       );
     }
     if (!op.audits && !op.writes.includes(write.table)) {
-      throw new Error(
+      throw new OrbError(
+        "forbidden",
         `Unaudited operation '${op.name}' unexpectedly wrote to '${write.table}'`,
       );
     }
     return;
   }
+  if (appendOnlyTables?.has(write.table) && write.verb !== "INSERT") {
+    throw new OrbError(
+      "forbidden",
+      `Illegal ${write.verb} on append-only table '${write.table}' during operation '${op.name}'`,
+    );
+  }
   if (INTERNAL_ORBIT_TABLES.has(write.table)) {
     return;
   }
   if (!op.writes.includes(write.table)) {
-    throw new Error(
+    throw new OrbError(
+      "forbidden",
       `Operation '${op.name}' (${op.kind}) mutated undeclared table '${write.table}' (${write.verb}); declared writes: [${op.writes.join(", ")}]`,
     );
   }
@@ -308,13 +319,15 @@ export interface OrbOperationsConfig<
  * (e.g. a status column exclusively governed by a verified domain state machine)
  * on an existing row.
  */
-export class OrbLockedColumnError extends Error {
+export class OrbLockedColumnError extends OrbError {
   readonly table: string;
   readonly column: string;
 
   constructor(table: string, column: string) {
     super(
+      "locked_column",
       `Cannot overwrite locked column '${table}.${column}' via upsert; use its dedicated state-machine operation`,
+      { status: 400 },
     );
     this.name = "OrbLockedColumnError";
     this.table = table;

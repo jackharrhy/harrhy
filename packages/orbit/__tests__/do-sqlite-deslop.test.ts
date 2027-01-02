@@ -81,3 +81,75 @@ test("syncDrizzleSchema emits STRICT tables and named unqualified CHECK constrai
 test("escapeLikePattern escapes backslash, percent, and underscore for SQLite LIKE ESCAPE", () => {
   assert.equal(escapeLikePattern("orb.plow_source.100%\\x"), "orb.plow\\_source.100\\%\\\\x");
 });
+
+test("OrbRuntime warm DO cold-start skips DDL via _orbit_revisions __ddl_hash__ in 1 SQLite query", async () => {
+  const { defineOrb, OrbRuntime, runOrbRpcEnvelope, OrbError, assertOrbOperationSqlWrite } =
+    await import("../src/index.ts");
+  const { BucketAccessError } = await import("../src/buckets.ts");
+
+  const items = sqliteTable("items", {
+    id: text("id").primaryKey().notNull(),
+    name: text("name").notNull(),
+  });
+  const orb = defineOrb({
+    id: "warm-test",
+    schema: { items },
+    views: {
+      list: (db) => db.select().from(items).all(),
+    },
+    methods: {},
+  });
+
+  const raw = new DatabaseSync(":memory:");
+  // Cold boot #1: runs full DDL sync & writes __ddl_hash__
+  const rt1 = new OrbRuntime(raw, orb);
+  await rt1.ensureMigrated();
+
+  // Warm boot #2 (simulates DO hibernation wake-up): spy on sql.exec calls!
+  const baseSql = createNodeSqlStorage(raw);
+  const queries: string[] = [];
+  const spySql = {
+    exec(q: string, ...bindings: unknown[]) {
+      queries.push(q);
+      return baseSql.exec(q, ...bindings);
+    },
+  };
+  const rt2 = new OrbRuntime(spySql, orb);
+  await rt2.ensureMigrated();
+
+  assert.equal(queries.length, 1, `expected 1 warm-start SELECT, got ${queries.length}: ${queries.join(" | ")}`);
+  assert.match(queries[0]!, /SELECT "name", "rev" FROM "_orbit_revisions"/);
+
+  // runOrbRpcEnvelope preserves BucketAccessError HTTP status (no longer masked as 500)
+  const conflictEnv = await runOrbRpcEnvelope(async () => {
+    throw new BucketAccessError(409, "Immutable object exists");
+  });
+  assert.equal(conflictEnv.ok, false);
+  assert.equal(conflictEnv.status, 409);
+  assert.equal(conflictEnv.code, "conflict");
+
+  // OrbError.from decodes cross-isolate plain Error objects cleanly
+  const decoded = OrbError.from(new Error("Forbidden: missing capability"));
+  assert.ok(decoded);
+  assert.equal(decoded.status, 403);
+
+  // assertOrbOperationSqlWrite enforces appendOnlyTables at runtime
+  assert.throws(
+    () =>
+      assertOrbOperationSqlWrite(
+        {
+          name: "mutateLog",
+          group: "Test",
+          description: "test",
+          kind: "custom",
+          guard: { objectType: "system", relation: "admin" },
+          writes: ["custom_events"],
+          invalidates: [],
+          audits: true,
+        },
+        { verb: "DELETE", table: "custom_events" },
+        new Set(["custom_events"]),
+      ),
+    /append-only table/,
+  );
+});

@@ -203,7 +203,12 @@ export function createHarbourQueries(db: HarbourOrbDb, rebac: RebacStore) {
         : db
             .select()
             .from(harbourJobs)
-            .where(eq(harbourJobs.job_status, wantStatus))
+            .where(
+              eq(
+                harbourJobs.job_status,
+                wantStatus as (typeof harbourJobs.$inferSelect)["job_status"],
+              ),
+            )
             .orderBy(desc(harbourJobs.posted_at))
             .all();
 

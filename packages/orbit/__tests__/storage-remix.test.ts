@@ -7,12 +7,11 @@ import type {
   BucketObjectLike,
 } from "../src/buckets.ts";
 import type { IrBucketPrefixSpec } from "../src/codegen/types.ts";
-import { createStorageContract } from "../src/storage.ts";
+import { createStorageContract, PUBLIC_READ } from "../src/storage.ts";
 import {
   parseStorageMultipartRequest,
   serveStorageObject,
   toLazyFile,
-  uploadMultipartPart,
 } from "../src/storage-remix.ts";
 
 function createRangedMemoryBucket() {
@@ -139,8 +138,8 @@ test("@harrhy/orbit/storage-remix: serveStorageObject 200/304/206 + sandbox head
     resolveBucket: () => bucket,
     operatorDid: "did:plc:op",
   });
-  const writeScope = contract.openScope("media-public", { did: "did:plc:op" });
-  const pubScope = contract.openPublicReadScope("media-public");
+  const writeScope = contract.scope("media-public", { did: "did:plc:op" });
+  const pubScope = contract.scope("media-public", PUBLIC_READ);
 
   // 1. Streaming multipart upload via remix/multipart-parser/future
   const boundary = "----OrbitTestBoundary";
@@ -163,11 +162,12 @@ test("@harrhy/orbit/storage-remix: serveStorageObject 200/304/206 + sandbox head
   let uploadedKey = "";
   for await (const part of parseStorageMultipartRequest(uploadReq, writeScope)) {
     if (part.isFile) {
-      const receipt = await uploadMultipartPart(
-        writeScope,
-        { path: "hello.bin" },
-        part,
-      );
+      const receipt = await writeScope.put({ path: "hello.bin" }, part.body, {
+        rawFilename: part.filename,
+        httpMetadata: {
+          contentType: part.mediaType ?? "application/octet-stream",
+        },
+      });
       uploadedKey = receipt.r2Key;
     }
   }
@@ -220,4 +220,53 @@ test("@harrhy/orbit/storage-remix: serveStorageObject 200/304/206 + sandbox head
   assert.equal(res206.status, 206);
   assert.equal(await res206.text(), "2345");
   assert.ok(getRangeCalls() >= 1, "expected ranged R2 get() call for 206");
+
+  // 6. Real workerd R2 behavior: ranged get() returns obj.size === totalSize WITH obj.range set!
+  //    toLazyFile must NOT skip bytes again (regression test for Carbon #2 critical 206 bug).
+  const fullData = new TextEncoder().encode("0123456789ABCDEF");
+  const workerdFaithfulScope = {
+    ruleId: "media-public" as const,
+    spec: SPEC,
+    async head() {
+      return {
+        key: "media/hello.bin",
+        size: fullData.byteLength,
+        etag: "r2-etag-123",
+        uploaded: new Date("2027-01-01T00:00:00Z"),
+        httpMetadata: { contentType: "application/octet-stream" },
+      };
+    },
+    async get(_k: string, opts?: { range?: { offset: number; length?: number } }) {
+      const offset = opts?.range?.offset ?? 0;
+      const len = opts?.range?.length ?? fullData.byteLength - offset;
+      const slice = fullData.subarray(offset, offset + len);
+      return {
+        key: "media/hello.bin",
+        size: fullData.byteLength, // workerd ALWAYS sets totalSize!
+        etag: "r2-etag-123",
+        uploaded: new Date("2027-01-01T00:00:00Z"),
+        httpMetadata: { contentType: "application/octet-stream" },
+        range: opts?.range ? { offset, length: slice.byteLength } : undefined,
+        body: new ReadableStream({
+          start(c) {
+            c.enqueue(slice);
+            c.close();
+          },
+        }),
+        async arrayBuffer() {
+          return slice.slice().buffer;
+        },
+      };
+    },
+  };
+  const res206Workerd = await serveStorageObject(
+    new Request("https://example.com/media/hello.bin", {
+      headers: { Range: "bytes=4-9" },
+    }),
+    workerdFaithfulScope,
+    "media/hello.bin",
+  );
+  assert.ok(res206Workerd);
+  assert.equal(res206Workerd.status, 206);
+  assert.equal(await res206Workerd.text(), "456789");
 });

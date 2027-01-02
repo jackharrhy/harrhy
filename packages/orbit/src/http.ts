@@ -2,8 +2,6 @@ import {
   CacheControl,
   type CacheControlInit,
 } from "remix/headers/cache-control";
-import { ContentDisposition } from "remix/headers/content-disposition";
-import { ContentSecurityPolicy } from "remix/headers/content-security-policy";
 import { ContentType } from "remix/headers/content-type";
 import { Vary } from "remix/headers/vary";
 import { cop, type CopOptions } from "remix/middleware/cop";
@@ -87,12 +85,12 @@ export interface CrossOriginGuard {
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-const COP_OK = new Response(null, { status: 200 });
 const BEARER_HEADER_RE = /^Bearer\s+\S/;
 
 export function createCrossOriginGuard(
   options: CrossOriginGuardOptions = {},
 ): CrossOriginGuard {
+  const copOk = new Response(null, { status: 200 });
   const allowBearer = options.allowBearer ?? true;
   const wsPaths = options.websocketPaths
     ? new Set(options.websocketPaths)
@@ -151,7 +149,7 @@ export function createCrossOriginGuard(
       { request: copRequest, headers, url } as RequestContext<any, any>,
       async () => {
         allowed = true;
-        return COP_OK;
+        return copOk;
       },
     );
     if (allowed) return null;
@@ -289,24 +287,49 @@ const ACTIVE_MARKUP_PREFIX_RE =
  * Detects HTML, SVG, XML, script/embed tags, HTML comments (`<!--`), `<!doctype`,
  * and UTF-8 / UTF-16BE / UTF-16LE BOM or NUL-interleaved encodings.
  */
+const utf8SniffDecoder = new TextDecoder("utf-8");
+const utf16beSniffDecoder = new TextDecoder("utf-16be");
+const utf16leSniffDecoder = new TextDecoder("utf-16le");
+
+/**
+ * Inspects up to the first 512 bytes of a buffer for leading active HTML/SVG/XML/script
+ * markup (handling UTF-8 BOM, UTF-16LE/BE BOM, and BOM-less NUL-interleaved ASCII).
+ * Fast-paths binary magic bytes (PNG/JPEG/WebP/PDF/GZIP/etc.) with zero decoding.
+ */
 export function sniffActiveMarkupBytes(bytes: Uint8Array): boolean {
   if (bytes.byteLength === 0) return false;
   const head = bytes.byteLength > 512 ? bytes.subarray(0, 512) : bytes;
 
+  // 1st-byte fast-path: skip decoding completely unless leading byte can start
+  // whitespace, `<`, BOM (`0xEF`/`0xFE`/`0xFF`), or BOM-less UTF-16BE NUL (`0x00`).
+  const b0 = head[0]!;
+  if (
+    b0 !== 0x3c && // '<'
+    b0 !== 0x20 && // ' '
+    b0 !== 0x09 && // '\t'
+    b0 !== 0x0a && // '\n'
+    b0 !== 0x0d && // '\r'
+    b0 !== 0x00 && // UTF-16BE NUL
+    b0 !== 0xef && // UTF-8 BOM
+    b0 !== 0xfe && // UTF-16BE BOM
+    b0 !== 0xff // UTF-16LE BOM
+  ) {
+    return false;
+  }
+
   let decoded: string;
   if (head.byteLength >= 2 && head[0] === 0xfe && head[1] === 0xff) {
-    decoded = new TextDecoder("utf-16be").decode(head.subarray(2));
+    decoded = utf16beSniffDecoder.decode(head.subarray(2));
   } else if (head.byteLength >= 2 && head[0] === 0xff && head[1] === 0xfe) {
-    decoded = new TextDecoder("utf-16le").decode(head.subarray(2));
+    decoded = utf16leSniffDecoder.decode(head.subarray(2));
   } else if (
     head.byteLength >= 3 &&
     head[0] === 0xef &&
     head[1] === 0xbb &&
     head[2] === 0xbf
   ) {
-    decoded = new TextDecoder("utf-8").decode(head.subarray(3));
+    decoded = utf8SniffDecoder.decode(head.subarray(3));
   } else {
-    // Detect BOM-less UTF-16LE/BE NUL-interleaved `<` (e.g. `3C 00 73 00` or `00 3C 00 73`)
     let firstNonWs = 0;
     while (
       firstNonWs < head.byteLength &&
@@ -317,20 +340,23 @@ export function sniffActiveMarkupBytes(bytes: Uint8Array): boolean {
     ) {
       firstNonWs += 1;
     }
+    if (firstNonWs >= head.byteLength) return false;
+    const f0 = head[firstNonWs]!;
+    if (f0 !== 0x3c && f0 !== 0x00) return false;
     if (
       firstNonWs + 1 < head.byteLength &&
-      head[firstNonWs] === 0x00 &&
+      f0 === 0x00 &&
       head[firstNonWs + 1] === 0x3c
     ) {
-      decoded = new TextDecoder("utf-16be").decode(head.subarray(firstNonWs));
+      decoded = utf16beSniffDecoder.decode(head.subarray(firstNonWs));
     } else if (
       firstNonWs + 1 < head.byteLength &&
-      head[firstNonWs] === 0x3c &&
+      f0 === 0x3c &&
       head[firstNonWs + 1] === 0x00
     ) {
-      decoded = new TextDecoder("utf-16le").decode(head.subarray(firstNonWs));
+      decoded = utf16leSniffDecoder.decode(head.subarray(firstNonWs));
     } else {
-      decoded = new TextDecoder("utf-8").decode(head);
+      decoded = utf8SniffDecoder.decode(head.subarray(firstNonWs));
     }
   }
 
@@ -338,14 +364,8 @@ export function sniffActiveMarkupBytes(bytes: Uint8Array): boolean {
   return ACTIVE_MARKUP_PREFIX_RE.test(trimmed);
 }
 
-const SANDBOX_ASSET_CSP = new ContentSecurityPolicy({
-  defaultSrc: ["'none'"],
-  sandbox: [],
-}).toString();
-
-const ATTACHMENT_DISPOSITION = new ContentDisposition({
-  type: "attachment",
-}).toString();
+const SANDBOX_ASSET_CSP = "default-src 'none'; sandbox";
+const ATTACHMENT_DISPOSITION = "attachment";
 
 export interface SandboxedAssetHeaderOptions {
   readonly contentType?: string | null;

@@ -10,15 +10,20 @@ import type { IrBucketPrefixSpec } from "../src/codegen/types.ts";
 import { sniffActiveMarkupBytes } from "../src/http.ts";
 import {
   BucketAccessError,
-  createS3PresignBackend,
-  createSignedLocalUploadBackend,
   createStorageContract,
-  handleSignedLocalUpload,
   isBlobReceipt,
+  ORB_INTERNAL,
   OrbAuthError,
   OrbValidationError,
   parseStorageDbValue,
 } from "../src/storage.ts";
+import {
+  claimUpload,
+  createS3PresignBackend,
+  createSignedLocalUploadBackend,
+  handleSignedLocalUpload,
+  mintUploadTicket,
+} from "../src/storage-tickets.ts";
 
 function createFullMemoryBucket(): BucketLike & {
   readonly stored: Map<
@@ -229,7 +234,7 @@ test("Pass 1-2: immutable write-once, maxBytes ceiling, polyglot sniffer (split-
   });
 
   // 1. immutable: true blocks overwrite with 409, rejects onConflict:"overwrite", allows delete
-  const camScope = contract.openInternalScope("plow-cameras");
+  const camScope = contract.scope("plow-cameras", ORB_INTERNAL);
   const r1 = await camScope.put(
     { scope: "cam1", partition: "2027-01-01", leaf: "frame.jpg" },
     new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
@@ -248,11 +253,14 @@ test("Pass 1-2: immutable write-once, maxBytes ceiling, polyglot sniffer (split-
   );
   await assert.rejects(
     () =>
-      camScope.putAndTrack(
+      camScope.put(
         { scope: "cam1", partition: "2027-01-01", leaf: "frame2.jpg" },
         new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
-        { httpMetadata: { contentType: "image/jpeg" }, onConflict: "overwrite" },
-        async () => true,
+        {
+          httpMetadata: { contentType: "image/jpeg" },
+          onConflict: "overwrite",
+          track: async () => true,
+        },
       ),
     OrbValidationError,
   );
@@ -271,7 +279,7 @@ test("Pass 1-2: immutable write-once, maxBytes ceiling, polyglot sniffer (split-
   );
 
   // 3. Case-insensitive orbit-rule spoofing blocked
-  const aliceScope = contract.openScope("fourm-media", {
+  const aliceScope = contract.scope("fourm-media", {
     did: "did:plc:alice",
     handle: "alice",
   });
@@ -334,24 +342,27 @@ test("Pass 5: unified local Worker-signed and S3 presigned upload tickets + anti
     region: "us-east-1",
   });
 
-  let activeBackend = localBackend;
   const contract = createStorageContract<{ did: string; handle?: string }>({
     specs: SPECS,
     resolveBucket: (name) => (name === "harrhy-fourm" ? fourmBucket : null),
     resolveActorSegment: (p) => p.handle ?? null,
-    ticketSecret: TICKET_SECRET,
-    resolveUploadTicketBackend: () => activeBackend,
   });
 
   const alice = { did: "did:plc:alice", handle: "alice" };
   const bob = { did: "did:plc:bob", handle: "bob" };
-  const aliceScope = contract.openScope("fourm-media", alice);
-  const bobScope = contract.openScope("fourm-media", bob);
+  const aliceScope = contract.scope("fourm-media", alice);
+  const bobScope = contract.scope("fourm-media", bob);
 
   // A. Local Worker-signed backend: mint -> PUT -> replay blocked (412) -> claimUpload -> BlobReceipt
-  const minted = await aliceScope.mintUploadTicket(
+  const minted = await mintUploadTicket(
+    aliceScope,
     { segment: "alice", path: "direct.png" },
-    { contentType: "image/png", contentLength: PNG_BYTES.byteLength },
+    {
+      contentType: "image/png",
+      contentLength: PNG_BYTES.byteLength,
+      secret: TICKET_SECRET,
+      backend: localBackend,
+    },
   );
   assert.equal(minted.method, "PUT");
   assert.equal(minted.requiredHeaders["If-None-Match"], "*");
@@ -387,19 +398,28 @@ test("Pass 5: unified local Worker-signed and S3 presigned upload tickets + anti
   assert.equal(replayRes.status, 412);
 
   // Cross-actor claimUpload rejected
-  await assert.rejects(() => bobScope.claimUpload(minted.ticket), OrbAuthError);
+  await assert.rejects(
+    () => claimUpload(bobScope, minted.ticket, TICKET_SECRET),
+    OrbAuthError,
+  );
 
   // Valid claimUpload returns frozen BlobReceipt
-  const receipt = await aliceScope.claimUpload(minted.ticket);
+  const receipt = await claimUpload(aliceScope, minted.ticket, TICKET_SECRET);
   assert.ok(isBlobReceipt(receipt));
   assert.equal(receipt.r2Key, "alice/direct.png");
   assert.equal(receipt.sizeBytes, PNG_BYTES.byteLength);
 
   // Local handler rejects polyglot bytes with 422
   const polyPayload = new TextEncoder().encode("<svg onload=alert(1)>");
-  const polyTicket = await aliceScope.mintUploadTicket(
+  const polyTicket = await mintUploadTicket(
+    aliceScope,
     { segment: "alice", path: "sneaky.png" },
-    { contentType: "image/png", contentLength: polyPayload.byteLength },
+    {
+      contentType: "image/png",
+      contentLength: polyPayload.byteLength,
+      secret: TICKET_SECRET,
+      backend: localBackend,
+    },
   );
   const polyRes = await handleSignedLocalUpload(
     new Request(polyTicket.uploadUrl, {
@@ -416,13 +436,15 @@ test("Pass 5: unified local Worker-signed and S3 presigned upload tickets + anti
   assert.equal(polyRes.status, 422);
 
   // B. S3 Presigned backend: verifies SigV4 signed headers + X-Amz-Expires + claimUpload polyglot quarantine
-  activeBackend = s3Backend;
-  const s3Minted = await aliceScope.mintUploadTicket(
+  const s3Minted = await mintUploadTicket(
+    aliceScope,
     { segment: "alice", path: "s3-direct.png" },
     {
       contentType: "image/png",
       contentLength: polyPayload.byteLength,
       expiresInSeconds: 120,
+      secret: TICKET_SECRET,
+      backend: s3Backend,
     },
   );
   const s3Url = new URL(s3Minted.uploadUrl);
@@ -440,7 +462,7 @@ test("Pass 5: unified local Worker-signed and S3 presigned upload tickets + anti
     customMetadata: { "orbit-rule": "fourm-media" },
   });
   await assert.rejects(
-    () => aliceScope.claimUpload(s3Minted.ticket),
+    () => claimUpload(aliceScope, s3Minted.ticket, TICKET_SECRET),
     /quarantined/,
   );
   assert.equal(await fourmBucket.head("alice/s3-direct.png"), null);

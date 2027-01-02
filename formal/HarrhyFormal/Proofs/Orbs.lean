@@ -21,7 +21,6 @@ def nodupStrings : List String → Bool
   | [] => true
   | x :: xs => !xs.contains x && nodupStrings xs
 
-set_option maxHeartbeats 1200000 in
 /-- Every Orb's tables are in BCNF (including `dbdeslop` snake_case, CHECK, and non-redundant index checks). -/
 theorem all_orb_tables_bcnf : allOrbs.all (fun o => o.tables.all isBCNF) = true := by decide
 

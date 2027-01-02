@@ -9,7 +9,6 @@ import {
   text,
 } from "drizzle-orm/sqlite-core";
 import type { StorageDbValue } from "@harrhy/orbit/storage";
-import type { OrbRole } from "@harrhy/orbit";
 
 export const sitePages = sqliteTable(
   "site_pages",
@@ -65,12 +64,21 @@ export const siteSettings = sqliteTable("site_settings", {
   value: text("value").notNull(),
 });
 
-export const siteMembers = sqliteTable("site_members", {
-  did: text("did").primaryKey(),
-  handle: text("handle").notNull(),
-  role: text("role").$type<OrbRole>().notNull(),
-  joined_at: integer("joined_at").notNull(),
-});
+export const siteMembers = sqliteTable(
+  "site_members",
+  {
+    did: text("did").primaryKey(),
+    handle: text("handle").notNull(),
+    role: text("role").$type<"viewer" | "editor" | "owner">().notNull(),
+    joined_at: integer("joined_at").notNull(),
+  },
+  (table) => [
+    check(
+      "chk_site_members_role_enum",
+      sql`${table.role} IN ('viewer', 'editor', 'owner')`,
+    ),
+  ],
+);
 
 export const siteSchema = {
   sitePages,

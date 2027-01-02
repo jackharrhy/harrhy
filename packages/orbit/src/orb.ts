@@ -9,6 +9,7 @@ import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { channel } from "./channel.ts";
 import {
+  computeCombinedDdlHash,
   createOrbDrizzle,
   resolveOrbSqlStorage,
   syncDrizzleSchema,
@@ -40,6 +41,7 @@ import {
   extractNormalizedActorDid,
   normalizeOrbPrincipal,
   OrbAuthError,
+  OrbError,
   OrbValidationError,
   type JsonValue,
   type OrbBinarySink,
@@ -118,36 +120,13 @@ export async function runOrbRpcEnvelope<T>(
     const result = await fn();
     return { ok: true, status: 200, result };
   } catch (err) {
-    if (err instanceof OrbAuthError) {
+    const orbErr = OrbError.from(err);
+    if (orbErr) {
       return {
         ok: false,
-        status: 403,
-        error: err.message,
-        code: "forbidden",
-      };
-    }
-    if (err instanceof OrbValidationError) {
-      return {
-        ok: false,
-        status: 400,
-        error: err.message,
-        code: "invalid_input",
-      };
-    }
-    if (err instanceof OrbLockedColumnError) {
-      return {
-        ok: false,
-        status: 400,
-        error: err.message,
-        code: "locked_column",
-      };
-    }
-    if (err instanceof OrbUnknownOperationError) {
-      return {
-        ok: false,
-        status: 404,
-        error: err.message,
-        code: "unknown_operation",
+        status: orbErr.status,
+        error: orbErr.message,
+        code: orbErr.code,
       };
     }
     const message = err instanceof Error ? err.message : String(err);
@@ -813,13 +792,45 @@ export class OrbRuntime<
     if (this.migrated) return;
     if (this.migratingPromise) return this.migratingPromise;
     this.migratingPromise = (async () => {
-      syncDrizzleSchema(this.sql, internalSchema);
-      if (this.orb.rebac) {
-        syncDrizzleSchema(this.sql, orbitRebacSchema);
+      const schemas: Record<string, unknown>[] = [internalSchema];
+      if (this.orb.rebac) schemas.push(orbitRebacSchema);
+      schemas.push(this.orb.schema);
+      const ddlHash = computeCombinedDdlHash(schemas);
+
+      let prefetchedRevs: Map<string, number> | null = null;
+      try {
+        const rows = this.sql
+          .exec(`SELECT "name", "rev" FROM "_orbit_revisions"`)
+          .toArray();
+        const map = new Map<string, number>();
+        for (const row of rows) {
+          if (typeof row.name === "string" && typeof row.rev === "number") {
+            map.set(row.name, row.rev);
+          }
+        }
+        if (map.get("__ddl_hash__") === ddlHash) {
+          prefetchedRevs = map;
+        }
+      } catch {
+        // Brand-new DO without _orbit_revisions yet — run full DDL sync below.
       }
-      syncDrizzleSchema(this.sql, this.orb.schema);
+
+      if (!prefetchedRevs) {
+        for (const s of schemas) {
+          syncDrizzleSchema(this.sql, s);
+        }
+        this.internalDb
+          .insert(orbitRevisions)
+          .values({ name: "__ddl_hash__", rev: ddlHash })
+          .onConflictDoUpdate({
+            target: orbitRevisions.name,
+            set: { rev: ddlHash },
+          })
+          .run();
+      }
+
       await this.runDataMigrations();
-      this.loadPersistedViewRevisions();
+      this.loadPersistedViewRevisions(prefetchedRevs);
       this.migrated = true;
     })().finally(() => {
       this.migratingPromise = null;
@@ -852,11 +863,15 @@ export class OrbRuntime<
     }
   }
 
-  private loadPersistedViewRevisions(): void {
-    const rows = this.internalDb.select().from(orbitRevisions).all();
-    const persisted = new Map<string, number>();
-    for (const row of rows) {
-      persisted.set(row.name, row.rev);
+  private loadPersistedViewRevisions(
+    prefetched?: Map<string, number> | null,
+  ): void {
+    const persisted = prefetched ?? new Map<string, number>();
+    if (!prefetched) {
+      const rows = this.internalDb.select().from(orbitRevisions).all();
+      for (const row of rows) {
+        persisted.set(row.name, row.rev);
+      }
     }
     for (const viewName of Object.keys(this.orb.views)) {
       const memRev = this.viewRevisions.get(viewName) ?? 1;

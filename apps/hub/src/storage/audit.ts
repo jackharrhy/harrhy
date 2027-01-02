@@ -260,8 +260,8 @@ function buildSiteBucketMap(
   const map = new Map<string, SiteBucketMapping>();
   for (const spec of specs) {
     for (const cr of spec.contentRules) {
-      if (cr.extractor.kind === "teacmsMarkdown") {
-        map.set(cr.extractor.siteId, {
+      if (cr.extractor === "teacmsMarkdown" && cr.extractorScope) {
+        map.set(cr.extractorScope, {
           bucketName: spec.bucketName,
           keyPrefix: spec.prefix,
         });
@@ -283,8 +283,9 @@ async function fetchContentRowsForRule(
     const resolved = resolveOrbStubForAudit(env, cr.orbNodeId, cr.target);
     if (!resolved) continue;
 
-    if (cr.extractor.kind === "teacmsMarkdown") {
+    if (cr.extractor === "teacmsMarkdown") {
       // site_pages: cursor-paginate by rkey
+      const siteId = cr.extractorScope ?? "";
       let cursor = "";
       while (true) {
         if (Date.now() > deadlineMs) return { rows: out, truncated: true };
@@ -311,7 +312,7 @@ async function fetchContentRowsForRule(
               tableName: "site_pages",
               pk: path,
               colName: "content",
-              siteId: cr.extractor.siteId,
+              siteId,
               canonicalPrefix: cr.canonicalPrefix,
               forbiddenLegacyPrefixes: cr.forbiddenLegacyPrefixes,
               refs: mdRefs,
@@ -325,7 +326,7 @@ async function fetchContentRowsForRule(
               tableName: "site_pages",
               pk: path,
               colName: "og_image",
-              siteId: cr.extractor.siteId,
+              siteId,
               canonicalPrefix: cr.canonicalPrefix,
               forbiddenLegacyPrefixes: cr.forbiddenLegacyPrefixes,
               refs: [{ kind: "url", value: og }],
@@ -336,7 +337,8 @@ async function fetchContentRowsForRule(
         if (lastRkey === cursor) break;
         cursor = lastRkey;
       }
-    } else if (cr.extractor.kind === "teacmsChromeJson") {
+    } else if (cr.extractor === "teacmsChromeJson") {
+      const siteId = cr.extractorScope ?? "";
       const res = await resolved.stub.inspect({
         kind: "sql",
         sql: `SELECT "key", "value" FROM "site_settings" WHERE "key" = 'chrome_json' LIMIT 1`,
@@ -353,14 +355,15 @@ async function fetchContentRowsForRule(
             tableName: "site_settings",
             pk: "chrome_json",
             colName: "value",
-            siteId: cr.extractor.siteId,
+            siteId,
             canonicalPrefix: cr.canonicalPrefix,
             forbiddenLegacyPrefixes: cr.forbiddenLegacyPrefixes,
             refs,
           });
         }
       }
-    } else if (cr.extractor.kind === "refBoardUrls") {
+    } else if (cr.extractor === "refBoardUrls") {
+      const siteId = cr.extractorScope ?? "";
       if (cr.tableName === "ref_nodes") {
         let cursor = "";
         while (true) {
@@ -388,7 +391,7 @@ async function fetchContentRowsForRule(
                   tableName: "ref_nodes",
                   pk: id,
                   colName: col,
-                  siteId: cr.extractor.siteId,
+                  siteId,
                   canonicalPrefix: cr.canonicalPrefix,
                   forbiddenLegacyPrefixes: cr.forbiddenLegacyPrefixes,
                   refs,
@@ -426,7 +429,7 @@ async function fetchContentRowsForRule(
                 tableName: "ref_link_previews",
                 pk: url.slice(0, 64),
                 colName: "image_url",
-                siteId: cr.extractor.siteId,
+                siteId,
                 canonicalPrefix: cr.canonicalPrefix,
                 forbiddenLegacyPrefixes: cr.forbiddenLegacyPrefixes,
                 refs,

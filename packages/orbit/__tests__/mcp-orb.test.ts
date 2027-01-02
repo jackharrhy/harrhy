@@ -1,9 +1,10 @@
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { eq } from "drizzle-orm";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
-import { defineOrb, orbMethod, orbQuery, OrbRuntime, z } from "../src/index.ts";
+import { defineOrb, orbMethod, orbQuery, OrbRuntime } from "../src/index.ts";
 import {
   buildMcpLogFields,
   createOrbMcpHandler,

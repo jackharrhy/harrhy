@@ -5,7 +5,6 @@ export interface IrColumnSpec {
   readonly sqlType: SqlType;
   readonly notNull: boolean;
   readonly defaultVal: string | null;
-  readonly tsType: string | null;
   readonly enumValues?: readonly string[];
   readonly notBlank?: boolean;
 }
@@ -13,6 +12,7 @@ export interface IrColumnSpec {
 export interface IrIndexSpec {
   readonly name: string;
   readonly columns: readonly string[];
+  readonly unique?: boolean;
 }
 
 export interface IrTableSpec {
@@ -60,7 +60,7 @@ export interface IrMachineSpec {
   readonly name: string;
   readonly tsPrefix: string;
   readonly ownerOrb: string;
-  readonly governsTable: string;
+  readonly governs: readonly { readonly table: string; readonly column: string }[];
   readonly initialState: string;
   readonly states: readonly string[];
   readonly events: readonly string[];
@@ -259,19 +259,16 @@ export type IrBlobOwnership =
     }
   | { readonly kind: "staticAssets" };
 
-export type IrContentExtractor =
-  | { readonly kind: "teacmsMarkdown"; readonly siteId: string }
-  | { readonly kind: "teacmsChromeJson"; readonly siteId: string }
-  | { readonly kind: "refBoardUrls"; readonly siteId: string };
-
 export interface IrContentUrlRule {
   readonly orbNodeId: string;
   readonly target: IrOrbTarget;
   readonly tableName: string;
   readonly columns: readonly string[];
-  readonly extractor: IrContentExtractor;
+  readonly extractor: string;
+  readonly extractorScope?: string | null;
   readonly canonicalPrefix: string;
   readonly forbiddenLegacyPrefixes: readonly string[];
+  readonly derivesFromParentPrefix?: boolean;
 }
 
 export type IrCapabilityTarget =
@@ -379,7 +376,6 @@ export interface SchemaTarget {
   readonly outPath: string;
   readonly schemaExportName: string;
   readonly exportIndividual?: boolean;
-  readonly extraImports?: readonly string[];
   readonly sourcePath?: string;
 }
 

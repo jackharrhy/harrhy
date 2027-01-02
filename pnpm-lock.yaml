@@ -590,15 +590,12 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261223.1)(@opentelemetry/api@1.9.1)
-      entities:
-        specifier: ^9.0.0
-        version: 9.0.0
       psychoscript:
         specifier: ^0.22.0
         version: 0.22.0
       remix:
         specifier: 3.5.0
-        version: 3.5.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)
+        version: 3.5.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(playwright@1.66.1)
       zod:
         specifier: '>=4.6.7'
         version: 4.6.7

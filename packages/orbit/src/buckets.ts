@@ -5,6 +5,11 @@
 
 import { ContentDisposition } from "remix/headers/content-disposition";
 import { applySandboxedAssetHeaders } from "./http.ts";
+import {
+  encodeRfc3986Segment,
+  validateStorageKey,
+} from "./storage-keys.ts";
+import { OrbError } from "./types.ts";
 
 export interface BucketHttpMetadata {
   contentType?: string;
@@ -22,6 +27,11 @@ export interface BucketObjectLike {
   readonly uploaded: Date;
   readonly httpMetadata?: BucketHttpMetadata;
   readonly customMetadata?: Record<string, string>;
+  readonly range?: {
+    readonly offset?: number;
+    readonly length?: number;
+    readonly suffix?: number;
+  };
 }
 
 export interface BucketObjectBodyLike extends BucketObjectLike {
@@ -140,12 +150,10 @@ export interface BucketDeleteResult {
   readonly deleted: string[];
 }
 
-export class BucketAccessError extends Error {
-  readonly status: number;
+export class BucketAccessError extends OrbError {
   constructor(status: number, message: string) {
-    super(message);
+    super(OrbError.codeForStatus(status), message, { status });
     this.name = "BucketAccessError";
-    this.status = status;
   }
 }
 
@@ -173,99 +181,19 @@ const PASSIVE_INLINE_MIME_TYPES = new Set([
   "application/pdf",
 ]);
 
-const textEncoder = new TextEncoder();
-
 export function validateBucketKey(
   rawKey: string,
   mode: "read" | "write",
 ): string {
-  if (typeof rawKey !== "string" || rawKey.length === 0) {
-    throw new BucketAccessError(400, "Object key must not be empty");
+  try {
+    return validateStorageKey(rawKey, mode);
+  } catch (err) {
+    if (err instanceof BucketAccessError) throw err;
+    if (err instanceof OrbError) {
+      throw new BucketAccessError(err.status, err.message);
+    }
+    throw err;
   }
-  if (textEncoder.encode(rawKey).byteLength > MAX_KEY_BYTES) {
-    throw new BucketAccessError(
-      400,
-      `Object key exceeds ${MAX_KEY_BYTES} bytes`,
-    );
-  }
-  if (/[\x00-\x1f\x7f]/.test(rawKey)) {
-    throw new BucketAccessError(
-      400,
-      "Object key must not contain control characters or NUL bytes",
-    );
-  }
-  if (/[\p{Cc}\p{Cf}\p{Cs}\p{NChar}\u2028\u2029]/u.test(rawKey)) {
-    throw new BucketAccessError(
-      400,
-      "Object key must not contain Unicode control, BiDi, surrogate, non-character, or invisible format characters",
-    );
-  }
-  if (rawKey.includes("\\")) {
-    throw new BucketAccessError(400, "Object key must not contain backslashes");
-  }
-  if (mode === "write") {
-    if (/[?#\uff0f\uff0e]/.test(rawKey)) {
-      throw new BucketAccessError(
-        400,
-        "Object key must not contain '?', '#', or fullwidth path confusables",
-      );
-    }
-    if (/%2e|%2f|%5c|%00/i.test(rawKey)) {
-      throw new BucketAccessError(
-        400,
-        "Object key must not contain percent-encoded path separators or traversal",
-      );
-    }
-    if (rawKey.normalize("NFC") !== rawKey) {
-      throw new BucketAccessError(
-        400,
-        "Object key must be Unicode NFC-normalized",
-      );
-    }
-    if (rawKey.startsWith("/") || rawKey.endsWith("/")) {
-      throw new BucketAccessError(
-        400,
-        "Destination object key must not start or end with '/'",
-      );
-    }
-    if (rawKey.includes("//")) {
-      throw new BucketAccessError(
-        400,
-        "Destination object key must not contain empty path segments ('//')",
-      );
-    }
-  }
-  const segments = rawKey.replace(/^\/+/, "").split("/");
-  for (const seg of segments) {
-    if (seg === "." || seg === "..") {
-      throw new BucketAccessError(
-        400,
-        "Object key must not contain '.' or '..' path segments",
-      );
-    }
-    if (mode === "write" && (seg.trim() !== seg || seg.length === 0)) {
-      throw new BucketAccessError(
-        400,
-        "Object key path segments must not be empty or have leading/trailing whitespace",
-      );
-    }
-    if (mode === "write" && seg.endsWith(".")) {
-      throw new BucketAccessError(
-        400,
-        "Object key path segments must not end with '.'",
-      );
-    }
-    if (
-      mode === "write" &&
-      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i.test(seg)
-    ) {
-      throw new BucketAccessError(
-        400,
-        `Object key path segment '${seg}' is a reserved device name`,
-      );
-    }
-  }
-  return rawKey;
 }
 
 export function canonicalizeKeyForCompare(key: string): string {
@@ -548,17 +476,7 @@ export async function copyBucketObject(
   }
   const overwrite = options.overwrite === true;
 
-  if (!overwrite) {
-    const existing = await bucket.head(toKey);
-    if (existing) {
-      throw new BucketAccessError(
-        409,
-        `Destination key already exists: ${toKey} (pass --overwrite to replace)`,
-      );
-    }
-  }
-
-  // Prefer native server-side S3 copy on RemoteR2Bucket (zero Tailscale bandwidth).
+  // Prefer native server-side S3 copy on RemoteR2Bucket (zero Tailscale bandwidth, 2 RTTs total).
   if (typeof bucket.copy === "function") {
     const srcHead = options.srcHead ?? (await bucket.head(fromKey));
     if (!srcHead) {
@@ -568,17 +486,30 @@ export async function copyBucketObject(
     if (!copied) {
       throw new BucketAccessError(
         409,
-        `Destination key already exists: ${toKey}`,
+        `Destination key already exists: ${toKey} (pass --overwrite to replace)`,
       );
     }
     return {
       bucket: bucketName,
       from: fromKey,
       to: toKey,
-      size: copied.size,
+      size: copied.size || srcHead.size,
       etag: copied.etag,
-      contentType: copied.httpMetadata?.contentType ?? null,
+      contentType:
+        copied.httpMetadata?.contentType ??
+        srcHead.httpMetadata?.contentType ??
+        null,
     };
+  }
+
+  if (!overwrite) {
+    const existing = await bucket.head(toKey);
+    if (existing) {
+      throw new BucketAccessError(
+        409,
+        `Destination key already exists: ${toKey} (pass --overwrite to replace)`,
+      );
+    }
   }
 
   const src = await bucket.get(fromKey);
@@ -597,7 +528,8 @@ export async function copyBucketObject(
       `Destination key already exists: ${toKey}`,
     );
   }
-  const dst = await bucket.head(toKey);
+  const dst =
+    putRes && putRes.size === src.size ? putRes : await bucket.head(toKey);
   if (!dst || dst.size !== src.size) {
     throw new BucketAccessError(
       500,
@@ -672,10 +604,7 @@ export function buildSandboxedObjectHeaders(
     filename: rawLeaf,
     cacheControl: "private, no-store",
   });
-  const encodedRfc8187 = encodeURIComponent(rawLeaf).replace(
-    /[!'()*]/g,
-    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
+  const encodedRfc8187 = encodeRfc3986Segment(rawLeaf);
   const baseDisp = new ContentDisposition({
     type: canInline ? "inline" : "attachment",
     filename: asciiFilename,
@@ -684,8 +613,5 @@ export function buildSandboxedObjectHeaders(
     "Content-Disposition",
     hasNonAscii ? `${baseDisp}; filename*=UTF-8''${encodedRfc8187}` : baseDisp,
   );
-  // Ensure strict sandbox CSP is always present on operator bucket downloads/previews.
-  headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
-  headers.set("X-Content-Type-Options", "nosniff");
   return headers;
 }

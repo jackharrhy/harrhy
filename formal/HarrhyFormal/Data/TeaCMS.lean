@@ -56,7 +56,7 @@ def siteMembersSpec : TableSpec :=
     columns :=
       [ { name := "did", sqlType := .text }
       , { name := "handle", sqlType := .text }
-      , { name := "role", sqlType := .text, tsType := some "OrbRole" }
+      , { name := "role", sqlType := .text, enumValues := ["viewer", "editor", "owner"] }
       , { name := "joined_at", sqlType := .integer }
       ]
     pk := ["did"] }

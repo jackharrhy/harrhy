@@ -1,19 +1,35 @@
 /**
  * Unified, topology-independent direct-upload tickets for `@harrhy/orbit/storage`.
  *
- * Provides one identical client handshake (`mintUploadTicket` → `PUT uploadUrl` → `claimUpload(ticket)`)
+ * Provides one identical client handshake (`mintUploadTicket` → `PUT uploadUrl` → `claimUpload`)
  * backed by either:
- * - `createSignedLocalUploadBackend` + `handleSignedLocalUpload` (HMAC-SHA256 Worker-signed upload
- *   for local `workerd` R2 disk bindings)
+ * - `createSignedLocalUploadBackend` + `handleSignedLocalUpload` (HMAC-SHA256 Worker-signed
+ *   streaming upload via `FixedLengthStream` for local `workerd` R2 disk bindings)
  * - `createS3PresignBackend` (SigV4 presigned `PUT` via `aws4fetch.ts` with `allHeaders: true`,
- *   `service: "s3"`, bounded `X-Amz-Expires`, and `If-None-Match: *` replay protection)
+ *   `service: "s3"`, cached signing keys, bounded `X-Amz-Expires`, and `If-None-Match: *`)
  */
 
 import { AwsV4Signer } from "./aws4fetch.ts";
-import { BucketAccessError, type BucketLike } from "./buckets.ts";
+import {
+  BucketAccessError,
+  type BucketLike,
+  type BucketObjectLike,
+} from "./buckets.ts";
 import type { IrBucketPrefixSpec } from "./codegen/types.ts";
 import { parseStrictMimeEssence, sniffActiveMarkupBytes } from "./http.ts";
-import { OrbAuthError, OrbValidationError } from "./types.ts";
+import { timingSafeEqualBytes } from "./std.ts";
+import {
+  compileStorageSpecs,
+  encodeRfc3986Segment,
+} from "./storage-keys.ts";
+import {
+  probeAndBoundStream,
+  STORAGE_SCOPE_INTERNALS,
+  type BlobReceipt,
+  type StorageKey,
+  type StorageScope,
+} from "./storage.ts";
+import { OrbAuthError, OrbError, OrbValidationError } from "./types.ts";
 
 export const DEFAULT_TICKET_TTL_SECONDS = 300;
 export const MAX_TICKET_TTL_SECONDS = 900;
@@ -29,11 +45,6 @@ export interface UploadTicketPayload {
   readonly expiresAt: number;
   readonly singleUse: true;
 }
-
-/** Opaque HMAC-SHA256 signed upload ticket bound to `RuleId`. */
-export type UploadTicket<RuleId extends string = string> = string & {
-  readonly __orbitUploadTicketRule: RuleId;
-};
 
 export interface UploadTicketBackendMintInput {
   readonly ruleId: string;
@@ -63,6 +74,25 @@ export interface UploadTicketBackend {
   ): Promise<UploadTicketBackendMintResult>;
 }
 
+export interface MintUploadTicketOptions {
+  readonly contentType: string;
+  readonly contentLength: number;
+  readonly secret: string;
+  readonly backend: UploadTicketBackend;
+  readonly rawFilename?: string;
+  readonly expiresInSeconds?: number;
+}
+
+export interface MintedUploadTicket<RuleId extends string = string>
+  extends StorageKey<RuleId>, UploadTicketBackendMintResult {
+  readonly ticket: string;
+  readonly expiresAt: number;
+}
+
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder();
+const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
+
 function toBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.byteLength; i += 1) {
@@ -89,44 +119,43 @@ function fromBase64Url(input: string): Uint8Array | null {
   }
 }
 
-async function importHmacKey(secret: string): Promise<CryptoKey> {
+function importHmacKey(secret: string): Promise<CryptoKey> {
   if (!secret || secret.length < 16) {
-    throw new OrbAuthError(
-      "Upload ticket signing secret must be at least 16 characters",
+    return Promise.reject(
+      new OrbAuthError(
+        "Upload ticket signing secret must be at least 16 characters",
+      ),
     );
   }
-  return crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign", "verify"],
-  );
-}
-
-function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.byteLength !== b.byteLength) return false;
-  let diff = 0;
-  for (let i = 0; i < a.byteLength; i += 1) {
-    diff |= a[i]! ^ b[i]!;
+  let cached = hmacKeyCache.get(secret);
+  if (!cached) {
+    cached = crypto.subtle.importKey(
+      "raw",
+      utf8Encoder.encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign", "verify"],
+    );
+    if (hmacKeyCache.size >= 32) hmacKeyCache.clear();
+    hmacKeyCache.set(secret, cached);
   }
-  return diff === 0;
+  return cached;
 }
 
-export async function signUploadTicket<RuleId extends string>(
+export async function signUploadTicket(
   payload: UploadTicketPayload,
   secret: string,
-): Promise<UploadTicket<RuleId>> {
+): Promise<string> {
   const key = await importHmacKey(secret);
-  const bodyBytes = new TextEncoder().encode(JSON.stringify(payload));
+  const bodyBytes = utf8Encoder.encode(JSON.stringify(payload));
   const bodyB64 = toBase64Url(bodyBytes);
   const sigBuf = await crypto.subtle.sign(
     "HMAC",
     key,
-    new TextEncoder().encode(bodyB64),
+    utf8Encoder.encode(bodyB64),
   );
   const sigB64 = toBase64Url(new Uint8Array(sigBuf));
-  return `${bodyB64}.${sigB64}` as UploadTicket<RuleId>;
+  return `${bodyB64}.${sigB64}`;
 }
 
 export async function verifyUploadTicket(
@@ -135,7 +164,11 @@ export async function verifyUploadTicket(
   nowMs = Date.now(),
 ): Promise<UploadTicketPayload> {
   const dot = token.indexOf(".");
-  if (dot <= 0 || dot === token.length - 1 || token.indexOf(".", dot + 1) !== -1) {
+  if (
+    dot <= 0 ||
+    dot === token.length - 1 ||
+    token.indexOf(".", dot + 1) !== -1
+  ) {
     throw new OrbAuthError("Malformed upload ticket");
   }
   const bodyB64 = token.slice(0, dot);
@@ -148,15 +181,15 @@ export async function verifyUploadTicket(
 
   const key = await importHmacKey(secret);
   const expectedSig = new Uint8Array(
-    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(bodyB64)),
+    await crypto.subtle.sign("HMAC", key, utf8Encoder.encode(bodyB64)),
   );
-  if (!timingSafeEqual(sigBytes, expectedSig)) {
+  if (!timingSafeEqualBytes(sigBytes, expectedSig)) {
     throw new OrbAuthError("Invalid upload ticket signature");
   }
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(new TextDecoder().decode(bodyBytes));
+    parsed = JSON.parse(utf8Decoder.decode(bodyBytes));
   } catch {
     throw new OrbAuthError("Corrupt upload ticket payload");
   }
@@ -186,11 +219,208 @@ export async function verifyUploadTicket(
 }
 
 /**
+ * Mints a signed direct-upload ticket (`PUT uploadUrl` + `requiredHeaders`) for
+ * a validated key on `scope`, enforcing rule write policy, content safety, and
+ * non-existence (`409` if already present).
+ */
+export async function mintUploadTicket<
+  RuleId extends string,
+  TKeyInput,
+>(
+  scope: StorageScope<RuleId, TKeyInput>,
+  key: TKeyInput | string,
+  options: MintUploadTicketOptions,
+): Promise<MintedUploadTicket<RuleId>> {
+  const internal = scope[STORAGE_SCOPE_INTERNALS];
+  const spec = internal.spec;
+  const built = await internal.resolvePrimaryKey(key);
+  internal.assertContentSafety(built.r2Key, {
+    rawFilename: options.rawFilename,
+    httpMetadata: { contentType: options.contentType },
+  });
+  const ttl = assertValidTicketParams(
+    spec,
+    options.contentLength,
+    options.expiresInSeconds,
+  );
+  const bucket = internal.getBucket();
+  const existing = await bucket.head(built.r2Key);
+  if (existing) {
+    throw new BucketAccessError(
+      409,
+      `Object already exists at '${built.r2Key}' (upload tickets require a fresh key)`,
+    );
+  }
+  const actorDid =
+    internal.mode === "internal"
+      ? "did:orbit:internal"
+      : (await internal.resolveActorContext()).actorDid;
+  const expiresAt = Date.now() + ttl * 1000;
+  const ticketToken = await signUploadTicket(
+    {
+      v: 1,
+      ruleId: spec.id,
+      bucketName: spec.bucketName,
+      r2Key: built.r2Key,
+      actorDid,
+      contentType: options.contentType,
+      contentLength: options.contentLength,
+      expiresAt,
+      singleUse: true,
+    },
+    options.secret,
+  );
+  const minted = await options.backend.mintUploadUrl({
+    ruleId: spec.id,
+    bucketName: spec.bucketName,
+    r2Key: built.r2Key,
+    contentType: options.contentType,
+    contentLength: options.contentLength,
+    expiresInSeconds: ttl,
+    ticketToken,
+  });
+  return {
+    ...built,
+    ...minted,
+    ticket: ticketToken,
+    expiresAt,
+  };
+}
+
+/**
+ * Verifies a direct-uploaded object after `PUT uploadUrl`, checking ticket HMAC,
+ * actor binding, exact byte size, provenance metadata, and (for passive rules)
+ * 512-byte polyglot sniffing in **1 RTT** (quarantine-deleting malicious uploads).
+ */
+export async function claimUpload<RuleId extends string, TKeyInput>(
+  scope: StorageScope<RuleId, TKeyInput>,
+  rawTicket: string,
+  secret: string,
+): Promise<BlobReceipt<RuleId>> {
+  const internal = scope[STORAGE_SCOPE_INTERNALS];
+  const spec = internal.spec;
+  const payload = await verifyUploadTicket(String(rawTicket), secret);
+  if (payload.ruleId !== spec.id || payload.bucketName !== spec.bucketName) {
+    throw new OrbAuthError(
+      `Upload ticket rule '${payload.ruleId}' does not match scope '${spec.id}'`,
+    );
+  }
+  const validKey = internal.validateOwnedKey(payload.r2Key, "write");
+  internal.assertKeyMatchesShape(validKey);
+  internal.assertNotDeclaredSidecar(validKey);
+  await internal.enforceWritePolicy(validKey);
+  if (internal.mode !== "internal") {
+    const { actorDid, isOp } = await internal.resolveActorContext();
+    if (!isOp && actorDid !== payload.actorDid) {
+      throw new OrbAuthError(
+        `Upload ticket actor mismatch on storage rule '${spec.id}'`,
+      );
+    }
+  }
+
+  const bucket = internal.getBucket();
+
+  if (!spec.allowActiveContent) {
+    // 1 RTT: fetch ranged 512-byte probe + metadata together!
+    const probeObj = await bucket.get(validKey, {
+      range: { offset: 0, length: Math.min(payload.contentLength, 512) },
+    });
+    if (!probeObj) {
+      throw new BucketAccessError(
+        404,
+        `Uploaded object not found at '${validKey}'`,
+      );
+    }
+    // Note: if a mock bucket sets `size` to the ranged slice length instead of total size,
+    // fall back to `head()` only when `probeObj.size < payload.contentLength` and `payload.contentLength > 512`.
+    let meta: BucketObjectLike = probeObj;
+    if (
+      payload.contentLength > 512 &&
+      !probeObj.range &&
+      probeObj.size === 512
+    ) {
+      const h = await bucket.head(validKey);
+      if (h) meta = h;
+    }
+    if (meta.size !== payload.contentLength) {
+      await probeObj.body.cancel().catch(() => {});
+      throw new OrbValidationError([
+        {
+          message: `Uploaded size (${meta.size}) does not match ticket contentLength (${payload.contentLength})`,
+        },
+      ]);
+    }
+    if (
+      meta.customMetadata?.["orbit-rule"] &&
+      meta.customMetadata["orbit-rule"] !== spec.id
+    ) {
+      await probeObj.body.cancel().catch(() => {});
+      throw new OrbValidationError([
+        {
+          message: `Uploaded object provenance '${meta.customMetadata["orbit-rule"]}' does not match rule '${spec.id}'`,
+        },
+      ]);
+    }
+    const probeBuf = await probeObj.arrayBuffer();
+    const probeBytes = new Uint8Array(
+      probeBuf,
+      0,
+      Math.min(probeBuf.byteLength, 512),
+    );
+    if (sniffActiveMarkupBytes(probeBytes)) {
+      const latest = await bucket.head(validKey).catch(() => null);
+      if (latest && (!meta.etag || latest.etag === meta.etag)) {
+        await bucket.delete(validKey).catch(() => {});
+      }
+      throw new OrbValidationError([
+        {
+          message: `Active markup polyglot quarantined on claimUpload for rule '${spec.id}'`,
+        },
+      ]);
+    }
+    return internal.mintReceipt(internal.mintKey(validKey), meta.size, meta, {
+      httpMetadata: {
+        contentType: meta.httpMetadata?.contentType ?? payload.contentType,
+      },
+    });
+  }
+
+  const head = await bucket.head(validKey);
+  if (!head) {
+    throw new BucketAccessError(
+      404,
+      `Uploaded object not found at '${validKey}'`,
+    );
+  }
+  if (head.size !== payload.contentLength) {
+    throw new OrbValidationError([
+      {
+        message: `Uploaded size (${head.size}) does not match ticket contentLength (${payload.contentLength})`,
+      },
+    ]);
+  }
+  if (
+    head.customMetadata?.["orbit-rule"] &&
+    head.customMetadata["orbit-rule"] !== spec.id
+  ) {
+    throw new OrbValidationError([
+      {
+        message: `Uploaded object provenance '${head.customMetadata["orbit-rule"]}' does not match rule '${spec.id}'`,
+      },
+    ]);
+  }
+  return internal.mintReceipt(internal.mintKey(validKey), head.size, head, {
+    httpMetadata: {
+      contentType: head.httpMetadata?.contentType ?? payload.contentType,
+    },
+  });
+}
+
+/**
  * Local Worker-signed upload backend for local `workerd` R2 disk bindings.
  * Pairs with `handleSignedLocalUpload` on the Worker's upload route.
  */
 export function createSignedLocalUploadBackend(options: {
-  /** Absolute or origin-relative upload endpoint, e.g. `https://4orm.harrhy.xyz/_orbit/upload`. */
   readonly baseUploadUrl: string;
 }): UploadTicketBackend {
   return {
@@ -209,20 +439,9 @@ export function createSignedLocalUploadBackend(options: {
   };
 }
 
-function encodeS3PathSegment(seg: string): string {
-  return encodeURIComponent(seg).replace(
-    /[!'()*]/g,
-    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-}
-
 /**
  * S3 / Cloudflare R2 SigV4 presigned `PUT` backend using `@harrhy/orbit/aws4fetch`.
- * Enforces all 4 SigV4 hardening invariants:
- * 1. `allHeaders: true` (binds `content-type`, `content-length`, `if-none-match`, `x-amz-meta-orbit-rule`)
- * 2. Explicit `service: "s3"` (signs `"UNSIGNED-PAYLOAD"` on custom endpoints like VersityGW/MinIO/R2)
- * 3. Sets `X-Amz-Expires` on URL query before signing (default 300s, max 900s)
- * 4. Signs `If-None-Match: *` (prevents post-`claimUpload` presigned URL replay/overwrite)
+ * Enforces all 4 SigV4 hardening invariants + caches SigV4 signing keys (5→1 HMACs).
  */
 export function createS3PresignBackend(options: {
   readonly endpoint: string;
@@ -233,16 +452,17 @@ export function createS3PresignBackend(options: {
 }): UploadTicketBackend {
   const baseEndpoint = options.endpoint.replace(/\/+$/, "");
   const region = options.region ?? "us-east-1";
+  const signingKeyCache = new Map<string, ArrayBuffer>();
 
   return {
     kind: "s3",
     async mintUploadUrl(input) {
       const encodedKey = input.r2Key
         .split("/")
-        .map(encodeS3PathSegment)
+        .map(encodeRfc3986Segment)
         .join("/");
       const url = new URL(
-        `${baseEndpoint}/${encodeS3PathSegment(options.bucket)}/${encodedKey}`,
+        `${baseEndpoint}/${encodeRfc3986Segment(options.bucket)}/${encodedKey}`,
       );
       const ttl = Math.max(
         1,
@@ -267,6 +487,7 @@ export function createS3PresignBackend(options: {
         service: "s3",
         signQuery: true,
         allHeaders: true,
+        cache: signingKeyCache,
       });
       const signed = await signer.sign();
       return {
@@ -284,9 +505,8 @@ export function createS3PresignBackend(options: {
 
 /**
  * Worker-side `PUT` handler for `createSignedLocalUploadBackend`.
- * Verifies the HMAC-signed `?ticket=...`, checks `If-None-Match: *` single-use semantics,
- * enforces exact `contentLength`, runs the 512-byte active-markup polyglot sniffer on passive
- * rules, and writes to the bucket with `customMetadata["orbit-rule"] = ticket.ruleId`.
+ * Streams via 512-byte polyglot probe + `FixedLengthStream(ticket.contentLength)`
+ * (~64 KiB peak RAM even on 100 MiB uploads — zero full-body buffering).
  */
 export async function handleSignedLocalUpload(
   request: Request,
@@ -315,13 +535,16 @@ export async function handleSignedLocalUpload(
     });
   }
 
-  const spec = options.specs.find((s) => s.id === ticket.ruleId);
+  const compiled = compileStorageSpecs(options.specs).byId.get(ticket.ruleId);
+  const spec = compiled?.spec;
   if (!spec || spec.bucketName !== ticket.bucketName) {
     return new Response("Unknown storage rule", { status: 400 });
   }
 
   const rawContentType = request.headers.get("content-type");
-  const reqEssence = rawContentType ? parseStrictMimeEssence(rawContentType) : null;
+  const reqEssence = rawContentType
+    ? parseStrictMimeEssence(rawContentType)
+    : null;
   const ticketEssence = parseStrictMimeEssence(ticket.contentType);
   if (!reqEssence || !ticketEssence || reqEssence !== ticketEssence) {
     return new Response("Content-Type mismatch", { status: 400 });
@@ -340,7 +563,6 @@ export async function handleSignedLocalUpload(
     return new Response("Bucket unavailable", { status: 503 });
   }
 
-  // Single-use check before consuming body
   const existing = await bucket.head(ticket.r2Key);
   if (existing) {
     await request.body?.cancel().catch(() => {});
@@ -351,63 +573,48 @@ export async function handleSignedLocalUpload(
     return new Response("Missing request body", { status: 400 });
   }
 
-  // Read bounded chunks while checking exact length and 512-byte polyglot probe
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
+  let body: Uint8Array | ReadableStream<Uint8Array>;
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
-      total += chunk.byteLength;
-      if (total > ticket.contentLength) {
-        await reader.cancel().catch(() => {});
-        return new Response("Body exceeds ticket contentLength", { status: 413 });
-      }
-      if (chunk.byteLength > 0) chunks.push(chunk);
+    const probed = await probeAndBoundStream(request.body, {
+      ruleId: spec.id,
+      exactBytes: ticket.contentLength,
+      sniffPassive: !spec.allowActiveContent,
+    });
+    body = probed.body;
+  } catch (err) {
+    const orbErr = OrbError.from(err);
+    if (orbErr?.code === "payload_too_large") {
+      return new Response(orbErr.message, { status: 413 });
     }
-  } catch {
-    await reader.cancel().catch(() => {});
+    if (err instanceof OrbValidationError) {
+      return new Response(err.message, { status: 422 });
+    }
+    return new Response(
+      orbErr?.message ?? "Body length does not match ticket contentLength",
+      { status: orbErr?.status ?? 400 },
+    );
+  }
+
+  try {
+    const putRes = await bucket.put(ticket.r2Key, body, {
+      httpMetadata: { contentType: ticket.contentType },
+      customMetadata: { "orbit-rule": spec.id },
+      onlyIf: { etagDoesNotMatch: "*" },
+    });
+    if (putRes === null) {
+      return new Response("Precondition failed", { status: 412 });
+    }
+    return new Response(null, {
+      status: 200,
+      headers: putRes?.etag ? { ETag: putRes.etag } : undefined,
+    });
+  } catch (err) {
+    const orbErr = OrbError.from(err);
+    if (orbErr) {
+      return new Response(orbErr.message, { status: orbErr.status });
+    }
     return new Response("Upload stream interrupted", { status: 400 });
   }
-
-  if (total !== ticket.contentLength) {
-    return new Response("Body length does not match ticket contentLength", {
-      status: 400,
-    });
-  }
-
-  const body =
-    chunks.length === 1
-      ? chunks[0]!
-      : (() => {
-          const merged = new Uint8Array(total);
-          let off = 0;
-          for (const c of chunks) {
-            merged.set(c, off);
-            off += c.byteLength;
-          }
-          return merged;
-        })();
-
-  if (!spec.allowActiveContent && sniffActiveMarkupBytes(body)) {
-    return new Response("Active markup polyglot blocked", { status: 422 });
-  }
-
-  const putRes = await bucket.put(ticket.r2Key, body, {
-    httpMetadata: { contentType: ticket.contentType },
-    customMetadata: { "orbit-rule": spec.id },
-    onlyIf: { etagDoesNotMatch: "*" },
-  });
-  if (putRes === null) {
-    return new Response("Precondition failed", { status: 412 });
-  }
-
-  return new Response(null, {
-    status: 200,
-    headers: putRes?.etag ? { ETag: putRes.etag } : undefined,
-  });
 }
 
 export function assertValidTicketParams(

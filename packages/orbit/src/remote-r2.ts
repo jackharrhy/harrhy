@@ -4,12 +4,12 @@
  * with optional local read-through caching via Cloudflare's `Cache` API (`caches.default`).
  */
 
-import { decodeXML } from "entities";
 import { ContentRange } from "remix/headers/content-range";
 import { IfMatch } from "remix/headers/if-match";
 import { IfNoneMatch } from "remix/headers/if-none-match";
 import { Range } from "remix/headers/range";
 import { AwsClient } from "./aws4fetch.ts";
+import { encodeRfc3986Segment } from "./storage-keys.ts";
 
 const DEFAULT_REGION = "us-east-1";
 const DEFAULT_MAX_CACHE_BYTES = 8 * 1024 * 1024; // 8 MiB per object
@@ -323,7 +323,7 @@ function buildRangeHeader(
 
 function parseContentRange(
   header: string | null,
-): { offset: number; length: number } | undefined {
+): { offset: number; length: number; totalSize: number | null } | undefined {
   if (!header) return undefined;
   const parsed = ContentRange.from(header.trim());
   if (
@@ -334,17 +334,26 @@ function parseContentRange(
   ) {
     return undefined;
   }
-  return { offset: parsed.start, length: parsed.end - parsed.start + 1 };
+  return {
+    offset: parsed.start,
+    length: parsed.end - parsed.start + 1,
+    totalSize: typeof parsed.size === "number" ? parsed.size : null,
+  };
 }
 
 function buildR2Object(key: string, headers: Headers): RemoteR2Object {
   const etag = stripQuotes(headers.get("etag"));
-  const size = Number(headers.get("content-length") ?? "0") || 0;
+  const parsedRange = parseContentRange(headers.get("content-range"));
+  // Match Cloudflare workerd R2Object.size: ALWAYS total object size even on 206 ranged reads!
+  const size =
+    parsedRange?.totalSize ?? (Number(headers.get("content-length") ?? "0") || 0);
   const lastMod = headers.get("last-modified");
   const uploaded = lastMod ? new Date(lastMod) : new Date();
   const httpMetadata = parseHttpMetadata(headers);
   const customMetadata = parseCustomMetadata(headers);
-  const range = parseContentRange(headers.get("content-range"));
+  const range = parsedRange
+    ? { offset: parsedRange.offset, length: parsedRange.length }
+    : undefined;
 
   const obj: RemoteR2Object = {
     key,
@@ -408,9 +417,37 @@ function buildR2ObjectBody(
   };
 }
 
+function decodeXmlEntities(raw: string): string {
+  if (!raw.includes("&")) return raw;
+  return raw.replace(
+    /&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g,
+    (m, ent: string) => {
+      if (ent === "amp") return "&";
+      if (ent === "lt") return "<";
+      if (ent === "gt") return ">";
+      if (ent === "quot") return '"';
+      if (ent === "apos") return "'";
+      if (ent.startsWith("#x")) {
+        const cp = Number.parseInt(ent.slice(2), 16);
+        return Number.isFinite(cp) ? String.fromCodePoint(cp) : m;
+      }
+      if (ent.startsWith("#")) {
+        const cp = Number.parseInt(ent.slice(1), 10);
+        return Number.isFinite(cp) ? String.fromCodePoint(cp) : m;
+      }
+      return m;
+    },
+  );
+}
+
 function extractXmlTag(block: string, tag: string): string | undefined {
-  const match = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(block);
-  return match ? decodeXML(match[1]!) : undefined;
+  const open = `<${tag}>`;
+  const start = block.indexOf(open);
+  if (start === -1) return undefined;
+  const contentStart = start + open.length;
+  const end = block.indexOf(`</${tag}>`, contentStart);
+  if (end === -1) return undefined;
+  return decodeXmlEntities(block.slice(contentStart, end));
 }
 
 function escapeXml(value: string): string {
@@ -444,17 +481,40 @@ function toUint8Array(chunk: unknown): Uint8Array {
 }
 
 /**
- * Splits a stream into parts of exactly `partSize` bytes, except the last one.
- * Cancels the underlying reader if iteration terminates early.
+ * Lazily splits a stream into parts of `partSize` bytes, avoiding eager 5 MiB
+ * allocation on small streams and returning single chunks zero-copy when possible.
  */
 async function* readStreamParts(
   stream: ReadableStream,
   partSize: number,
 ): AsyncGenerator<Uint8Array, void, void> {
   const reader = stream.getReader();
-  let part = new Uint8Array(partSize);
-  let offset = 0;
+  const queue: Uint8Array[] = [];
+  let queuedBytes = 0;
   let done = false;
+
+  const drainExact = (targetLen: number): Uint8Array => {
+    if (queue.length === 1 && queue[0]!.byteLength === targetLen) {
+      queuedBytes = 0;
+      return queue.pop()!;
+    }
+    const out = new Uint8Array(targetLen);
+    let offset = 0;
+    while (offset < targetLen && queue.length > 0) {
+      const head = queue[0]!;
+      const take = Math.min(head.byteLength, targetLen - offset);
+      out.set(head.subarray(0, take), offset);
+      offset += take;
+      queuedBytes -= take;
+      if (take === head.byteLength) {
+        queue.shift();
+      } else {
+        queue[0] = head.subarray(take);
+      }
+    }
+    return out;
+  };
+
   try {
     while (true) {
       const result = await reader.read();
@@ -462,21 +522,16 @@ async function* readStreamParts(
         done = true;
         break;
       }
-      let chunk = toUint8Array(result.value);
-      while (chunk.length > 0) {
-        const length = Math.min(chunk.length, partSize - offset);
-        part.set(chunk.subarray(0, length), offset);
-        offset += length;
-        chunk = chunk.subarray(length);
-        if (offset === partSize) {
-          yield part;
-          part = new Uint8Array(partSize);
-          offset = 0;
-        }
+      const chunk = toUint8Array(result.value);
+      if (chunk.byteLength === 0) continue;
+      queue.push(chunk);
+      queuedBytes += chunk.byteLength;
+      while (queuedBytes >= partSize) {
+        yield drainExact(partSize);
       }
     }
-    if (offset > 0) {
-      yield part.subarray(0, offset);
+    if (queuedBytes > 0) {
+      yield drainExact(queuedBytes);
     }
   } finally {
     if (!done) {
@@ -529,10 +584,16 @@ function parseListV2Xml(xml: string): RemoteR2Objects {
   const commonPrefixesRe = /<CommonPrefixes>([\s\S]*?)<\/CommonPrefixes>/g;
   while ((match = commonPrefixesRe.exec(xml)) !== null) {
     const block = match[1]!;
-    const prefixRe = /<Prefix>([\s\S]*?)<\/Prefix>/g;
-    let pm: RegExpExecArray | null;
-    while ((pm = prefixRe.exec(block)) !== null) {
-      delimitedPrefixes.push(decodeValue(decodeXML(pm[1]!)));
+    let pPos = 0;
+    while (true) {
+      const pStart = block.indexOf("<Prefix>", pPos);
+      if (pStart === -1) break;
+      const pEnd = block.indexOf("</Prefix>", pStart + 8);
+      if (pEnd === -1) break;
+      delimitedPrefixes.push(
+        decodeValue(decodeXmlEntities(block.slice(pStart + 8, pEnd))),
+      );
+      pPos = pEnd + 9;
     }
   }
 
@@ -1205,12 +1266,6 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
     if (srcPath === dstPath) {
       throw new Error("RemoteR2 COPY source and destination keys must differ");
     }
-    if (!copyOptions?.overwrite) {
-      const existing = await head(toKey);
-      if (existing) {
-        return null;
-      }
-    }
     const headers = new Headers();
     headers.set("x-amz-copy-source", srcPath);
     headers.set("x-amz-metadata-directive", "COPY");
@@ -1228,9 +1283,26 @@ export function createRemoteR2Bucket(options: RemoteR2Options): RemoteR2Bucket {
         `RemoteR2 COPY ${options.bucket}/${fromKey} -> ${toKey} failed: ${res.status} ${text.slice(0, 200)}`,
       );
     }
-    await res.body?.cancel();
+    const xml = await res.text().catch(() => "");
     await evictCacheNow(toKey);
-    return head(toKey);
+    const etag = stripQuotes(
+      extractXmlTag(xml, "ETag") ?? res.headers.get("etag"),
+    );
+    const lastModStr = extractXmlTag(xml, "LastModified");
+    const uploaded = lastModStr ? new Date(lastModStr) : new Date();
+    return {
+      key: toKey,
+      version: res.headers.get("x-amz-version-id") ?? etag,
+      size: 0,
+      etag,
+      httpEtag: etag ? `"${etag}"` : "",
+      checksums: { toJSON: () => ({}) },
+      uploaded: Number.isNaN(uploaded.getTime()) ? new Date() : uploaded,
+      httpMetadata: {},
+      customMetadata: {},
+      storageClass: "Standard",
+      writeHttpMetadata() {},
+    };
   }
 
   return {

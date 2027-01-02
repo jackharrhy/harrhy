@@ -47,13 +47,11 @@ function renderDrizzleColumn(
     col.enumValues && col.enumValues.length > 0
       ? col.enumValues.map(q).join(" | ")
       : null;
-  const tsMod = col.tsType
-    ? `.$type<${col.tsType}>()`
-    : enumUnion
-      ? `.$type<${enumUnion}>()`
-      : brandRules && brandRules.length > 0
-        ? `.$type<StorageDbValue<${brandRules.map(q).join(" | ")}>>()`
-        : "";
+  const tsMod = enumUnion
+    ? `.$type<${enumUnion}>()`
+    : brandRules && brandRules.length > 0
+      ? `.$type<StorageDbValue<${brandRules.map(q).join(" | ")}>>()`
+      : "";
   const pkMod = isSinglePk ? ".primaryKey()" : "";
   const nnMod = !isSinglePk && col.notNull ? ".notNull()" : "";
   const uniqMod = isUnique ? ".unique()" : "";
@@ -122,7 +120,8 @@ function renderDrizzleTable(
   }
   for (const idx of table.indexes) {
     const idxCols = idx.columns.map((c) => `table.${c}`).join(", ");
-    extras.push(`index(${q(idx.name)}).on(${idxCols})`);
+    const idxFn = idx.unique ? "uniqueIndex" : "index";
+    extras.push(`${idxFn}(${q(idx.name)}).on(${idxCols})`);
   }
   for (const col of table.columns) {
     if (col.enumValues && col.enumValues.length > 0) {
@@ -172,7 +171,7 @@ export function emitDrizzleModule(
     tables.some((t) =>
       t.columns.some(
         (c) =>
-          !c.tsType &&
+          (!c.enumValues || c.enumValues.length === 0) &&
           (storageColumnBrands.get(`${t.name}.${c.name}`)?.length ?? 0) > 0,
       ),
     );
@@ -185,7 +184,9 @@ export function emitDrizzleModule(
   const drizzleImports: string[] = [];
   if (enforcedRels.length > 0) drizzleImports.push("type AnySQLiteColumn");
   if (hasChecks) drizzleImports.push("check");
-  if (tables.some((t) => t.indexes.length > 0)) drizzleImports.push("index");
+  if (tables.some((t) => t.indexes.some((idx) => !idx.unique))) {
+    drizzleImports.push("index");
+  }
   if (tables.some((t) => t.columns.some((c) => c.sqlType === "integer"))) {
     drizzleImports.push("integer");
   }
@@ -196,6 +197,9 @@ export function emitDrizzleModule(
   drizzleImports.push("sqliteTable");
   if (tables.some((t) => t.columns.some((c) => c.sqlType === "text"))) {
     drizzleImports.push("text");
+  }
+  if (tables.some((t) => t.indexes.some((idx) => idx.unique === true))) {
+    drizzleImports.push("uniqueIndex");
   }
 
   const cmd = options?.commandHint ?? "mise run formal";
@@ -211,7 +215,6 @@ export function emitDrizzleModule(
     ...(usesStorageBrand
       ? [`import type { StorageDbValue } from ${q(`${orbitPkg}/storage`)};`]
       : []),
-    ...(target.extraImports ?? []),
     "",
     tables
       .map((t) =>
@@ -1094,6 +1097,21 @@ export function emitBucketLayoutTs(
     bucketPrefixes.length > 0
       ? bucketPrefixes.map((s) => q(s.id)).join(" | ")
       : "never";
+  const internalRuleIds = bucketPrefixes
+    .filter((s) => s.writePolicy?.kind === "orbInternal")
+    .map((s) => q(s.id));
+  const userRuleIds = bucketPrefixes
+    .filter((s) => s.writePolicy?.kind !== "orbInternal")
+    .map((s) => q(s.id));
+  const publicRuleIds = bucketPrefixes
+    .filter((s) => s.readPolicy === "public" || s.publicUrlPrefix != null)
+    .map((s) => q(s.id));
+  const internalRuleUnion =
+    internalRuleIds.length > 0 ? internalRuleIds.join(" | ") : "never";
+  const userRuleUnion =
+    userRuleIds.length > 0 ? userRuleIds.join(" | ") : "never";
+  const publicRuleUnion =
+    publicRuleIds.length > 0 ? publicRuleIds.join(" | ") : "never";
 
   const keyInputLines = bucketPrefixes.map((s) => {
     const shape = s.keyShape ?? { kind: "nestedPath" as const };
@@ -1119,6 +1137,9 @@ export function emitBucketLayoutTs(
     `export type BucketPrefixSpec = IrBucketPrefixSpec;`,
     `export type DeclaredBucketSpec = IrBucketSpec;`,
     `export type BucketRuleId = ${ruleIdUnion};`,
+    `export type InternalBucketRuleId = ${internalRuleUnion};`,
+    `export type UserBucketRuleId = ${userRuleUnion};`,
+    `export type PublicBucketRuleId = ${publicRuleUnion};`,
     "",
     `export interface BucketKeyInputByRule {`,
     ...keyInputLines,

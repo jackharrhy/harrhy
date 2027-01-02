@@ -1,3 +1,4 @@
+import { z } from "zod";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
@@ -13,7 +14,6 @@ import {
   OrbUnknownOperationError,
   OrbValidationError,
   runOrbRpcEnvelope,
-  z,
   type OrbInvokePrincipal,
   type OrbOperationSpec,
 } from "../src/index.ts";

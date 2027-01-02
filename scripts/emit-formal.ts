@@ -38,9 +38,7 @@ const SCHEMA_TARGETS: Readonly<Record<string, SchemaTarget>> = {
   orbit: s("packages/orbit/src/rebac-schema.gen.ts", "orbitRebacSchema", {
     sourcePath: "packages/orbit/formal/OrbitFormal/Orbit.lean",
   }),
-  teacms_site: s("packages/teacms/src/site-schema.gen.ts", "siteSchema", {
-    extraImports: ['import type { OrbRole } from "@harrhy/orbit";'],
-  }),
+  teacms_site: s("packages/teacms/src/site-schema.gen.ts", "siteSchema"),
   teacms_contact_form: s(
     "apps/hub/src/plugins/contact-form/schema.gen.ts",
     "contactFormSchema",
@@ -59,26 +57,12 @@ const SCHEMA_TARGETS: Readonly<Record<string, SchemaTarget>> = {
   harbour: s("apps/hub/src/orbs/harbour-schema.gen.ts", "harbourSchema", {
     exportIndividual: false,
   }),
-  plow: s("apps/hub/src/orbs/plow-schema.gen.ts", "plowSchema", {
-    extraImports: [
-      'import type { PlowSubscriberState } from "./plow-subscriber.machine.gen.ts";',
-      'import type { PlowCampaignState } from "./plow-campaign.machine.gen.ts";',
-    ],
-  }),
+  plow: s("apps/hub/src/orbs/plow-schema.gen.ts", "plowSchema"),
   plow_source: s(
     "apps/hub/src/orbs/plow-source-schema.gen.ts",
     "plowSourceSchema",
-    {
-      extraImports: [
-        'import type { PlowSourceHealthState } from "./plow-source-health.machine.gen.ts";',
-      ],
-    },
   ),
-  cameras: s("apps/hub/src/orbs/camera-schema.gen.ts", "cameraSchema", {
-    extraImports: [
-      'import type { CameraState } from "./camera.machine.gen.ts";',
-    ],
-  }),
+  cameras: s("apps/hub/src/orbs/camera-schema.gen.ts", "cameraSchema"),
   weather: s("apps/hub/src/orbs/weather-schema.gen.ts", "weatherSchema"),
   streets: s("apps/hub/src/orbs/streets-schema.gen.ts", "streetsSchema"),
   power: s("apps/hub/src/orbs/power-schema.gen.ts", "powerSchema"),
@@ -99,14 +83,7 @@ const SCHEMA_TARGETS: Readonly<Record<string, SchemaTarget>> = {
     "apps/hub/src/orbs/sluggers-directory-schema.gen.ts",
     "sluggersDirectorySchema",
   ),
-  sluggers: s("apps/hub/src/orbs/sluggers-schema.gen.ts", "sluggersSchema", {
-    extraImports: [
-      'import type { SluggersEventType } from "./sluggers/events.ts";',
-      'import type { SluggersMatchState } from "./sluggers-match.machine.gen.ts";',
-      'import type { SluggersSeasonState } from "./sluggers-season.machine.gen.ts";',
-      'import type { SluggersTradeState } from "./sluggers-trade.machine.gen.ts";',
-    ],
-  }),
+  sluggers: s("apps/hub/src/orbs/sluggers-schema.gen.ts", "sluggersSchema"),
 };
 
 const MACHINE_TARGETS: Readonly<Record<string, string>> = {

@@ -358,21 +358,21 @@ erDiagram
 
 Indexes: `idx_site_pages_path` (path)
 
-| Column          | Type      | Constraints | Default    |
-| --------------- | --------- | ----------- | ---------- |
-| `rkey`          | `TEXT`    | PK          | —          |
-| `path`          | `TEXT`    | NOT NULL    | —          |
-| `title`         | `TEXT`    | NOT NULL    | —          |
-| `subtitle`      | `TEXT`    | NOT NULL    | `""`       |
-| `og_image`      | `TEXT`    | NOT NULL    | `""`       |
-| `custom_layout` | `TEXT`    | NOT NULL    | `""`       |
-| `content`       | `TEXT`    | NOT NULL    | `""`       |
-| `visibility`    | `TEXT`    | NOT NULL    | `"public"` |
-| `theme`         | `TEXT`    | NOT NULL    | `""`       |
-| `created_at`    | `TEXT`    | NOT NULL    | —          |
-| `updated_at`    | `INTEGER` | NOT NULL    | —          |
-| `published_uri` | `TEXT`    | NOT NULL    | `""`       |
-| `space_uri`     | `TEXT`    | NOT NULL    | `""`       |
+| Column          | Type             | Constraints | Default  |
+| --------------- | ---------------- | ----------- | -------- |
+| `rkey`          | `TEXT`           | PK          | —        |
+| `path`          | `TEXT`           | NOT NULL    | —        |
+| `title`         | `TEXT`           | NOT NULL    | —        |
+| `subtitle`      | `TEXT`           | NOT NULL    | `""`     |
+| `og_image`      | `TEXT`           | NOT NULL    | `""`     |
+| `custom_layout` | `TEXT`           | NOT NULL    | `""`     |
+| `content`       | `TEXT`           | NOT NULL    | `""`     |
+| `visibility`    | `TEXT` (`public` | `private`)  | NOT NULL | `"public"` |
+| `theme`         | `TEXT`           | NOT NULL    | `""`     |
+| `created_at`    | `TEXT`           | NOT NULL    | —        |
+| `updated_at`    | `INTEGER`        | NOT NULL    | —        |
+| `published_uri` | `TEXT`           | NOT NULL    | `""`     |
+| `space_uri`     | `TEXT`           | NOT NULL    | `""`     |
 
 #### `site_assets` (PK: `name`)
 
@@ -393,12 +393,12 @@ Indexes: `idx_site_pages_path` (path)
 
 #### `site_members` (PK: `did`)
 
-| Column      | Type               | Constraints | Default |
-| ----------- | ------------------ | ----------- | ------- |
-| `did`       | `TEXT`             | PK          | —       |
-| `handle`    | `TEXT`             | NOT NULL    | —       |
-| `role`      | `TEXT` (`OrbRole`) | NOT NULL    | —       |
-| `joined_at` | `INTEGER`          | NOT NULL    | —       |
+| Column      | Type             | Constraints | Default  |
+| ----------- | ---------------- | ----------- | -------- |
+| `did`       | `TEXT`           | PK          | —        |
+| `handle`    | `TEXT`           | NOT NULL    | —        |
+| `role`      | `TEXT` (`viewer` | `editor`    | `owner`) | NOT NULL | —   |
+| `joined_at` | `INTEGER`        | NOT NULL    | —        |
 
 ### ContactFormOrb (`do:ContactFormOrbObject`) (1 tables — BCNF verified)
 
@@ -521,25 +521,25 @@ erDiagram
 
 Indexes: `idx_ref_nodes_board` (board_id, z_index)
 
-| Column             | Type      | Constraints | Default |
-| ------------------ | --------- | ----------- | ------- |
-| `id`               | `TEXT`    | PK          | —       |
-| `board_id`         | `TEXT`    | NOT NULL    | —       |
-| `type`             | `TEXT`    | NOT NULL    | —       |
-| `x`                | `INTEGER` | NOT NULL    | —       |
-| `y`                | `INTEGER` | NOT NULL    | —       |
-| `width`            | `INTEGER` | NOT NULL    | —       |
-| `height`           | `INTEGER` | NOT NULL    | —       |
-| `z_index`          | `INTEGER` | NOT NULL    | `0`     |
-| `color`            | `TEXT`    | nullable    | —       |
-| `text`             | `TEXT`    | nullable    | —       |
-| `file`             | `TEXT`    | nullable    | —       |
-| `subpath`          | `TEXT`    | nullable    | —       |
-| `url`              | `TEXT`    | nullable    | —       |
-| `label`            | `TEXT`    | nullable    | —       |
-| `background`       | `TEXT`    | nullable    | —       |
-| `background_style` | `TEXT`    | nullable    | —       |
-| `updated_at`       | `INTEGER` | NOT NULL    | —       |
+| Column             | Type           | Constraints | Default |
+| ------------------ | -------------- | ----------- | ------- |
+| `id`               | `TEXT`         | PK          | —       |
+| `board_id`         | `TEXT`         | NOT NULL    | —       |
+| `type`             | `TEXT` (`text` | `file`      | `link`  | `group`) | NOT NULL | —   |
+| `x`                | `INTEGER`      | NOT NULL    | —       |
+| `y`                | `INTEGER`      | NOT NULL    | —       |
+| `width`            | `INTEGER`      | NOT NULL    | —       |
+| `height`           | `INTEGER`      | NOT NULL    | —       |
+| `z_index`          | `INTEGER`      | NOT NULL    | `0`     |
+| `color`            | `TEXT`         | nullable    | —       |
+| `text`             | `TEXT`         | nullable    | —       |
+| `file`             | `TEXT`         | nullable    | —       |
+| `subpath`          | `TEXT`         | nullable    | —       |
+| `url`              | `TEXT`         | nullable    | —       |
+| `label`            | `TEXT`         | nullable    | —       |
+| `background`       | `TEXT`         | nullable    | —       |
+| `background_style` | `TEXT`         | nullable    | —       |
+| `updated_at`       | `INTEGER`      | NOT NULL    | —       |
 
 #### `ref_edges` (PK: `id`)
 
@@ -639,31 +639,31 @@ erDiagram
 
 #### `letter_issues` (PK: `id`)
 
-| Column         | Type      | Constraints | Default   |
-| -------------- | --------- | ----------- | --------- |
-| `id`           | `TEXT`    | PK          | —         |
-| `title`        | `TEXT`    | NOT NULL    | `""`      |
-| `response`     | `TEXT`    | NOT NULL    | `""`      |
-| `state`        | `TEXT`    | NOT NULL    | `"draft"` |
-| `created_at`   | `INTEGER` | NOT NULL    | —         |
-| `updated_at`   | `INTEGER` | NOT NULL    | —         |
-| `published_at` | `INTEGER` | nullable    | —         |
+| Column         | Type            | Constraints  | Default  |
+| -------------- | --------------- | ------------ | -------- |
+| `id`           | `TEXT`          | PK           | —        |
+| `title`        | `TEXT`          | NOT NULL     | `""`     |
+| `response`     | `TEXT`          | NOT NULL     | `""`     |
+| `state`        | `TEXT` (`draft` | `published`) | NOT NULL | `"draft"` |
+| `created_at`   | `INTEGER`       | NOT NULL     | —        |
+| `updated_at`   | `INTEGER`       | NOT NULL     | —        |
+| `published_at` | `INTEGER`       | nullable     | —        |
 
 #### `letter_submissions` (PK: `id`)
 
 Indexes: `idx_letter_submissions_state` (state, created_at); `idx_letter_submissions_issue` (issue_id)
 
-| Column        | Type      | Constraints | Default         |
-| ------------- | --------- | ----------- | --------------- |
-| `id`          | `TEXT`    | PK          | —               |
-| `author`      | `TEXT`    | NOT NULL    | —               |
-| `email`       | `TEXT`    | nullable    | —               |
-| `body`        | `TEXT`    | NOT NULL    | —               |
-| `font_key`    | `TEXT`    | NOT NULL    | `"handwritten"` |
-| `can_publish` | `INTEGER` | NOT NULL    | `1`             |
-| `state`       | `TEXT`    | NOT NULL    | `"inbox"`       |
-| `issue_id`    | `TEXT`    | nullable    | —               |
-| `created_at`  | `INTEGER` | NOT NULL    | —               |
+| Column        | Type                  | Constraints | Default     |
+| ------------- | --------------------- | ----------- | ----------- |
+| `id`          | `TEXT`                | PK          | —           |
+| `author`      | `TEXT`                | NOT NULL    | —           |
+| `email`       | `TEXT`                | nullable    | —           |
+| `body`        | `TEXT`                | NOT NULL    | —           |
+| `font_key`    | `TEXT` (`handwritten` | `book`      | `plain`)    | NOT NULL    | `"handwritten"` |
+| `can_publish` | `INTEGER`             | NOT NULL    | `1`         |
+| `state`       | `TEXT` (`inbox`       | `draft`     | `published` | `archived`) | NOT NULL        | `"inbox"` |
+| `issue_id`    | `TEXT`                | nullable    | —           |
+| `created_at`  | `INTEGER`             | NOT NULL    | —           |
 
 #### `letter_settings` (PK: `id`)
 
@@ -836,22 +836,22 @@ Indexes: `idx_harbour_entity_relations_related` (related_entity_id)
 
 #### `jobs` (PK: `job_id`)
 
-| Column               | Type      | Constraints | Default |
-| -------------------- | --------- | ----------- | ------- |
-| `job_id`             | `TEXT`    | PK          | —       |
-| `entity_id`          | `TEXT`    | NOT NULL    | —       |
-| `job_title`          | `TEXT`    | NOT NULL    | —       |
-| `job_url`            | `TEXT`    | nullable    | —       |
-| `job_description`    | `TEXT`    | nullable    | —       |
-| `job_location`       | `TEXT`    | nullable    | —       |
-| `apply_instructions` | `TEXT`    | nullable    | —       |
-| `workplace_type`     | `TEXT`    | nullable    | —       |
-| `department`         | `TEXT`    | nullable    | —       |
-| `pdf_r2_key`         | `TEXT`    | nullable    | —       |
-| `job_status`         | `TEXT`    | NOT NULL    | —       |
-| `posted_at`          | `INTEGER` | NOT NULL    | —       |
-| `expires_at`         | `INTEGER` | nullable    | —       |
-| `archived_at`        | `INTEGER` | nullable    | —       |
+| Column               | Type              | Constraints | Default  |
+| -------------------- | ----------------- | ----------- | -------- |
+| `job_id`             | `TEXT`            | PK          | —        |
+| `entity_id`          | `TEXT`            | NOT NULL    | —        |
+| `job_title`          | `TEXT`            | NOT NULL    | —        |
+| `job_url`            | `TEXT`            | nullable    | —        |
+| `job_description`    | `TEXT`            | nullable    | —        |
+| `job_location`       | `TEXT`            | nullable    | —        |
+| `apply_instructions` | `TEXT`            | nullable    | —        |
+| `workplace_type`     | `TEXT`            | nullable    | —        |
+| `department`         | `TEXT`            | nullable    | —        |
+| `pdf_r2_key`         | `TEXT`            | nullable    | —        |
+| `job_status`         | `TEXT` (`pending` | `published` | `hidden` | `rejected` | `blocked` | `archived`) | NOT NULL | —   |
+| `posted_at`          | `INTEGER`         | NOT NULL    | —        |
+| `expires_at`         | `INTEGER`         | nullable    | —        |
+| `archived_at`        | `INTEGER`         | nullable    | —        |
 
 #### `events` (PK: `event_id`)
 
@@ -1191,15 +1191,15 @@ Indexes: `idx_telemetry_archives_created` (created_at)
 
 #### `source_policies` (PK: `service`)
 
-| Column              | Type      | Constraints | Default    |
-| ------------------- | --------- | ----------- | ---------- |
-| `service`           | `TEXT`    | PK          | —          |
-| `gear`              | `TEXT`    | NOT NULL    | `"sneeze"` |
-| `sample_asset_rate` | `REAL`    | NOT NULL    | `0.05`     |
-| `slow_ms`           | `INTEGER` | NOT NULL    | `250`      |
-| `auto_brake`        | `INTEGER` | NOT NULL    | `1`        |
-| `version`           | `INTEGER` | NOT NULL    | `1`        |
-| `updated_at`        | `INTEGER` | NOT NULL    | `0`        |
+| Column              | Type             | Constraints | Default |
+| ------------------- | ---------------- | ----------- | ------- |
+| `service`           | `TEXT`           | PK          | —       |
+| `gear`              | `TEXT` (`sneeze` | `cruise`    | `eco`   | `shed`) | NOT NULL | `"sneeze"` |
+| `sample_asset_rate` | `REAL`           | NOT NULL    | `0.05`  |
+| `slow_ms`           | `INTEGER`        | NOT NULL    | `250`   |
+| `auto_brake`        | `INTEGER`        | NOT NULL    | `1`     |
+| `version`           | `INTEGER`        | NOT NULL    | `1`     |
+| `updated_at`        | `INTEGER`        | NOT NULL    | `0`     |
 
 #### `host_samples` (PK: `host`, `ts`)
 
@@ -1267,24 +1267,24 @@ Indexes: `idx_analytics_hourly_site_hour` (site_id, hour_ts)
 
 Indexes: `idx_error_issues_status_seen` (status, last_seen_at); `idx_error_issues_service_status` (service, status, last_seen_at)
 
-| Column               | Type      | Constraints | Default   |
-| -------------------- | --------- | ----------- | --------- |
-| `fingerprint`        | `TEXT`    | PK          | —         |
-| `status`             | `TEXT`    | NOT NULL    | `"open"`  |
-| `service`            | `TEXT`    | NOT NULL    | `""`      |
-| `event_kind`         | `TEXT`    | NOT NULL    | `"event"` |
-| `operation`          | `TEXT`    | NOT NULL    | `""`      |
-| `error_type`         | `TEXT`    | NOT NULL    | `""`      |
-| `normalized_message` | `TEXT`    | NOT NULL    | `""`      |
-| `sample_message`     | `TEXT`    | NOT NULL    | `""`      |
-| `sample_traces_json` | `TEXT`    | NOT NULL    | `"[]"`    |
-| `occurrence_count`   | `INTEGER` | NOT NULL    | `1`       |
-| `regression_count`   | `INTEGER` | NOT NULL    | `0`       |
-| `first_seen_at`      | `INTEGER` | NOT NULL    | —         |
-| `last_seen_at`       | `INTEGER` | NOT NULL    | —         |
-| `resolved_at`        | `INTEGER` | nullable    | —         |
-| `resolved_commit`    | `TEXT`    | nullable    | —         |
-| `updated_at`         | `INTEGER` | NOT NULL    | —         |
+| Column               | Type           | Constraints    | Default    |
+| -------------------- | -------------- | -------------- | ---------- |
+| `fingerprint`        | `TEXT`         | PK             | —          |
+| `status`             | `TEXT` (`open` | `acknowledged` | `resolved` | `ignored`) | NOT NULL | `"open"` |
+| `service`            | `TEXT`         | NOT NULL       | `""`       |
+| `event_kind`         | `TEXT`         | NOT NULL       | `"event"`  |
+| `operation`          | `TEXT`         | NOT NULL       | `""`       |
+| `error_type`         | `TEXT`         | NOT NULL       | `""`       |
+| `normalized_message` | `TEXT`         | NOT NULL       | `""`       |
+| `sample_message`     | `TEXT`         | NOT NULL       | `""`       |
+| `sample_traces_json` | `TEXT`         | NOT NULL       | `"[]"`     |
+| `occurrence_count`   | `INTEGER`      | NOT NULL       | `1`        |
+| `regression_count`   | `INTEGER`      | NOT NULL       | `0`        |
+| `first_seen_at`      | `INTEGER`      | NOT NULL       | —          |
+| `last_seen_at`       | `INTEGER`      | NOT NULL       | —          |
+| `resolved_at`        | `INTEGER`      | nullable       | —          |
+| `resolved_commit`    | `TEXT`         | nullable       | —          |
+| `updated_at`         | `INTEGER`      | NOT NULL       | —          |
 
 #### `error_issue_notes` (PK: `id`)
 
@@ -1366,38 +1366,38 @@ erDiagram
 
 Indexes: `idx_plow_subscribers_confirm` (confirm_token_hash); `idx_plow_subscribers_unsubscribe` (unsubscribe_token_hash)
 
-| Column                   | Type                           | Constraints      | Default |
-| ------------------------ | ------------------------------ | ---------------- | ------- |
-| `subscriber_id`          | `TEXT`                         | PK               | —       |
-| `email`                  | `TEXT`                         | UNIQUE, NOT NULL | —       |
-| `display_name`           | `TEXT`                         | nullable         | —       |
-| `subscriber_state`       | `TEXT` (`PlowSubscriberState`) | NOT NULL         | —       |
-| `wants_plow_alerts`      | `INTEGER`                      | NOT NULL         | `1`     |
-| `wants_projects`         | `INTEGER`                      | NOT NULL         | `0`     |
-| `wants_siliconharbour`   | `INTEGER`                      | NOT NULL         | `0`     |
-| `note`                   | `TEXT`                         | nullable         | —       |
-| `signup_source`          | `TEXT`                         | NOT NULL         | —       |
-| `confirm_token_hash`     | `TEXT`                         | nullable         | —       |
-| `unsubscribe_token_hash` | `TEXT`                         | NOT NULL         | —       |
-| `consent_evidence`       | `TEXT`                         | nullable         | —       |
-| `nightmail_contact_id`   | `TEXT`                         | nullable         | —       |
-| `created_at`             | `INTEGER`                      | NOT NULL         | —       |
-| `confirmed_at`           | `INTEGER`                      | nullable         | —       |
-| `unsubscribed_at`        | `INTEGER`                      | nullable         | —       |
+| Column                   | Type              | Constraints      | Default         |
+| ------------------------ | ----------------- | ---------------- | --------------- |
+| `subscriber_id`          | `TEXT`            | PK               | —               |
+| `email`                  | `TEXT`            | UNIQUE, NOT NULL | —               |
+| `display_name`           | `TEXT`            | nullable         | —               |
+| `subscriber_state`       | `TEXT` (`pending` | `confirmed`      | `unsubscribed`) | NOT NULL | —   |
+| `wants_plow_alerts`      | `INTEGER`         | NOT NULL         | `1`             |
+| `wants_projects`         | `INTEGER`         | NOT NULL         | `0`             |
+| `wants_siliconharbour`   | `INTEGER`         | NOT NULL         | `0`             |
+| `note`                   | `TEXT`            | nullable         | —               |
+| `signup_source`          | `TEXT`            | NOT NULL         | —               |
+| `confirm_token_hash`     | `TEXT`            | nullable         | —               |
+| `unsubscribe_token_hash` | `TEXT`            | NOT NULL         | —               |
+| `consent_evidence`       | `TEXT`            | nullable         | —               |
+| `nightmail_contact_id`   | `TEXT`            | nullable         | —               |
+| `created_at`             | `INTEGER`         | NOT NULL         | —               |
+| `confirmed_at`           | `INTEGER`         | nullable         | —               |
+| `unsubscribed_at`        | `INTEGER`         | nullable         | —               |
 
 #### `plow_campaigns` (PK: `campaign_id`)
 
-| Column                  | Type                         | Constraints | Default |
-| ----------------------- | ---------------------------- | ----------- | ------- |
-| `campaign_id`           | `TEXT`                       | PK          | —       |
-| `campaign_subject`      | `TEXT`                       | NOT NULL    | —       |
-| `campaign_body`         | `TEXT`                       | NOT NULL    | —       |
-| `campaign_state`        | `TEXT` (`PlowCampaignState`) | NOT NULL    | —       |
-| `nightmail_campaign_id` | `TEXT`                       | nullable    | —       |
-| `recipient_count`       | `INTEGER`                    | nullable    | —       |
-| `last_error`            | `TEXT`                       | nullable    | —       |
-| `created_at`            | `INTEGER`                    | NOT NULL    | —       |
-| `sent_at`               | `INTEGER`                    | nullable    | —       |
+| Column                  | Type            | Constraints | Default |
+| ----------------------- | --------------- | ----------- | ------- |
+| `campaign_id`           | `TEXT`          | PK          | —       |
+| `campaign_subject`      | `TEXT`          | NOT NULL    | —       |
+| `campaign_body`         | `TEXT`          | NOT NULL    | —       |
+| `campaign_state`        | `TEXT` (`draft` | `sending`   | `sent`  | `failed`) | NOT NULL | —   |
+| `nightmail_campaign_id` | `TEXT`          | nullable    | —       |
+| `recipient_count`       | `INTEGER`       | nullable    | —       |
+| `last_error`            | `TEXT`          | nullable    | —       |
+| `created_at`            | `INTEGER`       | NOT NULL    | —       |
+| `sent_at`               | `INTEGER`       | nullable    | —       |
 
 ### PlowSourceOrb (AVL Poller + Positions) (`do:PlowSourceOrbObject`) (4 tables — BCNF verified)
 
@@ -1461,15 +1461,15 @@ Indexes: `idx_plow_positions_observed` (observed_at); `idx_plow_positions_lat_ln
 
 #### `plow_source_state` (PK: `source_id`)
 
-| Column                 | Type                             | Constraints | Default |
-| ---------------------- | -------------------------------- | ----------- | ------- |
-| `source_id`            | `TEXT`                           | PK          | —       |
-| `health_state`         | `TEXT` (`PlowSourceHealthState`) | NOT NULL    | —       |
-| `consecutive_failures` | `INTEGER`                        | NOT NULL    | `0`     |
-| `last_polled_at`       | `INTEGER`                        | nullable    | —       |
-| `last_success_at`      | `INTEGER`                        | nullable    | —       |
-| `last_vehicle_count`   | `INTEGER`                        | NOT NULL    | `0`     |
-| `last_error`           | `TEXT`                           | nullable    | —       |
+| Column                 | Type              | Constraints | Default    |
+| ---------------------- | ----------------- | ----------- | ---------- |
+| `source_id`            | `TEXT`            | PK          | —          |
+| `health_state`         | `TEXT` (`pending` | `healthy`   | `degraded` | `down`) | NOT NULL | —   |
+| `consecutive_failures` | `INTEGER`         | NOT NULL    | `0`        |
+| `last_polled_at`       | `INTEGER`         | nullable    | —          |
+| `last_success_at`      | `INTEGER`         | nullable    | —          |
+| `last_vehicle_count`   | `INTEGER`         | NOT NULL    | `0`        |
+| `last_error`           | `TEXT`            | nullable    | —          |
 
 #### `plow_archives` (PK: `archive_day`)
 
@@ -1522,23 +1522,23 @@ erDiagram
 
 #### `cameras` (PK: `camera_id`)
 
-| Column                 | Type                   | Constraints | Default |
-| ---------------------- | ---------------------- | ----------- | ------- |
-| `camera_id`            | `TEXT`                 | PK          | —       |
-| `provider`             | `TEXT`                 | NOT NULL    | —       |
-| `camera_name`          | `TEXT`                 | NOT NULL    | —       |
-| `roadway`              | `TEXT`                 | nullable    | —       |
-| `view_note`            | `TEXT`                 | nullable    | —       |
-| `lng`                  | `REAL`                 | NOT NULL    | —       |
-| `lat`                  | `REAL`                 | NOT NULL    | —       |
-| `image_url`            | `TEXT`                 | nullable    | —       |
-| `feed_url`             | `TEXT`                 | nullable    | —       |
-| `archive_enabled`      | `INTEGER`              | NOT NULL    | `1`     |
-| `camera_state`         | `TEXT` (`CameraState`) | NOT NULL    | —       |
-| `consecutive_failures` | `INTEGER`              | NOT NULL    | `0`     |
-| `last_modified`        | `TEXT`                 | nullable    | —       |
-| `last_frame_at`        | `INTEGER`              | nullable    | —       |
-| `updated_at`           | `INTEGER`              | NOT NULL    | —       |
+| Column                 | Type              | Constraints | Default |
+| ---------------------- | ----------------- | ----------- | ------- |
+| `camera_id`            | `TEXT`            | PK          | —       |
+| `provider`             | `TEXT`            | NOT NULL    | —       |
+| `camera_name`          | `TEXT`            | NOT NULL    | —       |
+| `roadway`              | `TEXT`            | nullable    | —       |
+| `view_note`            | `TEXT`            | nullable    | —       |
+| `lng`                  | `REAL`            | NOT NULL    | —       |
+| `lat`                  | `REAL`            | NOT NULL    | —       |
+| `image_url`            | `TEXT`            | nullable    | —       |
+| `feed_url`             | `TEXT`            | nullable    | —       |
+| `archive_enabled`      | `INTEGER`         | NOT NULL    | `1`     |
+| `camera_state`         | `TEXT` (`pending` | `live`      | `stale` | `offline`) | NOT NULL | —   |
+| `consecutive_failures` | `INTEGER`         | NOT NULL    | `0`     |
+| `last_modified`        | `TEXT`            | nullable    | —       |
+| `last_frame_at`        | `INTEGER`         | nullable    | —       |
+| `updated_at`           | `INTEGER`         | NOT NULL    | —       |
 
 #### `camera_frames` (PK: `camera_id`, `captured_at`)
 
@@ -3517,16 +3517,16 @@ erDiagram
 
 Indexes: `idx_sluggers_seasons_drafting_user` (current_drafting_user_id)
 
-| Column                     | Type                           | Constraints | Default |
-| -------------------------- | ------------------------------ | ----------- | ------- |
-| `id`                       | `INTEGER`                      | PK          | —       |
-| `state`                    | `TEXT` (`SluggersSeasonState`) | NOT NULL    | —       |
-| `started_at`               | `TEXT`                         | nullable    | —       |
-| `ended_at`                 | `TEXT`                         | nullable    | —       |
-| `current_drafting_user_id` | `INTEGER`                      | nullable    | —       |
-| `draft_timer_started_at`   | `TEXT`                         | nullable    | —       |
-| `draft_timer_paused_at`    | `TEXT`                         | nullable    | —       |
-| `draft_timer_duration`     | `INTEGER`                      | NOT NULL    | —       |
+| Column                     | Type                 | Constraints | Default   |
+| -------------------------- | -------------------- | ----------- | --------- |
+| `id`                       | `INTEGER`            | PK          | —         |
+| `state`                    | `TEXT` (`pre-season` | `drafting`  | `playing` | `finished`) | NOT NULL | —   |
+| `started_at`               | `TEXT`               | nullable    | —         |
+| `ended_at`                 | `TEXT`               | nullable    | —         |
+| `current_drafting_user_id` | `INTEGER`            | nullable    | —         |
+| `draft_timer_started_at`   | `TEXT`               | nullable    | —         |
+| `draft_timer_paused_at`    | `TEXT`               | nullable    | —         |
+| `draft_timer_duration`     | `INTEGER`            | NOT NULL    | —         |
 
 #### `sluggers_users_seasons` (PK: `user_id`, `season_id`)
 
@@ -3650,22 +3650,22 @@ Indexes: `idx_sluggers_match_days_season` (season_id)
 
 Indexes: `idx_sluggers_matches_season` (season_id); `idx_sluggers_matches_match_day` (match_day_id); `idx_sluggers_matches_team_a` (team_a_id); `idx_sluggers_matches_team_b` (team_b_id); `idx_sluggers_matches_location` (location_id)
 
-| Column           | Type                          | Constraints | Default |
-| ---------------- | ----------------------------- | ----------- | ------- |
-| `id`             | `INTEGER`                     | PK          | —       |
-| `season_id`      | `INTEGER`                     | NOT NULL    | —       |
-| `match_day_id`   | `INTEGER`                     | nullable    | —       |
-| `order_in_day`   | `INTEGER`                     | nullable    | —       |
-| `stage`          | `TEXT`                        | nullable    | —       |
-| `label`          | `TEXT`                        | nullable    | —       |
-| `team_a_id`      | `INTEGER`                     | NOT NULL    | —       |
-| `team_b_id`      | `INTEGER`                     | NOT NULL    | —       |
-| `location_id`    | `INTEGER`                     | nullable    | —       |
-| `state`          | `TEXT` (`SluggersMatchState`) | NOT NULL    | —       |
-| `scheduled_date` | `TEXT`                        | nullable    | —       |
-| `team_a_score`   | `INTEGER`                     | nullable    | —       |
-| `team_b_score`   | `INTEGER`                     | nullable    | —       |
-| `video_url`      | `TEXT`                        | nullable    | —       |
+| Column           | Type               | Constraints | Default     |
+| ---------------- | ------------------ | ----------- | ----------- |
+| `id`             | `INTEGER`          | PK          | —           |
+| `season_id`      | `INTEGER`          | NOT NULL    | —           |
+| `match_day_id`   | `INTEGER`          | nullable    | —           |
+| `order_in_day`   | `INTEGER`          | nullable    | —           |
+| `stage`          | `TEXT`             | nullable    | —           |
+| `label`          | `TEXT`             | nullable    | —           |
+| `team_a_id`      | `INTEGER`          | NOT NULL    | —           |
+| `team_b_id`      | `INTEGER`          | NOT NULL    | —           |
+| `location_id`    | `INTEGER`          | nullable    | —           |
+| `state`          | `TEXT` (`upcoming` | `live`      | `finished`) | NOT NULL | —   |
+| `scheduled_date` | `TEXT`             | nullable    | —           |
+| `team_a_score`   | `INTEGER`          | nullable    | —           |
+| `team_b_score`   | `INTEGER`          | nullable    | —           |
+| `video_url`      | `TEXT`             | nullable    | —           |
 
 #### `sluggers_match_batting_orders` (PK: `match_id`, `team_id`, `player_id`)
 
@@ -3740,30 +3740,30 @@ Indexes: `idx_sluggers_season_stats_player` (player_id); `idx_sluggers_season_st
 
 Indexes: `idx_sluggers_events_season` (season_id, id); `idx_sluggers_events_actor` (actor_user_id)
 
-| Column          | Type                         | Constraints | Default |
-| --------------- | ---------------------------- | ----------- | ------- |
-| `id`            | `INTEGER`                    | PK          | —       |
-| `season_id`     | `INTEGER`                    | NOT NULL    | —       |
-| `event_type`    | `TEXT` (`SluggersEventType`) | NOT NULL    | —       |
-| `actor_user_id` | `INTEGER`                    | nullable    | —       |
-| `payload_json`  | `TEXT`                       | NOT NULL    | `"{}"`  |
-| `created_at`    | `TEXT`                       | NOT NULL    | —       |
+| Column          | Type                          | Constraints | Default              |
+| --------------- | ----------------------------- | ----------- | -------------------- |
+| `id`            | `INTEGER`                     | PK          | —                    |
+| `season_id`     | `INTEGER`                     | NOT NULL    | —                    |
+| `event_type`    | `TEXT` (`season_state_change` | `draft`     | `match_state_change` | `trade` | `trade_preferences_update` | `lineup_update` | `roster_edit`) | NOT NULL | —   |
+| `actor_user_id` | `INTEGER`                     | nullable    | —                    |
+| `payload_json`  | `TEXT`                        | NOT NULL    | `"{}"`               |
+| `created_at`    | `TEXT`                        | NOT NULL    | —                    |
 
 #### `sluggers_trades` (PK: `id`)
 
 Indexes: `idx_sluggers_trades_season` (season_id); `idx_sluggers_trades_from_user` (from_user_id); `idx_sluggers_trades_to_user` (to_user_id)
 
-| Column         | Type                          | Constraints | Default |
-| -------------- | ----------------------------- | ----------- | ------- |
-| `id`           | `INTEGER`                     | PK          | —       |
-| `season_id`    | `INTEGER`                     | NOT NULL    | —       |
-| `week`         | `INTEGER`                     | nullable    | —       |
-| `from_user_id` | `INTEGER`                     | NOT NULL    | —       |
-| `to_user_id`   | `INTEGER`                     | nullable    | —       |
-| `status`       | `TEXT` (`SluggersTradeState`) | NOT NULL    | —       |
-| `note`         | `TEXT`                        | nullable    | —       |
-| `created_at`   | `TEXT`                        | nullable    | —       |
-| `updated_at`   | `TEXT`                        | nullable    | —       |
+| Column         | Type              | Constraints | Default  |
+| -------------- | ----------------- | ----------- | -------- |
+| `id`           | `INTEGER`         | PK          | —        |
+| `season_id`    | `INTEGER`         | NOT NULL    | —        |
+| `week`         | `INTEGER`         | nullable    | —        |
+| `from_user_id` | `INTEGER`         | NOT NULL    | —        |
+| `to_user_id`   | `INTEGER`         | nullable    | —        |
+| `status`       | `TEXT` (`pending` | `accepted`  | `denied` | `cancelled`) | NOT NULL | —   |
+| `note`         | `TEXT`            | nullable    | —        |
+| `created_at`   | `TEXT`            | nullable    | —        |
+| `updated_at`   | `TEXT`            | nullable    | —        |
 
 #### `sluggers_trade_players` (PK: `trade_id`, `player_id`)
 
@@ -3794,7 +3794,7 @@ Every high-value lifecycle state machine is declared in `Data/Machines.lean`, pr
 ### Harbour Job Moderation & Ingestion
 
 - **Owning Orb:** `do:HarbourOrbObject`
-- **Governs:** `jobs / imported_records`
+- **Governs:** `jobs.job_status`
 - **Initial State:** `pending`
 
 ```mermaid
@@ -3825,7 +3825,7 @@ stateDiagram-v2
 ### TeaCMS Page Visibility & ATProto Mirror
 
 - **Owning Orb:** `do:SiteOrbObject`
-- **Governs:** `site_pages`
+- **Governs:** _logical lifecycle_
 - **Initial State:** `draft_private`
 
 ```mermaid
@@ -3842,7 +3842,7 @@ stateDiagram-v2
 ### Telemetry Gear Shift & Auto-Brake
 
 - **Owning Orb:** `do:InfraOrbObject`
-- **Governs:** `source_policies`
+- **Governs:** `source_policies.gear`
 - **Initial State:** `sneeze`
 
 ```mermaid
@@ -3873,7 +3873,7 @@ stateDiagram-v2
 ### Plow Source Health & Poll Backoff
 
 - **Owning Orb:** `do:PlowSourceOrbObject`
-- **Governs:** `plow_source_state`
+- **Governs:** `plow_source_state.health_state`
 - **Initial State:** `pending`
 
 ```mermaid
@@ -3893,7 +3893,7 @@ stateDiagram-v2
 ### Plow Subscriber Double Opt-In Consent
 
 - **Owning Orb:** `do:PlowOrbObject`
-- **Governs:** `plow_subscribers`
+- **Governs:** `plow_subscribers.subscriber_state`
 - **Initial State:** `pending`
 
 ```mermaid
@@ -3912,7 +3912,7 @@ stateDiagram-v2
 ### Plow Campaign Delivery
 
 - **Owning Orb:** `do:PlowOrbObject`
-- **Governs:** `plow_campaigns`
+- **Governs:** `plow_campaigns.campaign_state`
 - **Initial State:** `draft`
 
 ```mermaid
@@ -3928,7 +3928,7 @@ stateDiagram-v2
 ### Plow Camera Health
 
 - **Owning Orb:** `do:CameraOrbObject`
-- **Governs:** `cameras`
+- **Governs:** `cameras.camera_state`
 - **Initial State:** `pending`
 
 ```mermaid
@@ -3952,7 +3952,7 @@ stateDiagram-v2
 ### Infra Error Issue Triage & Regression
 
 - **Owning Orb:** `do:InfraOrbObject`
-- **Governs:** `error_issues`
+- **Governs:** `error_issues.status`
 - **Initial State:** `open`
 
 ```mermaid
@@ -3987,7 +3987,7 @@ stateDiagram-v2
 ### Sluggers Season Lifecycle
 
 - **Owning Orb:** `do:SluggersOrbObject`
-- **Governs:** `sluggers_seasons`
+- **Governs:** `sluggers_seasons.state`
 - **Initial State:** `pre-season`
 
 ```mermaid
@@ -4004,7 +4004,7 @@ stateDiagram-v2
 ### Sluggers Match Lifecycle
 
 - **Owning Orb:** `do:SluggersOrbObject`
-- **Governs:** `sluggers_matches`
+- **Governs:** `sluggers_matches.state`
 - **Initial State:** `upcoming`
 
 ```mermaid
@@ -4019,7 +4019,7 @@ stateDiagram-v2
 ### Sluggers Trade Proposal Lifecycle
 
 - **Owning Orb:** `do:SluggersOrbObject`
-- **Governs:** `sluggers_trades`
+- **Governs:** `sluggers_trades.status`
 - **Initial State:** `pending`
 
 ```mermaid

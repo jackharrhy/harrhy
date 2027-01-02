@@ -603,7 +603,7 @@ export async function createCameraStore(
         const bytes = new Uint8Array(await img.arrayBuffer());
         if (bytes.byteLength > 0) {
           const key = frameKey(cam.camera_id, now, "jpg");
-          const receipt = await warmCameraScope.putExistingKey(key, bytes, {
+          const receipt = await warmCameraScope.put(key, bytes, {
             httpMetadata: { contentType: "image/jpeg" },
           });
               const inserted = db
@@ -654,7 +654,7 @@ export async function createCameraStore(
           const receipt = await createSingleBucketInternalScope(
             "plow-cameras",
             options.bucket as unknown as BucketLike,
-          ).putExistingKey(key, annexB, {
+          ).put(key, annexB, {
             httpMetadata: { contentType: "video/h264" },
           });
           const inserted = db
@@ -767,7 +767,7 @@ export async function createCameraStore(
         }
         const bytes = new Uint8Array(await obj.arrayBuffer());
         try {
-          await coldCameraScope.putExistingKey(f.r2_key, bytes, {
+          await coldCameraScope.put(f.r2_key, bytes, {
             httpMetadata: { contentType: f.content_type || "image/jpeg" },
           });
         } catch (err) {

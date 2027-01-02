@@ -16,14 +16,14 @@ import {
 } from "../src/api/routes.ts";
 import type { PublicApiActions } from "../src/routers/api.tsx";
 
-type WireJson<T> = T extends
-  | string
-  | number
-  | boolean
-  | bigint
-  | null
-  | undefined
-  ? T
+type WireJson<T> = T extends string
+  ? string extends T
+    ? string
+    : T extends { readonly __orbitStorageDbValueRule: string }
+      ? string
+      : T
+  : T extends number | boolean | bigint | null | undefined
+    ? T
   : T extends ArrayBuffer
     ? ArrayBuffer
     : T extends readonly unknown[]

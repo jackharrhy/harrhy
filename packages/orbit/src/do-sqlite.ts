@@ -10,14 +10,11 @@ import {
   type SQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 
+import { escapeLikePattern } from "./std.ts";
+
 const sqliteDialect = new SQLiteSyncDialect();
 
-/**
- * Escapes `\`, `%`, and `_` in user input for SQLite `LIKE ... ESCAPE '\'` predicates.
- */
-export function escapeLikePattern(input: string): string {
-  return input.replace(/[\\%_]/g, "\\$&");
-}
+export { escapeLikePattern };
 
 export interface DurableSqlCursor {
   readonly columnNames: string[];
@@ -284,12 +281,43 @@ function makeCursor(
   };
 }
 
+function wrapDurableSqlWithWriteHook(
+  sql: DurableSqlStorage,
+  onSqlWrite: (info: SqlWriteInfo) => void,
+): DurableSqlStorage {
+  return {
+    exec(query: string, ...bindings: unknown[]): DurableSqlCursor {
+      const trimmed = query.trim();
+      if (bindings.length === 0 && trimmed.includes(";")) {
+        const statements = splitTopLevelSqlStatements(trimmed);
+        if (statements.length > 1) {
+          for (const statement of statements) {
+            notifySqlWrite(statement, onSqlWrite);
+          }
+          return sql.exec(query, ...bindings);
+        }
+      }
+      notifySqlWrite(trimmed, onSqlWrite);
+      return sql.exec(query, ...bindings);
+    },
+  };
+}
+
 export function resolveOrbSqlStorage(
   input: OrbStorageInput,
+  options?: NodeSqlStorageOptions,
 ): DurableSqlStorage {
-  if (isStorageWrapper(input)) return input.sql;
-  if (isDurableSqlStorage(input)) return input;
-  return createNodeSqlStorage(input);
+  if (isStorageWrapper(input)) {
+    return options?.onSqlWrite
+      ? wrapDurableSqlWithWriteHook(input.sql, options.onSqlWrite)
+      : input.sql;
+  }
+  if (isDurableSqlStorage(input)) {
+    return options?.onSqlWrite
+      ? wrapDurableSqlWithWriteHook(input, options.onSqlWrite)
+      : input;
+  }
+  return createNodeSqlStorage(input, options);
 }
 
 function quoteIdent(name: string): string {
@@ -328,15 +356,62 @@ function columnDefinitionSql(
   return parts.join(" ");
 }
 
+export interface CompiledColumnPlan {
+  readonly name: string;
+  readonly addColumnSql: string;
+}
+
+export interface CompiledTablePlan {
+  readonly name: string;
+  readonly quotedName: string;
+  readonly createSql: string;
+  readonly columns: readonly CompiledColumnPlan[];
+  readonly indexSqls: readonly string[];
+}
+
+export interface CompiledSchemaPlan {
+  readonly tables: readonly CompiledTablePlan[];
+  readonly ddlHash: number;
+}
+
+const compiledSchemaCache = new WeakMap<object, CompiledSchemaPlan>();
+
+/** Deterministic 53-bit positive integer hash (safe in JS & SQLite INTEGER). */
+function hashStrings53(parts: readonly string[]): number {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (const s of parts) {
+    for (let i = 0; i < s.length; i++) {
+      const ch = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ 0x1f, 2654435761);
+    h2 = Math.imul(h2 ^ 0x1f, 1597334677);
+  }
+  h1 =
+    Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^
+    Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 =
+    Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^
+    Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  const hash = 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  return hash === 0 ? 1 : hash;
+}
+
 /**
- * Synchronizes Drizzle `sqliteTable` definitions to SQLite idempotently:
- * creates missing tables, appends any newly declared columns to existing tables,
- * and ensures all declared indexes exist.
+ * Compiles a Drizzle `sqliteTable` schema into cached DDL statements and a
+ * deterministic 53-bit `ddlHash` (memoized per schema object via `WeakMap`).
  */
-export function syncDrizzleSchema(
-  sql: DurableSqlStorage,
+export function compileDrizzleSchema(
   schema: Record<string, unknown>,
-): void {
+): CompiledSchemaPlan {
+  const cached = compiledSchemaCache.get(schema);
+  if (cached) return cached;
+
+  const tables: CompiledTablePlan[] = [];
+  const hashParts: string[] = [];
+
   for (const entry of Object.values(schema)) {
     if (!is(entry, SQLiteTable)) continue;
     const cfg = getTableConfig(entry);
@@ -372,31 +447,24 @@ export function syncDrizzleSchema(
       }
     }
 
-    sql.exec(
-      `CREATE TABLE IF NOT EXISTS ${tableSql} (${colDefs.join(", ")}) STRICT`,
-    );
+    const createSql = `CREATE TABLE IF NOT EXISTS ${tableSql} (${colDefs.join(", ")}) STRICT`;
+    hashParts.push(createSql);
 
-    // Additively reconcile any new columns on pre-existing tables.
-    const existingRows = sql.exec(`PRAGMA table_info(${tableSql})`).toArray();
-    const existingNames = new Set(
-      existingRows
-        .map((r) => (typeof r.name === "string" ? r.name : ""))
-        .filter(Boolean),
-    );
-    for (const col of cfg.columns) {
-      if (existingNames.has(col.name)) continue;
+    const columns: CompiledColumnPlan[] = cfg.columns.map((col) => {
       let colSql = columnDefinitionSql(col, true);
       if (col.notNull && !col.hasDefault) {
         const sqlType = col.getSQLType().toLowerCase();
-        const fallback = sqlType.includes("int") || sqlType.includes("real")
-          ? "0"
-          : "''";
+        const fallback =
+          sqlType.includes("int") || sqlType.includes("real") ? "0" : "''";
         colSql += ` DEFAULT ${fallback}`;
       }
-      sql.exec(`ALTER TABLE ${tableSql} ADD COLUMN ${colSql}`);
-    }
+      return {
+        name: col.name,
+        addColumnSql: `ALTER TABLE ${tableSql} ADD COLUMN ${colSql}`,
+      };
+    });
 
-    // Ensure all declared Drizzle indexes exist.
+    const indexSqls: string[] = [];
     for (const idx of cfg.indexes) {
       const idxCfg = idx.config;
       const idxCols = idxCfg.columns
@@ -405,9 +473,78 @@ export function syncDrizzleSchema(
         .join(", ");
       if (!idxCols) continue;
       const uniqueSql = idxCfg.unique ? "UNIQUE " : "";
-      sql.exec(
-        `CREATE ${uniqueSql}INDEX IF NOT EXISTS ${quoteIdent(idxCfg.name)} ON ${tableSql} (${idxCols})`,
+      const idxSql = `CREATE ${uniqueSql}INDEX IF NOT EXISTS ${quoteIdent(idxCfg.name)} ON ${tableSql} (${idxCols})`;
+      indexSqls.push(idxSql);
+      hashParts.push(idxSql);
+    }
+
+    tables.push({
+      name: cfg.name,
+      quotedName: tableSql,
+      createSql,
+      columns,
+      indexSqls,
+    });
+  }
+
+  const plan: CompiledSchemaPlan = {
+    tables,
+    ddlHash: hashStrings53(hashParts),
+  };
+  compiledSchemaCache.set(schema, plan);
+  return plan;
+}
+
+export function computeCombinedDdlHash(
+  schemas: readonly Record<string, unknown>[],
+): number {
+  return hashStrings53(
+    schemas.map((s) => String(compileDrizzleSchema(s).ddlHash)),
+  );
+}
+
+/**
+ * Synchronizes Drizzle `sqliteTable` definitions to SQLite idempotently:
+ * creates missing tables, appends any newly declared columns to pre-existing tables,
+ * and ensures all declared indexes exist.
+ */
+export function syncDrizzleSchema(
+  sql: DurableSqlStorage,
+  schema: Record<string, unknown>,
+): void {
+  const plan = compileDrizzleSchema(schema);
+  if (plan.tables.length === 0) return;
+
+  const existingTables = new Set<string>();
+  const masterRows = sql
+    .exec(`SELECT "name" FROM sqlite_master WHERE type = 'table'`)
+    .toArray();
+  for (const row of masterRows) {
+    if (typeof row.name === "string") existingTables.add(row.name);
+  }
+
+  for (const tbl of plan.tables) {
+    const preExisted = existingTables.has(tbl.name);
+    sql.exec(tbl.createSql);
+
+    // Additively reconcile any new columns only on tables that already existed.
+    if (preExisted) {
+      const existingRows = sql
+        .exec(`PRAGMA table_info(${tbl.quotedName})`)
+        .toArray();
+      const existingNames = new Set(
+        existingRows
+          .map((r) => (typeof r.name === "string" ? r.name : ""))
+          .filter(Boolean),
       );
+      for (const col of tbl.columns) {
+        if (existingNames.has(col.name)) continue;
+        sql.exec(col.addColumnSql);
+      }
+    }
+
+    for (const idxSql of tbl.indexSqls) {
+      sql.exec(idxSql);
     }
   }
 }

@@ -1,7 +1,7 @@
 import { createCookie } from "remix/cookie";
 import { createCookieSessionStorage } from "remix/session-storage/cookie";
 import { OrbAuthError, OrbLockedColumnError } from "@harrhy/orbit";
-import { createStorageContract } from "@harrhy/orbit/storage";
+import { createStorageContract, PUBLIC_READ } from "@harrhy/orbit/storage";
 import {
   BUCKET_PREFIX_SPECS,
   type BucketKeyInputByRule,
@@ -125,11 +125,11 @@ export function createR2HarbourMediaDeps(
     resolveActorDid: (p) => p.did,
     checkCapability: (c) => c.principal.hasCapability,
   });
-  const mediaScope = contract.openScope("harbour-media", {
+  const mediaScope = contract.scope("harbour-media", {
     did: "did:harbour:router",
     hasCapability: true,
   });
-  const publicMediaScope = contract.openPublicReadScope("harbour-media");
+  const publicMediaScope = contract.scope("harbour-media", PUBLIC_READ);
   return {
     async get(key) {
       let obj;
@@ -146,7 +146,7 @@ export function createR2HarbourMediaDeps(
       };
     },
     async put(key, body, contentType) {
-      await mediaScope.putExistingKey(key, body, {
+      await mediaScope.put(key, body, {
         httpMetadata: { contentType },
       });
     },

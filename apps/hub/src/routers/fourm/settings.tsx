@@ -185,19 +185,18 @@ export function createSettingsActions(
       resolveActorDid: (p) => p.did,
       resolveActorSegment: (p) => p.actorSegment,
     });
-    const scope = storage.openScope("fourm-media", {
+    const scope = storage.scope("fourm-media", {
       did: actorDid,
       actorSegment: safeUser,
     });
-    const { tracked } = await scope.putAndTrack(
+    const { tracked } = await scope.put(
       { segment: safeUser, path: safeName },
       bytes,
       {
         httpMetadata: { contentType },
         rawFilename: file.name,
-      },
-      async (receipt) =>
-        await callOrb(
+        track: async (receipt) =>
+          await callOrb(
           "registerMedia",
           [
             actorDid,
@@ -210,6 +209,7 @@ export function createSettingsActions(
           ],
           actorDid,
         ),
+      },
     );
     return tracked;
   }

@@ -14,6 +14,8 @@ import { isActiveAssetType } from "../src/http.ts";
 import type { IrBucketPrefixSpec } from "../src/codegen/types.ts";
 import {
   createStorageContract,
+  ORB_INTERNAL,
+  PUBLIC_READ,
   invertKeyTransform,
   isBlobReceipt,
 } from "../src/storage.ts";
@@ -344,13 +346,13 @@ test("openScope vs openInternalScope enforces unspoofable orbInternal boundary",
 
   // User principal (even operator!) CANNOT open orbInternal rule
   assert.throws(
-    () => contract.openScope("plow-cameras", { did: "did:plc:op" }),
+    () => contract.scope("plow-cameras", { did: "did:plc:op" }),
     OrbAuthError,
   );
   // Internal scope CANNOT open non-orbInternal rule
-  assert.throws(() => contract.openInternalScope("artbin-files"), OrbAuthError);
+  assert.throws(() => contract.scope("artbin-files", ORB_INTERNAL), OrbAuthError);
 
-  const camScope = contract.openInternalScope("plow-cameras");
+  const camScope = contract.scope("plow-cameras", ORB_INTERNAL);
   const r = await camScope.put(
     { scope: "nl511_1", partition: "2027-01-01", leaf: "120000.jpg" },
     "jpgbytes",
@@ -361,7 +363,7 @@ test("openScope vs openInternalScope enforces unspoofable orbInternal boundary",
   assert.ok(isBlobReceipt(r));
 
   // putExistingKey does not double-prefix
-  const r2 = await camScope.putExistingKey(r.r2Key, "jpgbytes2", {
+  const r2 = await camScope.put(r.r2Key, "jpgbytes2", {
     httpMetadata: { contentType: "image/jpeg" },
   });
   assert.equal(r2.r2Key, r.r2Key);
@@ -375,10 +377,10 @@ test("child-prefix exclusion jail prevents parent rules from encroaching on chil
     operatorDid: "did:plc:op",
   });
 
-  const jackScope = contract.openScope("site-media-jack", { did: "did:plc:op" });
-  const refScope = contract.openScope("ref-board-media", { did: "did:plc:op" });
-  const harbourScope = contract.openScope("harbour-media", { did: "did:plc:op" });
-  const pdfScope = contract.openScope("harbour-pdfs", { did: "did:plc:op" });
+  const jackScope = contract.scope("site-media-jack", { did: "did:plc:op" });
+  const refScope = contract.scope("ref-board-media", { did: "did:plc:op" });
+  const harbourScope = contract.scope("harbour-media", { did: "did:plc:op" });
+  const pdfScope = contract.scope("harbour-pdfs", { did: "did:plc:op" });
 
   // site-media-jack CANNOT write into jack/ref/...
   await assert.rejects(
@@ -429,7 +431,7 @@ test("scopedToActor, allowActiveContent, putAndTrack safe rollback, and putSidec
     resolveActorSegment: (p) => p.username ?? null,
   });
 
-  const alice = contract.openScope("fourm-media", {
+  const alice = contract.scope("fourm-media", {
     did: "did:plc:alice",
     username: "alice",
   });
@@ -448,33 +450,37 @@ test("scopedToActor, allowActiveContent, putAndTrack safe rollback, and putSidec
     OrbValidationError,
   );
 
-  // putAndTrack rolls back NEW blob when trackFn throws
+  // put({ track }) rolls back NEW blob when track throws
   await assert.rejects(
     () =>
-      alice.putAndTrack(
+      alice.put(
         { segment: "alice", path: "new.png" },
         "bytes",
-        { httpMetadata: { contentType: "image/png" } },
-        async () => {
-          throw new Error("DB quota exceeded");
+        {
+          httpMetadata: { contentType: "image/png" },
+          track: async () => {
+            throw new Error("DB quota exceeded");
+          },
         },
       ),
     /DB quota exceeded/,
   );
   assert.equal(fourm.keys.has("alice/new.png"), false);
 
-  // putAndTrack PRESERVES pre-existing committed blob if overwrite trackFn fails
+  // put({ track }) PRESERVES pre-existing committed blob if overwrite track fails
   await alice.put({ segment: "alice", path: "existing.png" }, "v1", {
     httpMetadata: { contentType: "image/png" },
   });
   await assert.rejects(
     () =>
-      alice.putAndTrack(
+      alice.put(
         { segment: "alice", path: "existing.png" },
         "v2",
-        { httpMetadata: { contentType: "image/png" } },
-        async () => {
-          throw new Error("DB write failed");
+        {
+          httpMetadata: { contentType: "image/png" },
+          track: async () => {
+            throw new Error("DB write failed");
+          },
         },
       ),
     /DB write failed/,
@@ -482,16 +488,17 @@ test("scopedToActor, allowActiveContent, putAndTrack safe rollback, and putSidec
   assert.equal(fourm.keys.has("alice/existing.png"), true);
 
   // Artbin allows active content (.svg) and validates declared sidecars
-  const artScope = contract.openScope("artbin-files", { did: "did:plc:op" });
+  const artScope = contract.scope("artbin-files", { did: "did:plc:op" });
   const mapR = await artScope.put({ path: "maps/dust.bsp" }, "bsp");
-  const sidecarR = await artScope.putSidecar(
-    mapR.r2Key,
-    "maps/dust.artbin-bsp.json",
-    "{}",
-  );
+  const sidecarR = await artScope.put("maps/dust.artbin-bsp.json", "{}", {
+    sidecarOf: mapR.r2Key,
+  });
   assert.equal(sidecarR.r2Key, "maps/dust.artbin-bsp.json");
   await assert.rejects(
-    () => artScope.putSidecar(mapR.r2Key, "maps/dust.undeclared.txt", "bad"),
+    () =>
+      artScope.put("maps/dust.undeclared.txt", "bad", {
+        sidecarOf: mapR.r2Key,
+      }),
     OrbValidationError,
   );
 
@@ -568,8 +575,8 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
   await assert.rejects(
     () =>
       contract
-        .openScope("ref-board-media", op)
-        .putExistingKey("jack/ref/no-board.png", "x", {
+        .scope("ref-board-media", op)
+        .put("jack/ref/no-board.png", "x", {
           httpMetadata: { contentType: "image/png" },
         }),
     OrbValidationError,
@@ -579,8 +586,8 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
   await assert.rejects(
     () =>
       contract
-        .openInternalScope("plow-cameras")
-        .putExistingKey("plow/cameras/cam1/NOT-A-DATE/x.jpg", "x", {
+        .scope("plow-cameras", ORB_INTERNAL)
+        .put("plow/cameras/cam1/NOT-A-DATE/x.jpg", "x", {
           httpMetadata: { contentType: "image/jpeg" },
         }),
     OrbValidationError,
@@ -590,7 +597,7 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
   await assert.rejects(
     () =>
       contract
-        .openScope("harbour-pdfs", op)
+        .scope("harbour-pdfs", op)
         .put({ path: "movie.mp4" }, "x", {
           httpMetadata: { contentType: "video/mp4" },
         }),
@@ -599,7 +606,7 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
   await assert.rejects(
     () =>
       contract
-        .openScope("harbour-pdfs", op)
+        .scope("harbour-pdfs", op)
         .put({ path: "fake.pdf" }, "x", {
           httpMetadata: { contentType: "video/mp4" },
         }),
@@ -610,7 +617,7 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
   await assert.rejects(
     () =>
       contract
-        .openScope("fourm-media", alice)
+        .scope("fourm-media", alice)
         .put({ segment: "alice", path: "photo\u202egnp.png" }, "x", {
           httpMetadata: { contentType: "image/png" },
         }),
@@ -621,7 +628,7 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
   await assert.rejects(
     () =>
       contract
-        .openScope("fourm-media", alice)
+        .scope("fourm-media", alice)
         .put({ segment: "alice", path: "empty.png" }, "", {
           httpMetadata: { contentType: "image/png" },
         }),
@@ -629,16 +636,16 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
   );
 
   // 6. copyObject / moveObject cannot escalate .png -> .svg (allowActiveContent=false)
-  const jackScope = contract.openScope("site-media-jack", op);
+  const jackScope = contract.scope("site-media-jack", op);
   await jackScope.put({ path: "ok.png" }, "png", {
     httpMetadata: { contentType: "image/png" },
   });
   await assert.rejects(
-    () => jackScope.copyObject("jack/ok.png", "jack/evil.svg"),
+    () => jackScope.copy("jack/ok.png", "jack/evil.svg"),
     OrbValidationError,
   );
   await assert.rejects(
-    () => jackScope.moveObject("jack/ok.png", "jack/evil.html"),
+    () => jackScope.move("jack/ok.png", "jack/evil.html"),
     OrbValidationError,
   );
 
@@ -653,14 +660,14 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
 
   // 8. Omitting contentType on rule with allowedContentTypes MUST fail (P0-1)
   await assert.rejects(
-    () => contract.openScope("harbour-pdfs", op).put({ path: "doc.pdf" }, "pdfbytes"),
+    () => contract.scope("harbour-pdfs", op).put({ path: "doc.pdf" }, "pdfbytes"),
     OrbValidationError,
   );
   // Comma-smuggled MIME header rejected even when matching prefix (P0-1)
   await assert.rejects(
     () =>
       contract
-        .openScope("harbour-media", op)
+        .scope("harbour-media", op)
         .put({ segment: "images", path: "a.png" }, "png", {
           httpMetadata: { contentType: "image/png, text/html" },
         }),
@@ -670,13 +677,13 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
   // 9. Cross-actor exfiltration via copyObject / get / head / list blocked (P0-2)
   const bob = { did: "did:plc:bob", username: "bob" };
   await contract
-    .openScope("fourm-media", bob)
+    .scope("fourm-media", bob)
     .put({ segment: "bob", path: "secret.png" }, "bob-data", {
       httpMetadata: { contentType: "image/png" },
     });
-  const aliceScope = contract.openScope("fourm-media", alice);
+  const aliceScope = contract.scope("fourm-media", alice);
   await assert.rejects(
-    () => aliceScope.copyObject("bob/secret.png", "alice/stolen.png"),
+    () => aliceScope.copy("bob/secret.png", "alice/stolen.png"),
     OrbAuthError,
   );
   await assert.rejects(() => aliceScope.get("bob/secret.png"), OrbAuthError);
@@ -691,7 +698,7 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
     httpMetadata: { contentType: "text/html" },
   });
   await assert.rejects(
-    () => jackScope.copyObject("jack/legacy-html.bin", "jack/innocent.png"),
+    () => jackScope.copy("jack/legacy-html.bin", "jack/innocent.png"),
     OrbValidationError,
   );
 
@@ -770,7 +777,7 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
 
   // 15. adoptKey enforces BlobKeyShape & putSidecar requires existing parent + passive MIME (P1-5)
   await assert.rejects(
-    () => contract.openScope("ref-board-media", op).adoptKey("jack/ref/no-board.png"),
+    () => contract.scope("ref-board-media", op).resolveKey("jack/ref/no-board.png"),
     OrbValidationError,
   );
   const artbin = createMemoryBucket();
@@ -780,15 +787,19 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
     operatorDid: "did:plc:op",
     isOperator: (p) => p.isOperator === true,
   });
-  const artScope = artContract.openScope("artbin-files", op);
+  const artScope = artContract.scope("artbin-files", op);
   await assert.rejects(
-    () => artScope.putSidecar("maps/missing.bsp", "maps/missing.bsp.preview.png", "png"),
+    () =>
+      artScope.put("maps/missing.bsp.preview.png", "png", {
+        sidecarOf: "maps/missing.bsp",
+      }),
     /does not exist/,
   );
   await artScope.put({ path: "maps/real.bsp" }, "bsp");
   await assert.rejects(
     () =>
-      artScope.putSidecar("maps/real.bsp", "maps/real.bsp.preview.png", "<html>", {
+      artScope.put("maps/real.bsp.preview.png", "<html>", {
+        sidecarOf: "maps/real.bsp",
         httpMetadata: { contentType: "text/html" },
       }),
     OrbValidationError,
@@ -799,7 +810,7 @@ test("adversarial hardening: blocks shape bypasses, MIME/ext mismatch, BiDi spoo
     type: "application/pdf",
   });
   const pdfReceipt = await contract
-    .openScope("harbour-pdfs", op)
+    .scope("harbour-pdfs", op)
     .put({ path: "resume.pdf" }, pdfFile);
   assert.equal(pdfReceipt.contentType, "application/pdf");
   assert.equal(pdfReceipt.r2Key, "harbour/pdfs/resume.pdf");
@@ -899,7 +910,7 @@ test("V2 adversarial & adherence hardening: actor list prefix, leading slash, si
   const op = { did: "did:plc:op", isOp: true };
 
   // P0-1: list({ subPrefix: "alice" }) without trailing slash must NOT leak alice-admin/*
-  const aliceScope = contract.openScope("fourm-media", alice);
+  const aliceScope = contract.scope("fourm-media", alice);
   const listed = await aliceScope.list({ subPrefix: "alice" });
   assert.deepEqual(
     listed.objects.map((o) => o.key),
@@ -910,24 +921,24 @@ test("V2 adversarial & adherence hardening: actor list prefix, leading slash, si
   await assert.rejects(() => aliceScope.get("/admin/secret.png"), OrbValidationError);
   await assert.rejects(() => aliceScope.head("admin/secret.png"), OrbValidationError);
   // list({ subPrefix: "admin" }) without trailing slash blocked as child rule stem
-  const opFourmScope = contract.openScope("fourm-media", op);
+  const opFourmScope = contract.scope("fourm-media", op);
   await assert.rejects(() => opFourmScope.list({ subPrefix: "admin" }), OrbValidationError);
 
   // Carbon #1 P0: openPublicReadScope jails reads to public rule and blocks private child rule
-  const pubScope = contract.openPublicReadScope("fourm-media");
+  const pubScope = contract.scope("fourm-media", PUBLIC_READ);
   assert.ok(await pubScope.get("alice/avatar.png"));
   await assert.rejects(() => pubScope.get("admin/secret.png"), OrbValidationError);
-  assert.throws(() => contract.openPublicReadScope("fourm-admin"), OrbAuthError);
+  assert.throws(() => contract.scope("fourm-admin", PUBLIC_READ), OrbAuthError);
 
   // Carbon #1 P0: sidecars cannot bypass putSidecar via put/putExistingKey
-  const artScope = contract.openScope("artbin-files", op);
+  const artScope = contract.scope("artbin-files", op);
   await assert.rejects(
     () => artScope.put({ path: "maps/test.bsp.preview.png" }, "<html>", { httpMetadata: { contentType: "text/html" } }),
-    /putSidecar/,
+    /sidecarOf/,
   );
   await assert.rejects(
-    () => artScope.putExistingKey("maps/test.bsp.preview.png", "<html>", { httpMetadata: { contentType: "text/html" } }),
-    /putSidecar/,
+    () => artScope.put("maps/test.bsp.preview.png", "<html>", { httpMetadata: { contentType: "text/html" } }),
+    /sidecarOf/,
   );
 
   // P0-3: ReadableStream<string> encodes cleanly instead of zeroing bytes, invalid chunk rejected
@@ -995,33 +1006,33 @@ test("V2 adversarial & adherence hardening: actor list prefix, leading slash, si
 
   // P1: adoptKey enforces auth & extension allowlist
   await assert.rejects(
-    () => aliceScope.adoptKey("bob/other.png"),
+    () => aliceScope.resolveKey("bob/other.png"),
     OrbAuthError,
   );
   await assert.rejects(
-    () => aliceScope.adoptKey("alice/not-png.txt"),
+    () => aliceScope.resolveKey("alice/not-png.txt"),
     OrbValidationError,
   );
 
   // P1: timePartitioned rejects invalid calendar dates (2026-02-31)
-  const logsScope = contract.openInternalScope("telemetry-logs");
+  const logsScope = contract.scope("telemetry-logs", ORB_INTERNAL);
   await assert.rejects(
     () => logsScope.put({ partition: "2026-02-31.ndjson.gz" }, "gz"),
     OrbValidationError,
   );
   assert.equal(
-    logsScope.formatKey({ partition: "2026-02-28.ndjson.gz" }).r2Key,
+    (await logsScope.resolveKey({ partition: "2026-02-28.ndjson.gz" })).r2Key,
     "logs/2026-02-28.ndjson.gz",
   );
 
   // P1: invalid DID rejected by default
-  const badActorScope = contract.openScope("fourm-media", { did: "not-a-did", handle: "alice" });
+  const badActorScope = contract.scope("fourm-media", { did: "not-a-did", handle: "alice" });
   await assert.rejects(
     () => badActorScope.put({ segment: "alice", path: "a.png" }, "x", { httpMetadata: { contentType: "image/png" } }),
     OrbAuthError,
   );
 
   // deleteMany deletes validated keys in batch
-  await aliceScope.deleteMany(["alice/avatar.png", "alice/photo (1).png"]);
+  await aliceScope.delete(["alice/avatar.png", "alice/photo (1).png"]);
   assert.equal(await aliceScope.head("alice/avatar.png"), null);
 });

@@ -1,4 +1,5 @@
 import OrbitFormal.Types
+import HarrhyFormal.Data.Machines
 
 /-!
 # Sluggers League Data Definitions (`SluggersOrb`)
@@ -46,7 +47,7 @@ def sluggersSeasonsSpec : TableSpec :=
     tsIdent := "sluggersSeasons"
     columns :=
       [ { name := "id", sqlType := .integer }
-      , { name := "state", sqlType := .text, tsType := some "SluggersSeasonState" }
+      , { name := "state", sqlType := .text, enumValues := Data.Machines.sluggersSeasonMachine.states }
       , { name := "started_at", sqlType := .text, notNull := false }
       , { name := "ended_at", sqlType := .text, notNull := false }
       , { name := "current_drafting_user_id", sqlType := .integer, notNull := false }
@@ -213,7 +214,7 @@ def sluggersMatchesSpec : TableSpec :=
       , { name := "team_a_id", sqlType := .integer }
       , { name := "team_b_id", sqlType := .integer }
       , { name := "location_id", sqlType := .integer, notNull := false }
-      , { name := "state", sqlType := .text, tsType := some "SluggersMatchState" }
+      , { name := "state", sqlType := .text, enumValues := Data.Machines.sluggersMatchMachine.states }
       , { name := "scheduled_date", sqlType := .text, notNull := false }
       , { name := "team_a_score", sqlType := .integer, notNull := false }
       , { name := "team_b_score", sqlType := .integer, notNull := false }
@@ -279,7 +280,7 @@ def sluggersEventsSpec : TableSpec :=
     columns :=
       [ { name := "id", sqlType := .integer }
       , { name := "season_id", sqlType := .integer }
-      , { name := "event_type", sqlType := .text, tsType := some "SluggersEventType" }
+      , { name := "event_type", sqlType := .text, enumValues := ["season_state_change", "draft", "match_state_change", "trade", "trade_preferences_update", "lineup_update", "roster_edit"] }
       , { name := "actor_user_id", sqlType := .integer, notNull := false }
       , { name := "payload_json", sqlType := .text, defaultVal := some "\"{}\"" }
       , { name := "created_at", sqlType := .text }
@@ -299,7 +300,7 @@ def sluggersTradesSpec : TableSpec :=
       , { name := "week", sqlType := .integer, notNull := false }
       , { name := "from_user_id", sqlType := .integer }
       , { name := "to_user_id", sqlType := .integer, notNull := false }
-      , { name := "status", sqlType := .text, tsType := some "SluggersTradeState" }
+      , { name := "status", sqlType := .text, enumValues := Data.Machines.sluggersTradeMachine.states }
       , { name := "note", sqlType := .text, notNull := false }
       , { name := "created_at", sqlType := .text, notNull := false }
       , { name := "updated_at", sqlType := .text, notNull := false }

@@ -59,7 +59,7 @@ async function downloadDbipMmdb(
     if (!res.ok || !res.body) throw new Error(`DB-IP answered ${res.status}`);
 
     const geoScope = openInfraTelemetryGeoScope(bucket as unknown as BucketLike);
-    const validated = await geoScope.adoptKey(key);
+    const validated = await geoScope.resolveKey(key);
     const upload = await bucket.createMultipartUpload(validated.r2Key, {
       httpMetadata: { contentType: "application/octet-stream" },
       customMetadata: { month: m },

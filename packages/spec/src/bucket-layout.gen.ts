@@ -26,6 +26,39 @@ export type BucketRuleId =
   | "plow-cold-cameras"
   | "telemetry-logs"
   | "telemetry-geo";
+export type InternalBucketRuleId =
+  | "plow-positions"
+  | "plow-cameras"
+  | "plow-radar"
+  | "plow-transit"
+  | "plow-marine"
+  | "plow-cold-cameras"
+  | "telemetry-logs"
+  | "telemetry-geo";
+export type UserBucketRuleId =
+  | "site-media-jack"
+  | "site-media-steve"
+  | "site-media-rotund"
+  | "site-media-camera"
+  | "ref-board-media"
+  | "harbour-media"
+  | "harbour-pdfs"
+  | "plugin-8mb-runtime"
+  | "andrew-media"
+  | "luke-media"
+  | "fourm-media"
+  | "artbin-files"
+  | "sluggers-assets";
+export type PublicBucketRuleId =
+  | "site-media-jack"
+  | "site-media-steve"
+  | "site-media-rotund"
+  | "site-media-camera"
+  | "ref-board-media"
+  | "harbour-media"
+  | "andrew-media"
+  | "luke-media"
+  | "fourm-media";
 
 export interface BucketKeyInputByRule {
   readonly "site-media-jack": { readonly path: string };
@@ -188,10 +221,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_pages",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "jack",
-          kind: "teacmsMarkdown",
-        },
+        extractorScope: "jack",
+        extractor: "teacmsMarkdown",
+        derivesFromParentPrefix: false,
         columns: ["content", "og_image"],
         canonicalPrefix: "/asset/site/jack/",
       },
@@ -203,10 +235,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_settings",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "jack",
-          kind: "teacmsChromeJson",
-        },
+        extractorScope: "jack",
+        extractor: "teacmsChromeJson",
+        derivesFromParentPrefix: false,
         columns: ["value"],
         canonicalPrefix: "/asset/site/jack/",
       },
@@ -267,10 +298,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_pages",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "steve",
-          kind: "teacmsMarkdown",
-        },
+        extractorScope: "steve",
+        extractor: "teacmsMarkdown",
+        derivesFromParentPrefix: false,
         columns: ["content", "og_image"],
         canonicalPrefix: "/asset/site/steve/",
       },
@@ -282,10 +312,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_settings",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "steve",
-          kind: "teacmsChromeJson",
-        },
+        extractorScope: "steve",
+        extractor: "teacmsChromeJson",
+        derivesFromParentPrefix: false,
         columns: ["value"],
         canonicalPrefix: "/asset/site/steve/",
       },
@@ -346,10 +375,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_pages",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "rotund",
-          kind: "teacmsMarkdown",
-        },
+        extractorScope: "rotund",
+        extractor: "teacmsMarkdown",
+        derivesFromParentPrefix: false,
         columns: ["content", "og_image"],
         canonicalPrefix: "/asset/site/rotund/",
       },
@@ -361,10 +389,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_settings",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "rotund",
-          kind: "teacmsChromeJson",
-        },
+        extractorScope: "rotund",
+        extractor: "teacmsChromeJson",
+        derivesFromParentPrefix: false,
         columns: ["value"],
         canonicalPrefix: "/asset/site/rotund/",
       },
@@ -425,10 +452,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_pages",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "camera",
-          kind: "teacmsMarkdown",
-        },
+        extractorScope: "camera",
+        extractor: "teacmsMarkdown",
+        derivesFromParentPrefix: false,
         columns: ["content", "og_image"],
         canonicalPrefix: "/asset/site/camera/",
       },
@@ -440,10 +466,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_settings",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "camera",
-          kind: "teacmsChromeJson",
-        },
+        extractorScope: "camera",
+        extractor: "teacmsChromeJson",
+        derivesFromParentPrefix: false,
         columns: ["value"],
         canonicalPrefix: "/asset/site/camera/",
       },
@@ -513,10 +538,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "ref_nodes",
         orbNodeId: "do:RefBoardOrbObject",
         forbiddenLegacyPrefixes: ["/asset/ref/", "/previews/"],
-        extractor: {
-          siteId: "jack",
-          kind: "refBoardUrls",
-        },
+        extractorScope: "jack",
+        extractor: "refBoardUrls",
+        derivesFromParentPrefix: true,
         columns: ["file", "background", "text", "url"],
         canonicalPrefix: "/asset/site/jack/ref/",
       },
@@ -528,10 +552,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "ref_link_previews",
         orbNodeId: "do:RefBoardOrbObject",
         forbiddenLegacyPrefixes: ["/asset/ref/", "/previews/"],
-        extractor: {
-          siteId: "jack",
-          kind: "refBoardUrls",
-        },
+        extractorScope: "jack",
+        extractor: "refBoardUrls",
+        derivesFromParentPrefix: true,
         columns: ["image_url"],
         canonicalPrefix: "/asset/site/jack/ref/",
       },
@@ -757,10 +780,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_pages",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "andrew",
-          kind: "teacmsMarkdown",
-        },
+        extractorScope: "andrew",
+        extractor: "teacmsMarkdown",
+        derivesFromParentPrefix: false,
         columns: ["content", "og_image"],
         canonicalPrefix: "/asset/site/andrew/",
       },
@@ -772,10 +794,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_settings",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "andrew",
-          kind: "teacmsChromeJson",
-        },
+        extractorScope: "andrew",
+        extractor: "teacmsChromeJson",
+        derivesFromParentPrefix: false,
         columns: ["value"],
         canonicalPrefix: "/asset/site/andrew/",
       },
@@ -836,10 +857,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_pages",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "luke",
-          kind: "teacmsMarkdown",
-        },
+        extractorScope: "luke",
+        extractor: "teacmsMarkdown",
+        derivesFromParentPrefix: false,
         columns: ["content", "og_image"],
         canonicalPrefix: "/asset/site/luke/",
       },
@@ -851,10 +871,9 @@ export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = [
         tableName: "site_settings",
         orbNodeId: "do:SiteOrbObject",
         forbiddenLegacyPrefixes: ["/asset/", "/previews/"],
-        extractor: {
-          siteId: "luke",
-          kind: "teacmsChromeJson",
-        },
+        extractorScope: "luke",
+        extractor: "teacmsChromeJson",
+        derivesFromParentPrefix: false,
         columns: ["value"],
         canonicalPrefix: "/asset/site/luke/",
       },

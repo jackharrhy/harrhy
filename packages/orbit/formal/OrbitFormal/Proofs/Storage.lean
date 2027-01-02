@@ -59,7 +59,7 @@ theorem apply_invert_key_transform
   | identity =>
     rfl
   | rewritePrefix fromP toP =>
-    simp only [keyTransformValidForPrefix, isStringPrefix, Bool.and_eq_true] at hValid
+    simp only [keyTransformValidForPrefix, Bool.and_eq_true] at hValid
     have hToInK : toP.toList.isPrefixOf k = true :=
       list_isPrefixOf_trans hValid.2 hInPrefix
     simp only [invertKeyTransformChars, hToInK, ↓reduceIte]

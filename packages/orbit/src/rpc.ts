@@ -47,11 +47,13 @@ export function createOperatorAuthorize(
   };
 }
 
-export class OrbUnknownOperationError extends Error {
+import { OrbError } from "./types.ts";
+
+export class OrbUnknownOperationError extends OrbError {
   readonly op: string;
 
   constructor(op: string) {
-    super(`Unknown operation: ${op}`);
+    super("unknown_operation", `Unknown operation: ${op}`, { status: 404 });
     this.name = "OrbUnknownOperationError";
     this.op = op;
   }

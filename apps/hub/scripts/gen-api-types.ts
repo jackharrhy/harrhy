@@ -94,7 +94,16 @@ function stripOptionalUndefined(source: string): string {
 }
 
 function cleanTypeSyntax(typeExpr: string): string {
-  const withRecords = typeExpr.replace(
+  const withoutStorageBrands = typeExpr
+    .replace(
+      /\(\s*string\s*&\s*\{\s*(?:readonly\s+)?__orbitStorageDbValueRule:\s*[^}]+\}\s*\)/g,
+      "string",
+    )
+    .replace(
+      /\bstring\s*&\s*\{\s*(?:readonly\s+)?__orbitStorageDbValueRule:\s*[^}]+\}/g,
+      "string",
+    );
+  const withRecords = withoutStorageBrands.replace(
     /\{\s*\[[A-Za-z_$][A-Za-z0-9_$]*:\s*string\]:\s*unknown;\s*\}/g,
     "Record<string, unknown>",
   );
@@ -503,14 +512,14 @@ function main() {
       "",
       ...exportedDecls,
       "",
-      "type WireJson<T> = T extends",
-      "  | string",
-      "  | number",
-      "  | boolean",
-      "  | bigint",
-      "  | null",
-      "  | undefined",
-      "  ? T",
+      "type WireJson<T> = T extends string",
+      "  ? string extends T",
+      "    ? string",
+      "    : T extends { readonly __orbitStorageDbValueRule: string }",
+      "      ? string",
+      "      : T",
+      "  : T extends number | boolean | bigint | null | undefined",
+      "    ? T",
       "  : T extends ArrayBuffer",
       "    ? ArrayBuffer",
       "    : T extends readonly unknown[]",

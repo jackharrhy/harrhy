@@ -59,7 +59,10 @@ function renderTableDetail(table: IrTableSpec): string {
     if (!isPk && col.notNull) flags.push("NOT NULL");
     const flagStr = flags.length === 0 ? "nullable" : flags.join(", ");
     const defStr = col.defaultVal !== null ? `\`${col.defaultVal}\`` : "—";
-    const tsStr = col.tsType ? ` (\`${col.tsType}\`)` : "";
+    const tsStr =
+      col.enumValues && col.enumValues.length > 0
+        ? ` (${col.enumValues.map((v) => `\`${v}\``).join(" | ")})`
+        : "";
     return `| \`${col.name}\` | \`${sqlTypeLabel(col.sqlType)}\`${tsStr} | ${flagStr} | ${defStr} |`;
   });
   const pkLine = table.pk.map((c) => `\`${c}\``).join(", ");
@@ -195,10 +198,13 @@ export function emitTopologyMarkdown(
     );
   }
 
-  const machineSections = ir.machines.map(
-    (m) =>
-      `### ${m.name}\n\n- **Owning Orb:** \`${m.ownerOrb}\`\n- **Governs:** \`${m.governsTable}\`\n- **Initial State:** \`${m.initialState}\`\n\n\`\`\`mermaid\n${renderMachineMermaid(m)}\n\`\`\``,
-  );
+  const machineSections = ir.machines.map((m) => {
+    const governsStr =
+      m.governs.length > 0
+        ? m.governs.map((g) => `\`${g.table}.${g.column}\``).join(", ")
+        : "_logical lifecycle_";
+    return `### ${m.name}\n\n- **Owning Orb:** \`${m.ownerOrb}\`\n- **Governs:** ${governsStr}\n- **Initial State:** \`${m.initialState}\`\n\n\`\`\`mermaid\n${renderMachineMermaid(m)}\n\`\`\``;
+  });
 
   const operationSections = ir.operations.map((cat, idx) => {
     const rows = cat.mutations.map((op) => {

@@ -2992,7 +2992,7 @@ export function createTelemetryStore<TPrincipal = unknown>(
 
     const receipt = await openInfraTelemetryLogsScope(
       options.bucket as unknown as BucketLike,
-    ).putExistingKey(key, body, {
+    ).put(key, body, {
       httpMetadata: {
         contentType: "application/x-ndjson; charset=utf-8",
         ...(compressed ? { contentEncoding: "gzip" } : {}),

@@ -1,4 +1,5 @@
 import OrbitFormal.Types
+import HarrhyFormal.Data.Machines
 
 /-!
 # Where the Plow Data Definitions (`PlowSourceOrb` × N + singleton `PlowOrb`)
@@ -47,7 +48,7 @@ def sourceStateSpec : TableSpec :=
     tsIdent := "plowSourceState"
     columns :=
       [ { name := "source_id", sqlType := .text }
-      , { name := "health_state", sqlType := .text, tsType := some "PlowSourceHealthState" }
+      , { name := "health_state", sqlType := .text, enumValues := Data.Machines.plowSourceHealthMachine.states }
       , { name := "consecutive_failures", sqlType := .integer, defaultVal := some "0" }
       , { name := "last_polled_at", sqlType := .integer, notNull := false }
       , { name := "last_success_at", sqlType := .integer, notNull := false }
@@ -99,7 +100,7 @@ def subscribersSpec : TableSpec :=
       [ { name := "subscriber_id", sqlType := .text }
       , { name := "email", sqlType := .text }
       , { name := "display_name", sqlType := .text, notNull := false }
-      , { name := "subscriber_state", sqlType := .text, tsType := some "PlowSubscriberState" }
+      , { name := "subscriber_state", sqlType := .text, enumValues := Data.Machines.plowSubscriberMachine.states }
       , { name := "wants_plow_alerts", sqlType := .integer, defaultVal := some "1" }
       , { name := "wants_projects", sqlType := .integer, defaultVal := some "0" }
       , { name := "wants_siliconharbour", sqlType := .integer, defaultVal := some "0" }
@@ -127,7 +128,7 @@ def campaignsSpec : TableSpec :=
       [ { name := "campaign_id", sqlType := .text }
       , { name := "campaign_subject", sqlType := .text }
       , { name := "campaign_body", sqlType := .text }
-      , { name := "campaign_state", sqlType := .text, tsType := some "PlowCampaignState" }
+      , { name := "campaign_state", sqlType := .text, enumValues := Data.Machines.plowCampaignMachine.states }
       , { name := "nightmail_campaign_id", sqlType := .text, notNull := false }
       , { name := "recipient_count", sqlType := .integer, notNull := false }
       , { name := "last_error", sqlType := .text, notNull := false }

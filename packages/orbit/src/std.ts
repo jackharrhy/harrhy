@@ -188,3 +188,11 @@ const utf8Encoder = new TextEncoder();
 export function timingSafeEqualString(a: string, b: string): boolean {
   return timingSafeEqualBytes(utf8Encoder.encode(a), utf8Encoder.encode(b));
 }
+
+/**
+ * Escapes SQLite `LIKE` wildcard characters (`\`, `%`, `_`) so user input is
+ * matched literally when paired with `ESCAPE '\'`.
+ */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}

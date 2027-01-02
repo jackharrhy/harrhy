@@ -1,3 +1,4 @@
+import { z } from "zod";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -14,7 +15,6 @@ import {
   OrbValidationError,
   runOrbRpcEnvelope,
   watch,
-  z,
   type OrbEphemeralEntry,
   type OrbRole,
   type OrbSessionApi,

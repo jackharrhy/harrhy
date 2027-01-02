@@ -384,19 +384,18 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
           ? await (() => {
               const rest = safeName.slice("ref/".length);
               const slash = rest.indexOf("/");
-              return storage.openScope("ref-board-media", principal).putAndTrack(
+              return storage.scope("ref-board-media", principal).put(
                 {
                   segment: slash === -1 ? rest : rest.slice(0, slash),
                   path: slash === -1 ? "" : rest.slice(slash + 1),
                 },
                 bytes,
-                putOpts,
-                registerAsset,
+                { ...putOpts, track: registerAsset },
               );
             })()
           : await storage
-              .openScope(siteMediaRuleId(siteId), principal)
-              .putAndTrack({ path: safeName }, bytes, putOpts, registerAsset);
+              .scope(siteMediaRuleId(siteId), principal)
+              .put({ path: safeName }, bytes, { ...putOpts, track: registerAsset });
         const url = receipt.publicUrl ?? buildSiteAssetUrl(siteId, safeName);
         return {
           ok: true,
@@ -479,13 +478,13 @@ export function buildTeaCmsDeps(hub: HubContext): TeaCmsRouterDeps {
         const importStorage = createHubStorageContract(hub.env, {
           bucketOverrides: { [importBucketName]: bucket },
         });
-        const importScope = importStorage.openScope(
+        const importScope = importStorage.scope(
           siteId === "jack" && safeName.startsWith("ref/")
             ? "ref-board-media"
             : siteMediaRuleId(siteId),
           { did: operatorActor.did, isOperator: true },
         );
-        await importScope.putExistingKey(r2Key, bytes, {
+        await importScope.put(r2Key, bytes, {
           httpMetadata: { contentType },
         });
         await hub.sites.callRpc(siteId, operatorActor, "registerAsset", {

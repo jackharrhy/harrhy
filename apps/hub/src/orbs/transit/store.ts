@@ -458,7 +458,7 @@ export async function createTransitStore(
       const receipt = await createSingleBucketInternalScope(
         "plow-transit",
         bucket as unknown as BucketLike,
-      ).putExistingKey(key, await gzipNdjson(merged), {
+      ).put(key, await gzipNdjson(merged), {
         httpMetadata: { contentType: "application/x-ndjson" },
       });
       db.insert(busArchives)
@@ -529,7 +529,7 @@ export async function createTransitStore(
       const receipt = await createSingleBucketInternalScope(
         "plow-transit",
         bucket as unknown as BucketLike,
-      ).putExistingKey(key, await gzipNdjson(merged), {
+      ).put(key, await gzipNdjson(merged), {
         httpMetadata: { contentType: "application/x-ndjson" },
       });
       db.insert(busArchives)

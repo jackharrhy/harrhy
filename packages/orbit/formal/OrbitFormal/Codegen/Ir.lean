@@ -50,11 +50,11 @@ instance : ToJson Cardinality where
 instance : ToJson ColumnSpec where
   toJson c := Json.mkObj
     [ ("name", toJson c.name), ("sqlType", toJson c.sqlType), ("notNull", toJson c.notNull)
-    , ("defaultVal", toJson c.defaultVal), ("tsType", toJson c.tsType)
+    , ("defaultVal", toJson c.defaultVal)
     , ("enumValues", toJson c.enumValues), ("notBlank", toJson c.notBlank) ]
 
 instance : ToJson IndexSpec where
-  toJson i := Json.mkObj [("name", toJson i.name), ("columns", toJson i.columns)]
+  toJson i := Json.mkObj [("name", toJson i.name), ("columns", toJson i.columns), ("unique", toJson i.unique)]
 
 instance : ToJson TableSpec where
   toJson t := Json.mkObj
@@ -91,7 +91,8 @@ instance : ToJson Transition where
 instance : ToJson MachineSpec where
   toJson m := Json.mkObj
     [ ("name", toJson m.name), ("tsPrefix", toJson m.tsPrefix), ("ownerOrb", toJson m.ownerOrb)
-    , ("governsTable", toJson m.governsTable), ("initialState", toJson m.initialState)
+    , ("governs", Json.arr (m.governs.map fun (t, c) => Json.mkObj [("table", toJson t), ("column", toJson c)]).toArray)
+    , ("initialState", toJson m.initialState)
     , ("states", toJson m.states), ("events", toJson m.events), ("transitions", toJson m.transitions) ]
 
 instance : ToJson OwnerTupleSpec where
@@ -223,18 +224,14 @@ instance : ToJson BlobOwnership where
         , ("coldBucket", toJson coldBucket) ]
     | .staticAssets => Json.mkObj [("kind", "staticAssets")]
 
-instance : ToJson ContentExtractor where
-  toJson
-    | .teacmsMarkdown siteId => Json.mkObj [("kind", "teacmsMarkdown"), ("siteId", toJson siteId)]
-    | .teacmsChromeJson siteId => Json.mkObj [("kind", "teacmsChromeJson"), ("siteId", toJson siteId)]
-    | .refBoardUrls siteId => Json.mkObj [("kind", "refBoardUrls"), ("siteId", toJson siteId)]
-
 instance : ToJson ContentUrlRule where
   toJson cr := Json.mkObj
     [ ("orbNodeId", toJson cr.orbNodeId), ("target", toJson cr.target)
     , ("tableName", toJson cr.tableName), ("columns", toJson cr.columns)
-    , ("extractor", toJson cr.extractor), ("canonicalPrefix", toJson cr.canonicalPrefix)
-    , ("forbiddenLegacyPrefixes", toJson cr.forbiddenLegacyPrefixes) ]
+    , ("extractor", toJson cr.extractor), ("extractorScope", toJson cr.extractorScope)
+    , ("canonicalPrefix", toJson cr.canonicalPrefix)
+    , ("forbiddenLegacyPrefixes", toJson cr.forbiddenLegacyPrefixes)
+    , ("derivesFromParentPrefix", toJson cr.derivesFromParentPrefix) ]
 
 instance : ToJson CapabilityTarget where
   toJson
@@ -267,11 +264,12 @@ instance : ToJson BucketPrefixSpec where
     , ("prefix", toJson bp.keyPrefix), ("parentRuleId", toJson bp.parentRuleId)
     , ("ownership", toJson bp.ownership), ("contentRules", toJson bp.contentRules)
     , ("graceHours", toJson bp.graceHours), ("auditSchedule", toJson bp.auditSchedule.label)
-    , ("writePolicy", toJson bp.writePolicy), ("readPolicy", toJson bp.readPolicy.label)
-    , ("keyShape", toJson bp.keyShape), ("publicUrlPrefix", toJson bp.publicUrlPrefix)
-    , ("allowActiveContent", toJson bp.allowActiveContent)
+    , ("writePolicy", toJson bp.writePolicy), ("readPolicy", toJson bp.exposure.readPolicyLabel)
+    , ("keyShape", toJson bp.keyShape), ("publicUrlPrefix", toJson bp.exposure.publicUrlPrefix)
+    , ("allowActiveContent", toJson bp.contentPolicy.allowActiveContent)
     , ("maxBytes", toJson bp.maxBytes), ("immutable", toJson bp.immutable)
-    , ("allowedContentTypes", toJson bp.allowedContentTypes), ("allowedExtensions", toJson bp.allowedExtensions) ]
+    , ("allowedContentTypes", toJson bp.contentPolicy.allowedContentTypes)
+    , ("allowedExtensions", toJson bp.contentPolicy.allowedExtensions) ]
 
 private def tupleToJson (t : Tuple) : Json :=
   Json.mkObj <|

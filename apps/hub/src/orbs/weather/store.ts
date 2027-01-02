@@ -247,7 +247,7 @@ export async function createWeatherStore(
         const receipt = await createSingleBucketInternalScope(
           "plow-radar",
           bucket as unknown as BucketLike,
-        ).putExistingKey(key, body, {
+        ).put(key, body, {
           httpMetadata: { contentType: "image/png" },
         });
         db.insert(weatherFrames)

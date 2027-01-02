@@ -19,19 +19,37 @@ def allWritesOwned (ownedTables : List TableSpec) (ops : List MutationSpec) : Bo
   let names := ownedTables.map (·.name)
   ops.all fun op => op.writes.all fun w => names.contains w.tableName
 
-/-- Every non-append-only table must be written by at least one mutation (no orphan tables). -/
-def allMutableTablesCovered (ownedTables : List TableSpec) (appendOnlyNames : List String)
-    (ops : List MutationSpec) : Bool :=
+/-- Every non-append-only table must be written by at least one mutation (no orphan tables).
+    Derived directly from `TableSpec.appendOnly`. -/
+def allMutableTablesCovered (ownedTables : List TableSpec) (ops : List MutationSpec) : Bool :=
   let written := ops.flatMap fun op => op.writes.map (·.tableName)
   ownedTables.all fun t =>
-    appendOnlyNames.contains t.name || written.contains t.name
+    t.appendOnly || written.contains t.name
 
-/-- No mutation may directly `update` or `delete` an append-only table (such as `orbit_audit_log`). -/
-def tableIsAppendOnly (tableName : String) (ops : List MutationSpec) : Bool :=
+/-- Every table marked `appendOnly := true` in `ownedTables` is universally protected:
+    no mutation may `update`/`delete` it in `writes`, nor target it with `.upsert`/`.delete` `OpKind`. -/
+def allAppendOnlyTablesRespected (ownedTables : List TableSpec) (ops : List MutationSpec) : Bool :=
+  let appendOnlyNames := (ownedTables.filter (·.appendOnly)).map (·.name)
   ops.all fun op =>
-    op.writes.all fun w =>
-      w.tableName != tableName ||
-      (!w.effects.contains .update && !w.effects.contains .delete)
+    (op.writes.all fun w =>
+      !appendOnlyNames.contains w.tableName ||
+      (!w.effects.contains .update && !w.effects.contains .delete)) &&
+    (match op.kind with
+     | .upsert tableName _ _ => !appendOnlyNames.contains tableName
+     | .delete tableName _ => !appendOnlyNames.contains tableName
+     | .custom => true)
+
+/-- Every `(tableName, colName)` declared in `MachineSpec.governs` must exist in `ownedTables`
+    with `col.enumValues == machine.states`. -/
+def machinesGovernValidColumns (ownedTables : List TableSpec) (machines : List MachineSpec) : Bool :=
+  machines.all fun m =>
+    m.governs.all fun (tblName, colName) =>
+      match ownedTables.find? (·.name == tblName) with
+      | none => false
+      | some tbl =>
+        match tbl.columns.find? (·.name == colName) with
+        | none => false
+        | some col => col.enumValues == m.states
 
 /-- Every mutation in the catalog must emit an audit log entry. -/
 def allMutationsAudited (ops : List MutationSpec) : Bool :=

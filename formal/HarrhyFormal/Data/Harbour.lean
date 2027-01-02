@@ -1,4 +1,5 @@
 import OrbitFormal.Types
+import HarrhyFormal.Data.Machines
 
 /-!
 # `HarbourOrb` Data Definitions (14 Tables, 17 Enforced FKs, Zanzibar ReBAC Model)
@@ -48,7 +49,7 @@ def tableSpecs : List TableSpec :=
         , { name := "workplace_type", sqlType := .text, notNull := false }
         , { name := "department", sqlType := .text, notNull := false }
         , { name := "pdf_r2_key", sqlType := .text, notNull := false }
-        , { name := "job_status", sqlType := .text }
+        , { name := "job_status", sqlType := .text, enumValues := Data.Machines.harbourJobMachine.states }
         , { name := "posted_at", sqlType := .integer }
         , { name := "expires_at", sqlType := .integer, notNull := false }
         , { name := "archived_at", sqlType := .integer, notNull := false }
