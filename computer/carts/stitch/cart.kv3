@@ -10,5 +10,5 @@
     uses = ["host.input", "host.display", "host.surface", "vector", "host.audio", "ripple", "kv3"]
 
     sources = ["stitch_panes.c", "stitch_panes.h", "stitch_stage_b.h",
-               "entry.odin", "rack.kv3", "song.kv3", "vcv.kv3", "prism.kv3", "playground.kv3", "live.kv3", "projection.kv3", "ensemble.kv3", "workshop.kv3", "sampled.kv3", "arcade.kv3", "pocket.kv3", "studio.kv3", "finishes.kv3"]
+               "entry.odin", "rack.kv3", "song.kv3", "vcv.kv3", "prism.kv3", "playground.kv3", "live.kv3", "projection.kv3", "ensemble.kv3", "workshop.kv3", "sampled.kv3", "arcade.kv3", "pitlane.kv3", "pocket.kv3", "studio.kv3", "finishes.kv3"]
 }

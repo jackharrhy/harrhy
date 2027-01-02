@@ -2562,12 +2562,19 @@ fb_i32 fe_tx_validate_features(const fb_u8 *p, fb_u32 n, fb_u32 features, fb_u32
                         return FE_ERR_INVALID;
             }
             if (!mesh_samples) attachment = state;
-            if ((state == 0) != (attachment == 0)) return FE_ERR_INVALID;
+            /* A depth prepass can mix explicit and implicit raster state only
+               when both name identical default scene attachments and clears. */
+            if ((state == 0) != (attachment == 0)) {
+                const fb_u8 *explicit_state = state ? state : attachment;
+                if (batches || colors || explicit_state[0] != FE_DEPTH_D32 || explicit_state[21] ||
+                    fb_rd_u32(explicit_state+24) != 0x3f800000U || fb_rd_u32(explicit_state+44) != 0xff000000U)
+                    return FE_ERR_INVALID;
+            }
             if (state) {
                 if (!mesh_program || (view.u[2] & (FE_DRAW_BLEND_MASK | FE_DRAW_PROGRAM_1)) ||
-                    state[0] != attachment[0] || state[21] != attachment[21] ||
+                    (attachment && (state[0] != attachment[0] || state[21] != attachment[21] ||
                     fb_rd_u32(state+24) != fb_rd_u32(attachment+24) ||
-                    fb_rd_u32(state+44) != fb_rd_u32(attachment+44)) return FE_ERR_INVALID;
+                    fb_rd_u32(state+44) != fb_rd_u32(attachment+44)))) return FE_ERR_INVALID;
                 state = 0;
             }
             /* Fixed pipelines interpolate at pixel centre. Programmable

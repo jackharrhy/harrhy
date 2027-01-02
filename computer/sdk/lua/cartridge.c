@@ -103,7 +103,7 @@ int cj_frame(Game *g,Cmd *out,int cap,uint32_t *value,float t,float x,float y,in
 }
 #ifdef __wasm__
 /* There are no file descriptors or teardown handlers in a cartridge. */
-void abort(void) { __builtin_trap(); }
+__attribute__((weak)) void abort(void) { __builtin_trap(); }
 #endif
 #ifdef __wasm__
 /* Single-thread guest. A libc lock must never block the host's event loop. */
@@ -112,3 +112,4 @@ int __wrap___wasi_poll_oneoff(void *p,void *w,int val,void *priv) {
     __builtin_trap();
 }
 #endif
+#include "../../core/lua/controller.h"

@@ -207,7 +207,7 @@ publish_scene_lights :: proc(r: draw.Ring, cam: ^draw.Camera, aspect: f32) -> bo
     scene_lights.passes = irradiance.light_passes(&index)
     irradiance.emit_shapes(&index, shapes, frustum, w, cluster_offset, grid)
     shadows_on := shadow_atlas.ready && lens.shadows
-    pcf_taps := u32(4)
+    pcf_taps := u32(shadow_filter)
     cfg: u32 = (u32(shadows_on)) | (pcf_taps << 8) |
                (u32(grid.x) << 12) | (u32(grid.y) << 20)
     w[0] = count
@@ -230,6 +230,8 @@ publish_scene_lights :: proc(r: draw.Ring, cam: ^draw.Camera, aspect: f32) -> bo
     put_vec4_words(w, 40, {f32(PROBE_RES_Y), f32(PROBE_RES_Z), f32(REFL_MIPS - 1), simple_env_maps})
     w[44], w[45], w[46], w[47] = refl_offset, refl_count, scene_lights.sun_index, extra
     w[31] = shadow_view if shadow_view<6 else 0
+    if grain_table >= 2 { w[7] = 16 }
+    if probe_flat >= 1 { w[7] = 9+u32(probe_flat) }
 
     // Write light array.
     for i in u32(0)..<count {

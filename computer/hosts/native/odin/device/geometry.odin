@@ -12,6 +12,7 @@ Mesh :: struct {
 @(private)
 Batch :: struct {
     stream, indirect: w.Buffer,
+    command_offset: u32,
     params, instances, bytes: u64,
     shadow: Bindings,
     program: int,
@@ -49,10 +50,11 @@ drop_batch :: proc(b: ^Batch, repaint := false, reuse := false) {
         upload = nil
     }
     // A resize replays the last indirect arguments without running compute again.
+    offset := b.command_offset if repaint else u32(0)
     saved := b.indirect if repaint else nil
     if !repaint && b.indirect != nil { w.BufferRelease(b.indirect) }
     if b.stream != nil { w.BufferRelease(b.stream) }
-    b^ = {indirect=saved, upload=upload, cached=cached, shadow=shadow}
+    b^ = {indirect=saved,command_offset=offset, upload=upload, cached=cached, shadow=shadow}
 }
 
 close_geometry :: proc(geo: ^Geometry) {
@@ -138,7 +140,7 @@ prepare_batch :: proc(b: ^Batch, d: ^Device, p: ^Programs, r: ^Resources, enc: w
         })
         if group==nil { return false }
     }
-    if !repaint && custom && draw.run.indirect {
+    if !repaint && custom && draw.run.indirect && b.indirect == nil {
         limit := m.vertex_count if m.vertex_count!=0 else max(u32)
         b.indirect = prepare_indirect(r,d,enc,&draw.run,draw.instance_count,m.index_count,limit)
         if b.indirect==nil { return false }
@@ -279,6 +281,7 @@ prepare_meshes :: proc(geo: ^Geometry, r: ^Resources, d: ^Device, p: ^Programs, 
             w.BufferUnmap(stage)
             w.CommandEncoderCopyBufferToBuffer(enc,stage,0,stream,0,total)
         }
+        if !repaint && !validate_counts(geo,r,d,enc,geo.batches[first:geo.cursor],draws[start:][:geo.cursor-first]) { return false }
         for &b in geo.batches[first:geo.cursor] {
             w.BufferAddRef(stream)
             b.stream = stream

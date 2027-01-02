@@ -2,6 +2,7 @@
 // presentation. The board still gets one event on every committed tick.
 package simulation
 
+import cfg "direct:cart/config"
 import "computer:draw"
 import fe "computer:posix"
 
@@ -131,6 +132,9 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
         replication.bound = true
         replication.journal = err == .None
     }
+    if workspace_rig.inspect!=nil && !replication.journal && workspace.focus!=0 {
+        local_control(h)
+    }
     sample_board(h)
     if replication.receive != nil && !replication.receive(h) { return .Invalid }
     // Keep local review tools in sync with the session. Only the authority
@@ -178,9 +182,14 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
     if !bind_workspace_rig(screen) {return .Overflow}
     // A live scene can supply current, camera-independent instances even
     // when a focused desktop replaces the entire first-person view.
+    previous_group:=group_set.bounds
+    group_set.count=0
+    group_set.bounds={}
     if workspace_rig.prepare!=nil {
         optics_count=0
         if !workspace_rig.prepare(r,screen) {return .Overflow}
+        if previous_group.half!={} && previous_group!=group_set.bounds {shadow_touch(previous_group)}
+        if group_set.count!=0 {shadow_touch(group_set.bounds)}
         optics_ready=true
     }
     prior_panel,prior_width,prior_height,prior_focus:=session.panel,session.panel_w,session.panel_h,session.using_screen
@@ -232,7 +241,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
         if !device_audio { return frame_sound(h,r,elapsed,&cam,upload[:]) }
         return .None
     }
-    if session.using_screen && rig_active && !optics_camera_pass(r,v) {return .Overflow}
+    if session.using_screen && rig_active && !optics_camera_pass(r,v,nil) {return .Overflow}
     if !session.using_screen {
         if !collect_scene_lights(v) { return .No_Memory }
         previous := sun_cache
@@ -247,7 +256,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
         }
         build_sheet_arrays(r) or_return
         step_radiosity(r, v) or_return
-        if !optics_camera_pass(r, v) { return .Overflow }
+        if !optics_camera_pass(r,v,&cam) { return .Overflow }
         if !render_shadow_atlas(r, v, &cam) { return .Overflow }
         update_irradiance_vol(r, v, cam.pos) or_return
         update_spill(r, v) or_return
@@ -265,6 +274,7 @@ fe_cart_frame :: proc "c" (h: fe.Host, rx: [^]u8, n, elapsed: u32, r: draw.Ring)
 
     overlay := picker.id==0 && !session.editing && !drawer.open && hud != 0
     optics_recording = recording
+    if !session.using_screen && group_set.count!=0 && !group_draw(r,0,0,group_set.mesh,cfg.GROUPED_PROGRAM,scene_options({})) {return .Overflow}
     if !session.using_screen && !hooks.draw(r,&cam,overlay) { return .Overflow }
     optics_recording = false
     if workspace_rig.prepare==nil && !optics_save() { return .Overflow }

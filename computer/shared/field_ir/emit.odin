@@ -49,7 +49,22 @@ emit :: proc(rows:[]Row,roots:[]int,live:bool,baked:=false,controls:^[dynamic]in
     refs:=make([]string,len(rows))
     ids:=make(map[string]string)
     s:strings.Builder
-    if specialize!=nil { specialize(rows,nodes,refs,&s) }
+    if specialize!=nil {
+        specialize(rows,nodes,refs,&s)
+        // A baked root cuts off its producer chain. Other uses of a shared
+        // producer keep it live, regardless of socket traversal order.
+        needed:=make([]bool,len(rows))
+        for root in roots { needed[root]=true }
+        #reverse for i in nodes {
+            if !needed[i] || refs[i]!="" { continue }
+            for child in rows[i][1:4] { needed[child]=true }
+        }
+        n:=0
+        for i in nodes {
+            if needed[i] { nodes[n]=i; n+=1 }
+        }
+        nodes=nodes[:n]
+    }
     for i in nodes {
         if refs[i]!="" { continue }
         r:=rows[i]

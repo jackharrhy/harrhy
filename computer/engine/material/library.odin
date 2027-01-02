@@ -28,6 +28,7 @@ Finish :: struct {
 
 Coating :: struct {
 	plies, recipe: byte,
+	metal_rough: bool,
 	scale:    f32,
 	pbr:      [4]byte,
 	detail:   [3]byte,
@@ -176,7 +177,7 @@ definition :: proc(chain: []kv3.Document, root, key: string, images, maps: ^[dyn
 		}
 		if i < 4 { c.pbr[i] = unorm(x, ch.limit) } else { c.detail[i-4] = unorm(x, ch.limit) }
 	}
-	textures :: [?]string{"albedo", "normal", "roughness", "emissive"}
+	textures :: [?]string{"albedo", "normal", "roughness", "emissive", "metallic"}
 	for name, j in textures {
 		n := property(chain, "textures", name)
 		if n == nil { continue }
@@ -187,7 +188,13 @@ definition :: proc(chain: []kv3.Document, root, key: string, images, maps: ^[dyn
 		if err := valid_path(path); err != "" {
 			return {}, {}, fmt.aprintf("%s: %s", key, err) if j == 0 else err
 		}
-		if j == 0 { f.tile = intern(images, path) } else { c.maps[j-1] = intern(maps, path) }
+		if j == 4 {
+            if c.maps[2] != 0 || c.maps[1] == 0 || c.emissive[3] != 0 || f.tile == 0 {
+                return {},{},fmt.aprintf("%s: metallic map requires albedo and roughness without emission",key)
+            }
+            c.maps[2] = intern(maps,path)
+            c.metal_rough = true
+        } else if j == 0 { f.tile = intern(images, path) } else { c.maps[j-1] = intern(maps, path) }
 	}
 	if n := property(chain,"detail","recipe"); n != nil {
 		if n.kind != .String || f.tile != 0 || c.maps != {} || c.plies != 0 {

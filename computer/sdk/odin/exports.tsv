@@ -20,6 +20,7 @@ public	shared:studio	shared/studio
 public	computer:assets	-
 public	computer:audio	sdk/odin/audio
 public	computer:canvas	sdk/odin/canvas
+public	computer:controller	sdk/odin/controller
 public	computer:controls	sdk/odin/controls
 public	computer:checkpoint	sdk/odin/checkpoint
 public	computer:luacart	sdk/odin/luacart

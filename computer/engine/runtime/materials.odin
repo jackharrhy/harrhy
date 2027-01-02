@@ -39,6 +39,8 @@ Assets :: struct {
     sheet_array_side: [cfg.ROOM_TILES]u32,
     sheet_array_layers: [cfg.ROOM_TILES]u32,
     fallbacks_ready, finish_cached: bool,
+    stock_header: bool,
+    cache_height: u32,
     model_wear_live, wear_staging: bool,
     grade, prints: u32,
     room_slots, retiring: int,
@@ -300,7 +302,12 @@ sheet_array_layout :: proc(w, h: u32) -> (layers: u32, ok: bool) {
 
 @(private="file")
 queue_sheet_array :: proc(i, w, h: u32) {
-    if i+1 == cfg.ROOM_TILES { assets.finish_cached = false }
+    if i+1 == cfg.ROOM_TILES {
+        assets.finish_cached = false
+        // An unmapped sheet has just the header and one white layer.
+        // Its width is the number of materials, often not a power of two.
+        assets.stock_header = w > 0 && w <= 1024 && (h == 5+w+2 || (sheet_array_layout(w,h) or_else 0) == 1)
+    }
     if cfg.sheet_blocks[i].side!=0 { return }
     layers, ok := sheet_array_layout(w, h)
     assets.sheet_array_ready[i] = false
@@ -343,9 +350,11 @@ build_sheet_arrays :: proc(r: draw.Ring) -> fe.Error {
     // Only the white stock sheet can substitute a procedural cache. A
     // reuploaded header invalidates it, a brush edit or stroke does not.
     white :: cfg.ROOM_TILES-1
-    if !assets.finish_cached && assets.resident[white][1] && assets.max_edge >= 2057 &&
-       assets.sheet_array_side[white] <= 1024 && assets.sheet_array_layers[white] == 1 {
-        draw.dispatch(r,cfg.FINISH_CACHE_PROGRAM,resource(.Finish_Cache),1024,2057,{resource(.Sheet,white),0}) or_return
+    height := u32(3083) if grain_table >= 2 && assets.max_edge >= 3083 else u32(2057)
+    if grain_table >= 1 && (!assets.finish_cached || assets.cache_height != height) &&
+       assets.resident[white][1] && assets.max_edge >= height && assets.stock_header {
+        assets.cache_height = height
+        draw.dispatch(r,cfg.FINISH_CACHE_PROGRAM,resource(.Finish_Cache),1024,height,{resource(.Sheet,white),0}) or_return
         assets.finish_cached = true
     }
     for i in u32(0)..<cfg.ROOM_TILES {

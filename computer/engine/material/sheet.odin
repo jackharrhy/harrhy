@@ -68,6 +68,10 @@ write :: proc(sheets: [][]Coating, maps: [][]byte, side: int, out: []byte, last_
 		for &c, i in coats {
 			p := i*4
 			v := transmute(u32)c.scale
+            // Explicit UV models do not tile by world scale. Zero marks
+            // packed normal XY, linear roughness and metallic. Negative
+            // selects a separately streamed albedo and resident detail.
+            if c.metal_rough { v = 0 }
 			for k in 0..<4 { header[p+k] = byte(v>>uint(8*k)) }
 			copy(header[stride+p:], c.pbr[:])
 			copy(header[2*stride+p:], c.detail[:])

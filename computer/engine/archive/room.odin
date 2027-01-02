@@ -13,7 +13,7 @@ mesh_id :: proc(slot: int) -> u32 {
 }
 
 Game_Mesh :: enum u32 {
-    Arc, Bag, Bot, Box, Sphere, Ring, Tire, Strut, Coil, Sandbox, Monitor, Shadow_Clear, Cable_Run,
+    Arc, Bag, Bot, Box, Sphere, Ring, Tire, Strut, Coil, Sandbox, Monitor, Shadow_Clear, Cable_Run, Prototype,
 }
 
 game_mesh :: proc "contextless"(name: Game_Mesh) -> u32 {
@@ -69,7 +69,7 @@ Resource :: enum u32 {
 	Probe_Stage, Refl_Capture, Refl_Scratch, Refl_Params,
 	Rad_BVH, Rad_Emitters,
 	Sheet_Array, Coat_Strokes, Cull_Bounds, Cull_Instances, Cull_Params, Cull_Out,
-	Model_Wear, Shadow_Instances, Shadow_Indices, Finish_Cache,
+	Model_Wear, Shadow_Instances, Shadow_Indices, Finish_Cache, Root_Rows, Root_Views, Root_Lists,
 }
 
 // Retained surfaces use the FE generation/index ABI. These are created

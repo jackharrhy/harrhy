@@ -225,7 +225,21 @@ sheets :: proc(b: ^Build, p: ^Project, only := -1, previews: []byte = nil, compr
 		sheet:=data[ends[i]:ends[i+1]]
 		resident[i]=sheet
 		w:=p.limits.sheets.side
-		if compress && side>w && len(p.coatings[i])<=w && len(sheet)==4*side*(5+side+2+material.mip_rows(side)) {
+		if compress && side>512 && len(p.coatings[i])==1 && p.coatings[i][0].metal_rough {
+            // Albedo uses the ordinary mip stream. Bind just the filtered
+            // 512² detail tail, avoiding a full uncompressed GPU duplicate.
+            if blocks:=material.bc1_chain(sheet,side,2); blocks!=nil {
+                tail:=material.tail_sheet(sheet,side,2,512)
+                if tail==nil { return "invalid PBR tail" }
+                tail[0],tail[1],tail[2],tail[3] = 0,0,128,191
+                resident[i],sides[i]=tail,512
+                name:=fmt.aprintf("finish_%d.bc1",i)
+                asset(b,name,blocks)
+                fmt.sbprintf(&b.profile,"{{\"assets/%s\",%d}},",name,side)
+                continue
+            }
+        }
+        if compress && side>w && len(p.coatings[i])<=w && len(sheet)==4*side*(5+side+2+material.mip_rows(side)) {
 			if blocks:=material.bc1_chain(sheet,side); blocks!=nil {
 				resident[i]=material.tail_sheet(sheet,side,1,w)
 				if resident[i]==nil { return "invalid compressed material tail" }

@@ -94,6 +94,8 @@ room_bank :: proc(index: u32, revising: bool) -> Room_Bank {
     b := Room_Bank{grades=len(cfg.grades),print_limit=print_limit,max_draws=max_draws}
     if !revising {
         optics_ready = false
+        group_set.views.views,group_set.shadows.views=nil,nil
+        group_set.count=0
         optics_batches, optics_history, optics_count = nil,nil,0
         optics_cameras,optics_projectors = {},{}
         rig_active=false

@@ -1,10 +1,35 @@
+fn hasBands(extent: f32x2) -> b32 {
+    return extent.x == 1024.0 && (extent.y == 2057.0 || extent.y == 3083.0);
+}
+fn scaledGrain(t: [sampled; 2]f32, extent: f32x2, p: f32x2, layer: f32, cells: f32) -> f32x4 {
+    thread if !hasBands(extent) {
+        let v = grainNoise(p);
+        return f32x4 {v,v,v,v};
+    }
+    let at = std::fract(p/cells+0.5);
+    let top = 6.0+(extent.x+2.0)*layer;
+    return t.sample(f32x2 {at.x,(top+at.y*extent.x)/extent.y},std::Level {0});
+}
 // A regular material sheet still works on devices without a cache or when
 // applying this graph to a textured brush. The packed page has two gutters.
 fn cachedBands(t: [sampled; 2]f32, uv: f32x2, extent: f32x2, layer: f32, period: f32, hz: f32x4) -> f32x4 {
-    thread if extent.x != 1024.0 || extent.y != 2057.0 {
+    thread if !hasBands(extent) {
         return f32x4 {grainNoise(uv*hz.x),grainNoise(uv*hz.y),grainNoise(uv*hz.z),grainNoise(uv*hz.w)};
     }
     let at = std::fract(uv/period+0.5);
     let top = 6.0+(extent.x+2.0)*layer;
     return t.sample(f32x2 {at.x,(top+at.y*extent.x)/extent.y},std::Level {0});
+}
+
+// Cache lattice corners only. Retain warp, footprint attenuation and the
+// live brush graph. Fall back outside the page instead of repeating scratches.
+fn latticeNoise(tex: [sampled; 2]f32, extent: f32x2, table: b32, p: f32x2) -> f32 {
+    let q = std::floor(p);
+    thread if table && extent.x == 1024.0 && extent.y == 3083.0 &&
+              q.x >= -512.0 && q.x < 512.0 && q.y >= -512.0 && q.y < 512.0 {
+        let v = tex.sample((q+f32x2 {512.5,2570.5})/extent,std::Level {0});
+        let u = std::smoothstep(f32x2 {0,0},f32x2 {1,1},std::fract(p));
+        return std::mix(std::mix(v.x,v.y,u.x),std::mix(v.z,v.w,u.x),u.y);
+    }
+    return grainNoise(p);
 }

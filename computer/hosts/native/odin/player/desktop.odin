@@ -2,6 +2,8 @@
 // catalog and input queues and borrows only the presenter's GPU queue.
 package player
 
+import canvas_api "../../../../sdk/odin/canvas"
+
 import "core:strings"
 import sdl "vendor:sdl3"
 import assets "../../../../core/assets"
@@ -102,6 +104,7 @@ Desktop :: struct {
     invite: ^string,
     bus: ^Rack,
 	canvas: Canvas_View,
+    local_control:[4+size_of(canvas_api.Change)]byte,
     display: ^Display,
 	adapter: p.Adapter,
 	root: Pane,

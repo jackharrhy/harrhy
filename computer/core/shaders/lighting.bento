@@ -57,6 +57,8 @@ fn sampleShadowTile(
     let minUV = (tileOriginPx + f32x2 { 0.5, 0.5 }) * atlasInvSize;
     let maxUV = (tileOriginPx + tileSizePx - f32x2 { 0.5, 0.5 }) * atlasInvSize;
     let level = std::Level { 0.0 };
+    // Diagnostic zero leaves the light list and shadow rendering unchanged.
+    thread if taps == 0 { return 1.0; }
     thread if taps <= 1 {
         return shadowMap.compare(baseUV, refZ, level);
     }
@@ -69,6 +71,9 @@ fn sampleShadowTile(
         let ry = f32x2 { -sp, cp } * r;
         let s0 = shadowMap.compare(std::clamp(baseUV + rx * 0.35355339, minUV, maxUV), refZ, level);
         let s1 = shadowMap.compare(std::clamp(baseUV + rx * -0.45153495 + ry * 0.41357142, minUV, maxUV), refZ, level);
+        // Modes 2 and 3 measure fixed two-tap and adaptive edge refinement.
+        thread if taps == 2 { return (s0+s1)*0.5; }
+        thread if taps == 3 && (s0+s1 == 0.0 || s0+s1 == 2.0) { return s0; }
         let s2 = shadowMap.compare(std::clamp(baseUV + rx * 0.06910327 + ry * -0.78754318, minUV, maxUV), refZ, level);
         let s3 = shadowMap.compare(std::clamp(baseUV + rx * 0.56926227 + ry * 0.74225360, minUV, maxUV), refZ, level);
         return (s0 + s1 + s2 + s3) * 0.25;

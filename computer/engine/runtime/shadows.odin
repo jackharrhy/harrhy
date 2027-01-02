@@ -13,7 +13,7 @@ import "engine:archive"
 SHADOW_ATLAS_ID :: 1 + u32(archive.Resource.Shadow_Atlas)
 SHADOW_MAT_BUF_ID :: 1 + u32(archive.Resource.Shadow_Mats)
 CUBE_SHADOW_NEAR :: f32(0.15)
-Shadow_Rank :: struct { idx: u32, score: f32 }
+Shadow_Rank :: struct { idx: u32, score: f32, age:u32 }
 shadow_before :: proc(a,b: Shadow_Rank) -> bool {
     return a.score>b.score || (a.score==b.score && a.idx<b.idx)
 }
@@ -23,6 +23,7 @@ Shadow_Page :: struct {
     rect: Shadow_Rect,
     valid, dirty: bool,
     updated: bool,
+    wait_frames: u32,
 }
 Shadow_Lamp :: struct {
     id, kind, matrix_id: u32,
@@ -43,9 +44,11 @@ Shadow_Job :: struct {
     light_index: u32,
     layer: Shadow_Layer,
     first, end: u32,
+    group_slot:u32,
 }
 Shadow_Layer :: enum { Base, Detail, Motion }
 Shadow_Atlas_State :: struct {
+    stats: Shadow_Stats,
     edge, limit, room_id, revision: u32,
     stream: Shadow_Stream,
     ready, invalid, moving: bool,
@@ -211,7 +214,7 @@ shadow_rank :: proc(cam: ^draw.Camera) -> u32 {
         coverage:=clamp((dot(delta,forward)+p.reach)/dist,0.05,1)
         score:=coverage*p.reach/dist
         if p.detail.rect.side!=0 { score*=1.35 }
-        scene_lights.ranks[n]={u32(i),score}
+        scene_lights.ranks[n]={u32(i),score,0}
         n+=1
     }
     ranked:=scene_lights.ranks[:n]
@@ -345,6 +348,22 @@ shadow_job_draws :: proc(r: draw.Ring, v: ^Room_View, job: ^Shadow_Job, block: ^
             }
             first=last
         }
+        if count_only && group_shadow(job,sun) {
+            b:=&group_set.shadows
+            reach:=f32(0) if sun else job.light_range
+            if !group_view(b,job.planes,{},job.light_pos,reach,shadow_atlas.mats[job.mat_index][:]) {return}
+            job.group_slot=b.used
+            tile:=job.viewport
+            w,h:=f32(shadow_atlas.extent.x),f32(shadow_atlas.extent.y)
+            sx,sy:=f32(tile[2])/w,f32(tile[3])/h
+            b.views[b.used-1][13]={sx,sy,2*f32(tile[0])/w+sx-1,1-2*f32(tile[1])/h-sy}
+        }
+        if job.group_slot!=0 && count_only {
+            // Every face reserves worst-case instances. All faces share one draw.
+            inst_count+=group_set.count
+            payload_bytes+=256+u64(group_set.count)*4
+            if job.group_slot==1 {count+=1; payload_bytes+=1024+INSTANCE_BYTES}
+        }
         if !sun { ok=true; return }
     }
     for &m,index in v.meshes {
@@ -462,12 +481,45 @@ shadow_projection :: proc(idx:u32, layer:Shadow_Layer) {
         }
 
         planes:=shadow_frustum_planes(pos,right,up,fwd,half,half,near,far,p.kind==3)
-        a.jobs[a.job_count]={{tx,ty,tile,tile},mi,planes,pos,far,idx,layer,0,0}
+        a.jobs[a.job_count]={{tx,ty,tile,tile},mi,planes,pos,far,idx,layer,0,0,0}
         a.job_count+=1
     }
 }
 
+// Refresh policy is expressed in depth samples. Ring and lease limits are
+// checked separately so an entire cube commits or stays resident unchanged.
+Shadow_Stats :: struct {
+    pixels: u64,
+    oldest, capacity, oversize, commands, motion: u32,
+}
+shadow_period := f32(4)
+shadow_area :: proc(p:^Shadow_Lamp) -> u64 {
+    side:=u64(p.motion.rect.side)
+    return side*side*(6 if p.kind==2 else 1)
+}
+
+shadow_motion_order :: proc(n:u32) -> u64 {
+    a:=&shadow_atlas
+    total:u64
+    ranks:=scene_lights.ranks[:n]
+    for &r in ranks {
+        p:=&a.lamps[r.idx]
+        if !p.motion.dirty || !p.base.valid || p.motion.rect.side==0 {continue}
+        total+=shadow_area(p)
+        p.motion.wait_frames=min(p.motion.wait_frames+1,0x00ff_ffff)
+        a.stats.oldest=max(a.stats.oldest,p.motion.wait_frames)
+        // Age dominates. Projected coverage breaks ties within a cohort.
+        r.age=p.motion.wait_frames
+    }
+    slice.sort_by(ranks,proc(x,y:Shadow_Rank) -> bool {
+        return x.age>y.age if x.age!=y.age else shadow_before(x,y)
+    })
+    period:=u64(max(1,shadow_period))
+    return (total+period-1)/period
+}
+
 Shadow_Queue :: struct {
+    motion_target:u64,
     cmds,instances,batches:u32,
     bytes:u64,
 }
@@ -479,7 +531,12 @@ queue_shadow :: proc(q:^Shadow_Queue,r:draw.Ring,v:^Room_View,idx:u32,layer:Shad
     p:=&a.lamps[idx]
     page:=shadow_page(p,layer)
     if !page.dirty || page.rect.side==0 { return true }
+    if layer==.Motion && a.stats.pixels>=q.motion_target {
+        a.pending+=1
+        return true
+    }
     prior:=a.stream.used
+    prior_groups:=group_set.shadows.used
     start:=a.job_count
     shadow_projection(idx,layer)
     draws,instances:=u32(0),u32(0)
@@ -491,17 +548,24 @@ queue_shadow :: proc(q:^Shadow_Queue,r:draw.Ring,v:^Room_View,idx:u32,layer:Shad
         instances+=k
         bytes+=b
     }
-    if draws==0 && layer==.Motion {
+    if draws==0 && prior_groups==group_set.shadows.used && layer==.Motion {
         page.valid=false
+        page.wait_frames=0
         page.dirty=false
         a.stream.used=prior
         a.job_count=start
         return true
     }
     if a.ready { draws+=1; instances+=1; bytes+=1024+INSTANCE_BYTES }
-    if draws*3>q.cmds || bytes>q.bytes || instances>q.instances {
+    slots:=u64(group_set.shadows.used)*u64(group_set.count)
+    if draws*3>q.cmds || bytes>q.bytes || instances>q.instances ||
+       slots>u64(max_batch) || (slots+64)*4>u64(scene_storage_limit) {
         a.stream.used=prior
         a.job_count=start
+        if instances>q.instances {a.stats.capacity+=1}
+        if bytes>q.bytes {a.stats.oversize+=1}
+        if draws*3>q.cmds {a.stats.commands+=1}
+        group_set.shadows.used=prior_groups
         a.pending+=1
         return true
     }
@@ -513,9 +577,12 @@ queue_shadow :: proc(q:^Shadow_Queue,r:draw.Ring,v:^Room_View,idx:u32,layer:Shad
     q.bytes-=bytes
     q.batches+=draws
     if layer==.Motion {
+        a.stats.pixels+=shadow_area(p)
+        a.stats.motion+=1
+        page.wait_frames=0
         p.motion_faces=0
         for j in start..<a.job_count {
-            if a.jobs[j].first!=a.jobs[j].end { p.motion_faces|=1<<(j-start) }
+            if a.jobs[j].group_slot!=0 || a.jobs[j].first!=a.jobs[j].end { p.motion_faces|=1<<(j-start) }
         }
     }
     page.valid=true
@@ -566,8 +633,10 @@ render_shadow_atlas :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera) -> b
     }
     if reset && !shadow_reset(cam.pos,moving) { return false }
     if a.edge==0 || (a.requested==0 && a.mat_count==0) { return true }
+    group_set.shadows.used=0
     if !collect_shadow_instances(&a.stream,v) { return false }
     a.updated,a.pending,a.job_count=0,0,0
+    a.stats={}
     n:=shadow_rank(cam)
     space,sent:=draw.tail(r)
     q:=Shadow_Queue{
@@ -585,12 +654,18 @@ render_shadow_atlas :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera) -> b
         if !queue_shadow(&q,r,v,sun,.Base) { return false }
     }
     for layer in ([?]Shadow_Layer{.Base,.Motion,.Detail}) {
+        if layer==.Motion {q.motion_target=shadow_motion_order(n)}
+        if layer==.Detail {
+            // Restore the original camera priority for static detail.
+            slice.sort_by(scene_lights.ranks[:n],shadow_before)
+        }
         for rank in scene_lights.ranks[:n] {
             p:=&a.lamps[rank.idx]
             if layer!=.Base && !p.base.valid { continue }
             if !queue_shadow(&q,r,v,rank.idx,layer) { return false }
         }
     }
+    if !group_dispatch(r,&group_set.shadows,1) {return false}
     if !upload_shadow_instances(r,&a.stream) { return false }
     if a.job_count==0 { shadow_publish(); return true }
     mat_bytes:=(a.mat_count+a.job_count)*64
@@ -624,6 +699,19 @@ render_shadow_atlas :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera) -> b
         batches,_,_,ok:=shadow_job_draws(r,v,&job,&block,&state,false)
         if !ok { return false }
         drawn+=batches
+    }
+    // Submit after every page clear. The shader confines fragments to their
+    // original face even when a triangle crosses a cube-map seam.
+    if group_set.shadows.used>0 {
+        vp:=[4]u32{0,0,a.extent.x,a.extent.y}
+        if draw.gpu_view(r,viewport=&vp,scissor=&vp,state=&state)!=.None {return false}
+        total:=group_set.count*group_set.shadows.used
+        ids:=draw.GPU_Range{resource(.Root_Lists,1),0,(total+64)*4}
+        args:=[4]f32{f32(group_set.count),0,0,-1}
+        if draw.mesh_program(r,cfg.SHADOW_CAST_PROGRAM,{resource(.Root_Views,1),GROUP_ROWS},args,repeat=total|draw.GPU_INDIRECT,block=&ids)!=.None {return false}
+        identity:=draw.instance({})
+        if draw.encoded_instances(r,group_set.mesh,mem.ptr_to_bytes(&identity),0,{},1)!=.None {return false}
+        drawn+=1
     }
     if drawn!=q.batches { return false }
     a.ready=true

@@ -15,6 +15,12 @@ fn proj_unpack_normal(raw: f32x3) -> f32x3 {
 
 [[stage(.Vertex)]]
 fn meshVertex(io: VertexInput) -> Pixel {
+    thread if io.root.args.w < 0.0 {
+        let row = io.arguments[64+io.point.instance];
+        let world = groupPosition(&io.data1,row,io.point.local);
+        let normal = groupNormal(&io.data1,row,io.point.normal);
+        return {io.root.view*f32x4 {world,1.0}, io.point.uv, io.point.color, world, normal, f32x4 {0,0,0,0}};
+    }
     let pos = io.root.view * f32x4 { io.point.world, 1.0 };
     let n = proj_unpack_normal(io.point.normal);
     thread if io.point.uv.x <= -1024.0 && io.point.uv.x >= -1026.0 {
@@ -26,7 +32,7 @@ fn meshVertex(io: VertexInput) -> Pixel {
 [[stage(.Fragment)]]
 fn meshPixel(io: PixelInput) -> Color {
     thread if io.extra.w < 0.0 && spray_density(io.uv) < 0.0 { kill; }
-    let base = (io.root.args.x as u32) * 6;
+    let base = io.root.args.w < 0.0 ? 9 as u32 : (io.root.args.x as u32) * 6;
     let p_pos = arg4(&io.arguments, base + 0).xyz;
     let p_right = arg4(&io.arguments, base + 1).xyz;
     let p_up = arg4(&io.arguments, base + 2).xyz;

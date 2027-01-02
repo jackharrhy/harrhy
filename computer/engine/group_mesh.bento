@@ -1,0 +1,18 @@
+// Shared root transform for main, capture, projector and shadow passes.
+// The indirect list contains indices into the same immutable frame snapshot.
+fn groupRotate(q: f32x4, v: f32x3) -> f32x3 {
+    let t = std::cross(q.xyz, v) * 2.0;
+    return v + t * q.w + std::cross(q.xyz, t);
+}
+fn groupPosition(rows: &storage [array; _]u32, row: u32, local: f32x3) -> f32x3 {
+    let a = arg4(rows,row*3);
+    let b = arg4(rows,row*3+1);
+    let c = arg4(rows,row*3+2);
+    return a.xyz + groupRotate(std::normalize(f32x4 { a.w, b.xyz }), local*f32x3 { b.w, c.xy });
+}
+fn groupNormal(rows: &storage [array; _]u32, row: u32, n: f32x3) -> f32x3 {
+    let a = arg4(rows,row*3);
+    let b = arg4(rows,row*3+1);
+    let c = arg4(rows,row*3+2);
+    return groupRotate(std::normalize(f32x4 { a.w,b.xyz }),std::normalize(n/f32x3 { b.w,c.xy }));
+}

@@ -77,14 +77,15 @@ export async function channel(file, url, path = "/session") {
   await receive(1);
   return {
     async send(packet) {
-      child.stdin.write(
-        Buffer.concat([Buffer.alloc(4), new Uint8Array(packet)]),
-      );
+      if (!packet.byteLength) return;
+      const length = Buffer.alloc(4);
+      length.writeInt32LE(-packet.byteLength);
+      child.stdin.write(Buffer.concat([length, new Uint8Array(packet)]));
     },
     read(size) {
       if (!size) return new ArrayBuffer(0);
       const length = Buffer.alloc(4);
-      length.writeUInt32LE(size);
+      length.writeInt32LE(size);
       child.stdin.write(length);
       return receive(size);
     },

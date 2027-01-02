@@ -150,6 +150,10 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
     let surfDv = std::dpdy(surfUV);
     let worldDx = std::dpdx(io.world);
     let worldDy = std::dpdy(io.world);
+    let n = std::normalize(io.normal);
+    let dx = std::dpdx(n);
+    let dy = std::dpdy(n);
+    thread if io.root.args.w < -1e20 { return { f32x4 {0,0,0,0} }; }
     let top = 8*(size>>16);
     let filter = patchFilter(&io.data0,start,dims,uv,top);
     let lightSample = gather(&io.data0,io.uv);
@@ -172,9 +176,7 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
         e += indirect(&io.data1,filter,live,0);
         m += indirect(&io.data1,filter,live,1);
     }
-    let n = std::normalize(io.normal);
-    let dx = std::dpdx(n);
-    let dy = std::dpdy(n);
+    thread if io.feSceneLights[7] == 10 || io.feSceneLights[7] == 12 { return { f32x4 {0.25,0.25,0.25,1.0} }; }
     let width = std::max(std::length(worldDx),std::length(worldDy));
     let f = Data {io.world,n,f32x4 {paint,0},f32x2 {0,0},f32x4 {e,1},
                   io.root.args.xyz-io.world,0,f32x4 {0,0,0,(binding>>24) as f32},f32x4 {m/std::max(0.00001,luminance(e)),-1}};
@@ -217,6 +219,9 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
     }
     let liveNormal = n;
     // field inputs
+    let probe = io.feSceneLights[7];
+    thread if probe == 13 || (probe == 14 && recipe == 1) || (probe == 15 && recipe == 3) { liveFinish.stock = 5.0; }
+    thread if probe == 16 { f.sun.x = 1.0; }
     let surf = coatSurfaceUV(io.albedo,image,f,liveNormal,width,std::max(std::dot(dx,dx),std::dot(dy,dy)),liveFinish,stroke,features,
                              hasExplicitUV,surfUV,surfDu,surfDv,worldDx,worldDy);
     let viewDir = std::normalize(io.root.args.xyz-io.world);

@@ -603,6 +603,60 @@ export function programDevice(
   }
   // The GPU converts checked argument ranges into driver-owned commands.
   let prepare: GPUComputePipeline;
+  // Each row is private to the host. A guest controls the source count
+  // only, never the draw limits or offsets into another allocation.
+  function countBatch(
+    encoder: GPUCommandEncoder,
+    source: GPUBuffer,
+    records: Uint32Array,
+  ) {
+    prepare ??= device.createComputePipeline({
+      layout: "auto",
+      compute: {
+        module: device.createShaderModule({ code: indirectCode }),
+        entryPoint: "prepare",
+      },
+    });
+    const params = device.createBuffer({
+      size: 32,
+      usage: GPUBufferUsage.UNIFORM,
+      mappedAtCreation: true,
+    });
+    new Uint32Array(params.getMappedRange()).set([
+      0,
+      0,
+      0,
+      0xffffffff,
+      0,
+      records.length / 64,
+      0,
+      0,
+    ]);
+    params.unmap();
+    const command = device.createBuffer({
+      size: records.byteLength,
+      usage:
+        GPUBufferUsage.STORAGE |
+        GPUBufferUsage.INDIRECT |
+        GPUBufferUsage.UNIFORM,
+      mappedAtCreation: true,
+    });
+    new Uint32Array(command.getMappedRange()).set(records);
+    command.unmap();
+    const prepareGroup = bind(prepare.getBindGroupLayout(0), [
+      [0, { buffer: params }],
+      [1, { buffer: source }],
+      [2, { buffer: command }],
+    ]);
+    const pass = encoder.beginComputePass({
+      label: "validate instance counts",
+    });
+    pass.setPipeline(prepare);
+    pass.setBindGroup(0, prepareGroup);
+    pass.dispatchWorkgroups(1);
+    pass.end();
+    return command;
+  }
   function indirect(
     encoder: GPUCommandEncoder,
     buffers: Buffers,
@@ -827,5 +881,5 @@ export function programDevice(
     size: 48,
     usage: GPUBufferUsage.STORAGE,
   });
-  return { compile, dispatch, batch, indirect, empty };
+  return { compile, dispatch, batch, indirect, countBatch, empty };
 }

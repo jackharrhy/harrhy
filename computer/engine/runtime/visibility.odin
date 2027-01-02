@@ -158,6 +158,8 @@ index_visibility :: proc(view: ^Room_View, stage: ^Room_View, limit: u32) {
         }
         view.selection[i].strip = {(hi+lo)*0.5,(hi-lo)*0.5}
     }
+    // FBMD pages have world-space vertices. Reuse their exact bounds and
+    // skip both transform upload and vertex-stage instance fetch for them.
     count, total: u32
     for &m in view.meshes {
         count += (m.repeated.count+VIS_GROUP-1)/VIS_GROUP
@@ -168,7 +170,15 @@ index_visibility :: proc(view: ^Room_View, stage: ^Room_View, limit: u32) {
     at, offset := u32(0), u32(0)
     cull_slot := i32(0)
     for &m,i in view.meshes {
-        if m.repeated.count == 0 { continue }
+        if m.repeated.count == 0 {
+            if m.owner == 1 && m.finish != 0 && m.has_bounds && m.prototype == 0 &&
+               m.deltas == 0 && m.input == "" && .Over not_in mesh_options(&m) {
+                view.selection[i].blocks = (cast([^]Draw_Bounds)&m.material_bounds)[:1]
+                view.selection[i].cull_slot = cull_slot
+                cull_slot += 1
+            }
+            continue
+        }
         n := (m.repeated.count+VIS_GROUP-1)/VIS_GROUP
         instance_bounds(&m,stage.spatial[at:at+n])
         end := offset+m.repeated.count*INSTANCE_BYTES
@@ -195,15 +205,15 @@ prepare_gpu_cull :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, aspect:
             total_insts += m.repeated.count
             // Each mesh slot starts on a 64-word (256-byte) boundary for portable GPU_Range offsets.
             slot_off := (out_words + 63) &~ u32(63)
-            slot_len := 48 + m.repeated.count
+            slot_len := 48 + max(1,m.repeated.count)
             v.selection[i].cull_word_off = slot_off
             v.selection[i].cull_word_len = slot_len
             out_words = slot_off + slot_len
         }
-        if total_insts == 0 { gpu_cull.mesh_count = 0; return .None }
+        // The binding still needs a nonempty buffer in all-static rooms.
         bounds_words := gpu_cull.mesh_count * 8 + total_blocks * 8
         bounds_bytes := bounds_words * 4
-        insts_bytes := total_insts * INSTANCE_BYTES
+        insts_bytes := max(1,total_insts) * INSTANCE_BYTES
         out_bytes := ((out_words + 63) &~ u32(63)) * 4
         space, sent := draw.tail(r)
         if u64(bounds_bytes) + u64(insts_bytes) + 2 * 1024 * 1024 > u64(len(space)) || sent + 512 >= assets.commands {
@@ -214,7 +224,8 @@ prepare_gpu_cull :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, aspect:
         defer arena.used = saved
         bptr := cast([^]u32)room_memory(bounds_bytes)
         iptr := cast([^]u8)room_memory(insts_bytes)
-        if bptr == nil || iptr == nil { return .None }
+        if bptr == nil || iptr == nil { return .Overflow }
+        if total_insts == 0 { mem.zero_slice(iptr[:insts_bytes]) }
 
         block_cursor, inst_cursor := u32(0), u32(0)
         blocks_base := gpu_cull.mesh_count * 8
@@ -227,7 +238,7 @@ prepare_gpu_cull :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, aspect:
             bptr[d + 0] = block_cursor
             bptr[d + 1] = n_blk
             bptr[d + 2] = inst_cursor
-            bptr[d + 3] = m.repeated.count
+            bptr[d + 3] = max(1,m.repeated.count)
             bptr[d + 4] = v.selection[i].cull_word_off
             bptr[d + 5] = 0
             bptr[d + 6] = 0
@@ -243,8 +254,8 @@ prepare_gpu_cull :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, aspect:
                 bptr[o + 6] = transmute(u32)b.half.z
                 bptr[o + 7] = 0
             }
-            copy(iptr[inst_cursor * INSTANCE_BYTES:(inst_cursor + m.repeated.count) * INSTANCE_BYTES],
-                 m.repeated.data[:m.repeated.count * INSTANCE_BYTES])
+            if m.repeated.count > 0 { copy(iptr[inst_cursor * INSTANCE_BYTES:(inst_cursor + m.repeated.count) * INSTANCE_BYTES],
+                 m.repeated.data[:m.repeated.count * INSTANCE_BYTES]) }
             block_cursor += n_blk
             inst_cursor += m.repeated.count
         }
@@ -352,6 +363,10 @@ draw_visible :: proc(r: draw.Ring, m: ^Mesh, id: u32, options: draw.Options, v: 
     if visibility_mode != 0 && gpu_cull.ready && part.cull_slot >= 0 && !session.using_screen {
         a2c := f32(1) if (lens.msaa && .Over not_in flags && .Add not_in flags) else f32(0)
         args := [4]f32{-1, 1 if m.finish != 0 else 0, a2c, f32(m.finish)}
+        if m.repeated.count == 0 {
+            args.x = -2
+            if sheet_coverage(m.tex) == .Opaque { args.z = 0 }
+        }
         if .Over in flags { args = {-1, 1, 0, 0} }
         block := draw.GPU_Range{CULL_OUT_ID, part.cull_word_off * 4, part.cull_word_len * 4}
         prog := material_program_id()
@@ -360,7 +375,7 @@ draw_visible :: proc(r: draw.Ring, m: ^Mesh, id: u32, options: draw.Options, v: 
             params := args
             params.z += f32(2*page)
             if draw.mesh_program(r, prog, {sheet_array_for(m.tex), CULL_INSTANCES_ID}, params,
-                repeat = m.repeated.count | draw.GPU_INDIRECT, block = &block) != .None { return false }
+                repeat = max(1,m.repeated.count) | draw.GPU_INDIRECT, block = &block) != .None { return false }
             if draw.encoded_instances(r, id, mem.ptr_to_bytes(&identity), m.tex, scene_options(light_options(flags,page), page == 0 && .Over not_in flags && .Add not_in flags), 1) != .None { return false }
         }
         return true

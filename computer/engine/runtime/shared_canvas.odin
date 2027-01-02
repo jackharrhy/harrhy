@@ -38,6 +38,8 @@ Workspace_State :: struct {
     decisions:[]byte,
     gestures:u32,
     focus,pointer_socket:u32,
+    inspecting:bool,
+    local_serial:u32,
 }
 workspace: Workspace_State
 
@@ -414,7 +416,8 @@ workspace_screen :: proc(actors:[]Thing_Id) -> ^Actor {
             if d<best && d<max(24,6*(a.hi.x-a.lo.x)) { nearest,best=a,d }
         }
     }
-    if nearest==nil || (workspace.focus!=0 && best>3.8) {
+    if workspace.focus==0 || nearest==nil || nearest.id!=workspace.focus || replication.journal {workspace.inspecting=false}
+    if nearest==nil || (workspace.focus!=0 && best>3.8 && !workspace.inspecting) {
         workspace.focus=0
         return nil
     }
@@ -658,4 +661,20 @@ settle_launches :: proc()->bool {
         workspace.launches[i]=workspace.launches[workspace.pending_launches]
     }
     return true
+}
+
+// Only an already bound field can be changed through a local inspector.
+// Network rooms always submit through the authority.
+local_control :: proc(h:fe.Host) {
+    packet:[4+size_of(canvas.Change)]byte
+    if read_chunks(h,"mnt/desktop/control",packet[:])!=len(packet) {return}
+    serial:=word_at(&packet[0])
+    if serial==workspace.local_serial {return}
+    workspace.local_serial=serial
+    c:=canvas.record(packet[4:])
+    if c.kind!=canvas.FIELD || c.board!=u32le(workspace.focus) || !canvas.valid(c) || !declared_edit(c,nil) {return}
+    if workspace.count==0 {return}
+    index,_:=documents.lookup(workspace.slots,workspace.fields[:workspace.count],c)
+    if index>=int(workspace.count) || workspace.fields[index].change.x!=c.x {return}
+    install_fields(work_seat,packet[4:])
 }

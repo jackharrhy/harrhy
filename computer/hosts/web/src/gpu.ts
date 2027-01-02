@@ -1335,6 +1335,10 @@ export async function gpuDisplay(
       benchHandles: Handles | undefined,
     ) {
       const batchMeta = [];
+      let validated: GPUBuffer | undefined;
+      let begin = 0,
+        end = 0;
+      const indirectRows = new Uint32Array(64 * 64);
 
       buildCameraMatrix3d(camera, w, h, meshUniformF32);
       for (let bi = 0; bi < draws.length; bi++) {
@@ -1391,14 +1395,63 @@ export async function gpuDisplay(
                 ? unplugged1x1
                 : source;
           if (!albedo) throw Error("missing mesh image");
-          const command = programsDevice.indirect(
-            encoder,
-            buffers,
-            b.run,
-            b.count,
-            m.indexCount,
-            m.vertexCount || 0xffffffff,
-          );
+          if (bi >= end && b.run.indirect) {
+            begin = bi;
+            end = bi;
+            const rangeBuffer = b.run.range && buffers.get(b.run.range[0]);
+            if (
+              rangeBuffer &&
+              rangeBuffer.size <= device.limits.maxStorageBufferBindingSize
+            ) {
+              while (end < draws.length && end - begin < 64) {
+                const item = draws[end],
+                  run = item.run,
+                  mesh = meshes.get(item.meshId);
+                if (
+                  !run?.indirect ||
+                  run.geometry ||
+                  run.groups ||
+                  run.primitive ||
+                  !item.count ||
+                  !item.instances.byteLength ||
+                  !mesh?.indexCount ||
+                  !run.range
+                )
+                  break;
+                const [id, offset, size] = run.range;
+                if (
+                  buffers.get(id) !== rangeBuffer ||
+                  size < 4 ||
+                  offset % 4 ||
+                  offset + size > rangeBuffer.size
+                )
+                  break;
+                const at = 64 * (end - begin);
+                indirectRows[at] = offset / 4;
+                indirectRows[at + 1] = item.count;
+                indirectRows[at + 2] = mesh.indexCount;
+                end++;
+              }
+              if (end - begin >= 2)
+                validated = programsDevice.countBatch(
+                  encoder,
+                  rangeBuffer,
+                  indirectRows.subarray(0, (end - begin) * 64),
+                );
+              else end = begin;
+            }
+          }
+          const command =
+            bi < end
+              ? validated!
+              : programsDevice.indirect(
+                  encoder,
+                  buffers,
+                  b.run,
+                  b.count,
+                  m.indexCount,
+                  m.vertexCount || 0xffffffff,
+                );
           const custom = programsDevice.batch(
             programs(),
             textures,
@@ -1421,6 +1474,7 @@ export async function gpuDisplay(
             instOff,
             layerMask: b.layerMask,
             count: b.count,
+            commandOffset: bi < end ? (bi - begin) * 256 : 0,
             ...custom,
           });
           continue;
@@ -1504,7 +1558,7 @@ export async function gpuDisplay(
           if (bm.sceneGroup) pass.setBindGroup(1, bm.sceneGroup);
           for (let d = 0; d < records; d++) {
             queries?.begin(pass);
-            const slot = d * 256;
+            const slot = bm.commandOffset + d * 256;
             pass.setBindGroup(0, bm.group, [slot]);
             if (bm.command) {
               if (plain) pass.drawIndirect(bm.command, slot + 16);

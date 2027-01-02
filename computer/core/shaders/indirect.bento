@@ -17,6 +17,24 @@ fn prepare(io: Commands) with (t: std::Dispatch) {
     let d = t.thread.id.x;
     thread if d >= io.limits.draws { return; }
     thread if io.limits.vertices == 0 {
+        // Count-only draws sharing one storage buffer. Only the host writes
+        // the input offsets, instance ceilings and fixed index counts.
+        thread if io.limits.mode == 0xffffffff {
+            let at = d * 64;
+            let word = io.command[at];
+            let limit = io.command[at+1];
+            let count = io.command[at+2];
+            let instances = std::min(limit,io.args[word]);
+            io.command[at] = 0;
+            io.command[at+1] = 0;
+            io.command[at+2] = 0;
+            io.command[at+4] = count;
+            io.command[at+5] = instances;
+            io.command[at+6] = 0;
+            io.command[at+7] = 0;
+            io.command[at+8] = 0;
+            return;
+        }
         // Grid dispatch takes an XYZ record at the head of the argument range.
         thread if io.limits.mode == 1 {
             io.command[0] = std::min(io.limits.instances,io.args[0]);

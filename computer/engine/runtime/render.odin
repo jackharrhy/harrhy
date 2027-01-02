@@ -234,16 +234,38 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
             }
         }
     }
+    // Seed depth only for opaque room charts. Do not emit a second copy
+    // into the optical replay or the shadow caster list.
+    prepass := depth_receiver >= 1 && !session.using_screen && lightmap_mode == 0
+    if prepass {
+        state := draw.gpu_state()
+        state.compare = .Less
+        state.depth_write = true
+        state.color_mask = 0
+        for &m, i in v.meshes {
+            if !mapped(&m) || m.n == 0 || m.owner != 1 { continue }
+            flags := mesh_options(&m)-{.Program_1}
+            if .Over in flags || .Add in flags || .Always in flags || .Input in flags { continue }
+            if visibility_mode != 0 && m.has_bounds && !in_view(&vis, m.material_bounds) { continue }
+            if draw.gpu_view(r,state=&state) != .None { return false }
+            if draw.mesh_program(r,cfg.RECEIVER_PROGRAM,{m.rad_id,RAD_FINAL},{0,0,0,-1e25},block=&m.coat) != .None { return false }
+            batch,ok := draw.begin(r,archive.mesh_id(i+1),1,m.tex,scene_options(flags),1)
+            if !ok { return false }
+            draw.push(&batch,draw.instance({}))
+            if draw.finish(&batch) != .None { return false }
+        }
+    }
     for &m, i in v.meshes {
         if m.owner == PORTAL_MESH || (session.using_screen && m.input=="") { continue }
         fallback: Mesh_Visibility
         part := &fallback
         if i < len(v.selection) { part = &v.selection[i] }
         if visibility_mode != 0 && i < len(v.selection) && m.field != 0 && m.sweep == 0 && !in_view(&vis,part.strip) { continue }
-        if visibility_mode != 0 && !session.using_screen && m.has_bounds && !in_view(&vis, m.material_bounds) { continue }
+        indirect := visibility_mode != 0 && !session.using_screen && gpu_cull.ready && part.cull_slot >= 0 && i < len(v.selection)
+        if !indirect && visibility_mode != 0 && !session.using_screen && m.has_bounds && !in_view(&vis, m.material_bounds) { continue }
         id := archive.mesh_id(i+1)
         options := mesh_options(&m)
-        if m.repeated.count != 0 {
+        if indirect || m.repeated.count != 0 {
             if !draw_visible(r,&m,id,options,&vis,reuse,part) { return false }
             continue
         }
@@ -311,7 +333,7 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
             if m.layer_scale != 0 { it.tint = transmute(u32)sea }
         }
         if mapped(&m) {
-            if assets.finish_cached && tex == resource(.Sheet,cfg.ROOM_TILES-1) { tex = resource(.Finish_Cache) }
+            if grain_table >= 1 && assets.finish_cached && tex == resource(.Sheet,cfg.ROOM_TILES-1) { tex = resource(.Finish_Cache) }
             base := f32(rad_count) if spill_active && screen_light>0 else f32(0)
             flags := options-{.Program_1}
             lightmap_view := lightmap_mode != 0
@@ -320,6 +342,12 @@ draw_room :: proc(r: draw.Ring, v: ^Room_View, cam: ^draw.Camera, scratch: []u8)
             for page in 0..<light_draws(flags,!lightmap_view) {
                 selector := -base-1 if lightmap_view else 2*base
                 if page != 0 { selector = f32(2*page-1) }
+                if prepass && page == 0 && m.owner == 1 && .Over not_in flags && .Add not_in flags && .Always not_in flags && .Input not_in flags {
+                    state := draw.gpu_state()
+                    state.compare = .Less_Equal
+                    state.depth_write = true
+                    if draw.gpu_view(r,state=&state) != .None { return false }
+                }
                 if draw.mesh_program(r,cfg.RECEIVER_PROGRAM,{m.rad_id,RAD_FINAL},{eye.x,eye.y,eye.z,selector},block=&m.coat) != .None { return false }
                 batch,ok := scene_batch(r,id,1,tex,light_options(flags,page),layers)
                 if !ok { return false }

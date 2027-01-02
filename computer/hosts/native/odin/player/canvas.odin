@@ -69,12 +69,24 @@ send_changes :: proc(d:^Desktop,app:^Player,tx:[]byte) -> string {
             }
             continue
         }
-        if app==nil || app.propose==nil || d.canvas.board==0 || ev.resource!=d.canvas.board {continue}
+        if app==nil || d.canvas.board==0 || ev.resource!=d.canvas.board {continue}
         if ev.id!=canvas.PROPOSE && ev.id!=canvas.WRITE {continue}
         data:=tx[ev.data.offset:][:ev.data.count]
         serial,body,ok:=projection.proposal(ev.id,ev.resource,data)
         if !ok {return "invalid canvas proposal"}
-        app.propose(app.link,ev.resource,serial,body)
+        if app.propose!=nil {
+            app.propose(app.link,ev.resource,serial,body)
+        } else if app.guest!=nil && app.link==nil && canvas.batch(body) {
+            // A local inspector has one editable parameter. Coalesce
+            // cursor movement and deliver the most recent setpoint.
+            for off:=0;off<len(body);off+=size_of(canvas.Change) {
+                c:=canvas.record(body[off:])
+                if c.kind!=canvas.FIELD || c.board!=u32le(ev.resource) || !canvas.valid(c) {continue}
+                le.unchecked_put_u32le(d.local_control[:],serial)
+                copy(d.local_control[4:],body[off:][:size_of(canvas.Change)])
+                app.guest.files["mnt/desktop/control"]=d.local_control[:]
+            }
+        }
     }
     return ""
 }

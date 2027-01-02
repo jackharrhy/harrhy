@@ -1,5 +1,6 @@
 // Node has no WebTransport client. Give the test runner a binary pipe to
-// the native transport. It supplies complete requests and exact read sizes.
+// the native transport. Negative lengths send bytes, positive lengths read
+// bytes. A single write can carry a whole page of document records.
 package main
 
 import "core:encoding/endian"
@@ -40,18 +41,16 @@ run :: proc() -> bool {
         size,err:=os.read_full(os.stdin,length[:])
         if size==0 && err==.EOF {return true}
         if size!=len(length) || err!=nil {return false}
-        remaining:=int(endian.unchecked_get_u32le(length[:]))
-        if remaining==0 {
-            packet:n.Packet
-            count,issue:=os.read_full(os.stdin,packet[:])
-            if issue!=nil || count!=len(packet) ||
-               !q.send(&c.endpoint,{kind=.Stream,peer=c.peer,stream=c.stream,data=packet[:]}) {return false}
-            continue
-        }
+        request:=int(i32(endian.unchecked_get_u32le(length[:])))
+        remaining:=abs(request)
         buffer:[64*1024]byte
         for remaining>0 {
             part:=buffer[:min(remaining,len(buffer))]
-            if !q.read_exact(&c,part) || !write(part) {return false}
+            if request<0 {
+                count,issue:=os.read_full(os.stdin,part)
+                if issue!=nil || count!=len(part) ||
+                   !q.send(&c.endpoint,{kind=.Stream,peer=c.peer,stream=c.stream,data=part}) {return false}
+            } else if !q.read_exact(&c,part) || !write(part) {return false}
             remaining-=len(part)
         }
     }

@@ -178,6 +178,14 @@ open :: proc(d: ^Device, surface: w.Surface = nil, backend := DEFAULT_BACKEND) -
     d.info,status = w.AdapterGetInfo(d.adapter)
     d.info_valid = status == .Success
     if !d.info_valid || d.info.adapterType == .CPU { return false }
+    when STANDARD_WEBGPU {
+        // Probe only. These extension IDs belong to the pinned Dawn header.
+        if trace_boot {
+            fmt.println("gpu_features",d.info.backendType,
+                "multi_draw",w.AdapterHasFeature(d.adapter,transmute(w.FeatureName)i32(0x50031)),
+                "sampling_table",w.AdapterHasFeature(d.adapter,transmute(w.FeatureName)i32(0x5003a)))
+        }
+    }
     for f in ([]w.FeatureName{.TimestampQuery,.Float32Filterable,.Float32Blendable,.TextureCompressionBC,.TextureCompressionASTC}) {
         if w.AdapterHasFeature(d.adapter,f) {
             d.features[d.feature_count] = f

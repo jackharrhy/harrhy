@@ -118,7 +118,7 @@ draw_program :: proc(d: ^Device, pass: w.RenderPassEncoder, r: ^Resources, t: ^T
     for ordinal in 0..<g.draw_count(run) {
         if !begin_draw(&r.queries,pass) { return false }
         defer end_draw(&r.queries,pass)
-        slot := ordinal*256
+        slot := b.command_offset+ordinal*256
         w.RenderPassEncoderSetBindGroup(pass,0,group,{slot})
         if b.indirect!=nil {
             if plain { w.RenderPassEncoderDrawIndirect(pass,b.indirect,u64(slot)+16) }

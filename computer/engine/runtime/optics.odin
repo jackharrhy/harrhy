@@ -231,6 +231,19 @@ optics_scene :: proc(r:draw.Ring,v:^Room_View,c:^Optics_Camera,program:u32,block
             if draw.finish(&batch)!=.None { return }
         }
     }
+    if group_set.count!=0 {
+        count+=1
+        if !count_only {
+            if program==cfg.CAPTURE_PROGRAM {
+                if !group_draw(r,0,u32(slot),group_set.mesh,program,{}, {1,0,0,-1}) {return}
+            } else {
+                p:=&optics_projectors[slot]
+                opts:=scene_options({.Linear,.Over,.Add})
+                if p.external {opts+={.Input}}
+                if !group_draw(r,0,projection_slot[slot]+1,group_set.mesh,program,opts,{2,0,0,-1},p.tex_id,p.depth_tex) {return}
+            }
+        }
+    }
     ok = true
     return
 }
@@ -267,7 +280,8 @@ optics_build_view_proj :: proc(cam: ^Optics_Camera) -> [4][4]f32 {
 
 // Offscreen Render_Camera pre-pass. Runs IN THE SAME FRAME as draw_room + game_draw
 // thanks to per-mesh `drawn` tracking in the validator.
-optics_camera_pass :: proc(r: draw.Ring, v: ^Room_View) -> bool {
+projection_slot: [MAX_OPTICS_PROJECTORS]u32
+optics_camera_pass :: proc(r: draw.Ring, v: ^Room_View, main:^draw.Camera) -> bool {
     optics_tick += 1
     chosen := -1
     oldest := u32(0)
@@ -283,7 +297,33 @@ optics_camera_pass :: proc(r: draw.Ring, v: ^Room_View) -> bool {
         }
     }
     optics_recording = false
-    if chosen>=0 && !optics_capture(r,v,&optics_cameras[chosen],OPTICS_CAM_BLOCK_ID) { return false }
+    // Stage all optical consumers before the first pass freezes bindings.
+    capture_slot:=0
+    if group_set.count!=0 {
+        b:=&group_set.views
+        b.used=0
+        if main!=nil {
+            vis:=sight(main,session.width/max(session.height,1))
+            if !group_view(b,vis.camera,main.pos,{},0,nil) {return false}
+        }
+        if chosen>=0 {
+            capture_slot=int(b.used)
+            c:=&optics_cameras[chosen]
+            data:=capture_params(c)
+            if !group_view(b,optics_planes(c),{},{},0,data[:]) {return false}
+        }
+        for &p,i in optics_projectors {
+            if !p.active || (optics_count==0 && !optics_ready) {continue}
+            projection_slot[i]=b.used
+            c:=projector_camera(&p)
+            planes:=optics_planes(&c)
+            depth:=capture_params(&c)
+            projection:=projector_params(&p)
+            if !group_view(b,planes,{},{},0,depth[:]) || !group_view(b,planes,{},{},0,projection[:]) {return false}
+        }
+        if !group_dispatch(r,b,0) {return false}
+    }
+    if chosen>=0 && !optics_capture(r,v,&optics_cameras[chosen],OPTICS_CAM_BLOCK_ID,capture_slot) { return false }
     for cam in optics_cameras { optics_recording ||= cam.active }
     for &p,i in optics_projectors {
         if !p.active { continue }
@@ -291,7 +331,7 @@ optics_camera_pass :: proc(r: draw.Ring, v: ^Room_View) -> bool {
         if optics_count==0 && !optics_ready { p.depth_tex=0; continue }
         p.depth_tex=resource(.Depth,u32(i))
         c := projector_camera(&p)
-        if !optics_capture(r,v,&c,resource(.Projection,u32(i))) { return false }
+        if !optics_capture(r,v,&c,resource(.Projection,u32(i)),int(projection_slot[i])) { return false }
         p.active = c.ready
     }
     return true
@@ -303,9 +343,7 @@ projector_camera :: proc(p:^Optics_Projector) -> Optics_Camera {
             tex_id=p.depth_tex,size=p.resolution}
 }
 
-optics_capture :: proc(r:draw.Ring,v:^Room_View,cam:^Optics_Camera,id:u32) -> bool {
-    block := draw.GPU_Range{id,0,112}
-
+capture_params :: proc(cam:^Optics_Camera) -> [7][4]f32 {
     vp := optics_build_view_proj(cam)
     amb:Vec
     if cam.mode==.Color {amb=probe_ambient_at(cam.pos)}
@@ -318,17 +356,35 @@ optics_capture :: proc(r:draw.Ring,v:^Room_View,cam:^Optics_Camera,id:u32) -> bo
         {cam.forward.x, cam.forward.y, cam.forward.z, amb.y},
         {cam.near, cam.far, cam.mode == .Color ? 1 : 0, amb.z},
     }
+    return data
+}
+
+projector_params :: proc(p:^Optics_Projector) -> [6][4]f32 {
+    return {
+            {p.pos.x, p.pos.y, p.pos.z, 0},
+            {p.right.x, p.right.y, p.right.z, 0},
+            {p.up.x, p.up.y, p.up.z, 0},
+            {p.forward.x, p.forward.y, p.forward.z, 0},
+            {p.fov_x, p.fov_y, p.near, p.far},
+            {p.intensity, p.ortho ? 1 : 0, dot(p.up,linalg.cross(p.right,p.forward)), p.external ? 1 : 0},
+        }
+}
+
+optics_capture :: proc(r:draw.Ring,v:^Room_View,cam:^Optics_Camera,id:u32,slot:int) -> bool {
+    block := draw.GPU_Range{id,0,112}
+
+    data:=capture_params(cam)
     if draw.storage(r, id, 112, data = mem.slice_to_bytes(data[:])) != .None {
         return false
     }
 
-    batches,ok := optics_scene(r,v,cam,cfg.CAPTURE_PROGRAM,&block,0,true)
+    batches,ok := optics_scene(r,v,cam,cfg.CAPTURE_PROGRAM,&block,slot,true)
     if !ok || batches==0 { return ok }
     clear := [4]f32{1,1,1,1}
     if cam.mode==.Color { clear={0.32,0.43,0.53,1} }
     retain:draw.Retain_Depth = .D32 if cam.mode==.Depth else .None
     if draw.mesh_target(r,{cam.tex_id,cam.size,cam.size,.RGBA8,1},batches,retain=retain,clear=&clear)!=.None { return false }
-    drawn,valid := optics_scene(r,v,cam,cfg.CAPTURE_PROGRAM,&block,0,false)
+    drawn,valid := optics_scene(r,v,cam,cfg.CAPTURE_PROGRAM,&block,slot,false)
     if !valid || drawn!=batches { return false }
     cam.dirty = false
     cam.ready = true
@@ -344,14 +400,7 @@ optics_projector_pass :: proc(r: draw.Ring, v: ^Room_View) -> bool {
     for i in 0..<MAX_OPTICS_PROJECTORS {
         p := &optics_projectors[i]
         if !p.active || p.depth_tex==0 || p.tex_id == 0 { continue }
-        optics_proj_data[i] = {
-            {p.pos.x, p.pos.y, p.pos.z, 0},
-            {p.right.x, p.right.y, p.right.z, 0},
-            {p.up.x, p.up.y, p.up.z, 0},
-            {p.forward.x, p.forward.y, p.forward.z, 0},
-            {p.fov_x, p.fov_y, p.near, p.far},
-            {p.intensity, p.ortho ? 1 : 0, dot(p.up,linalg.cross(p.right,p.forward)), p.external ? 1 : 0},
-        }
+        optics_proj_data[i] = projector_params(p)
         active_count += 1
     }
     if active_count == 0 { return true }
@@ -387,6 +436,7 @@ Workspace_Rig :: struct {
     // Only the first two groups are patchable inside the graph.
     cords:[]pins.Cord,
     mounts:[]Vec,
+    inspect:proc(eye,ray:Vec,board:u32)->bool,
     prepare:proc(r:draw.Ring,screen:^Actor)->bool,
 }
 workspace_rig:Workspace_Rig

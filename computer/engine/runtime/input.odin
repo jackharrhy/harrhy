@@ -224,6 +224,18 @@ open_workspace :: proc() -> bool {
     defer if replication.journal && replication.switch_view!=nil { replication.switch_view() }
     w:=frame_world()
     eye,ray:=player_eye(),player_gaze()
+    if !replication.journal && workspace_rig.inspect!=nil && workspace.visible!=0 {
+        for ref in w.actors {
+            board:=actor_at(ref)
+            if board.gone || board.id!=workspace.visible || board.kind!=.Workspace || !display_connected(board) {continue}
+            if workspace_rig.inspect(eye,ray,board.id) {
+                workspace.focus=board.id
+                workspace.inspecting=true
+                session.looking=false
+                return true
+            }
+        }
+    }
     if rig_action(eye,ray,false)!=nil {return false}
     hit:=aim_actor(&w,&eye,&ray)
     if hit<0 { return false }

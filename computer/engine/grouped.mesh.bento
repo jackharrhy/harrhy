@@ -1,0 +1,16 @@
+// Opaque prototype vertices with zero alpha inherit the root tint.
+[[stage(.Vertex)]]
+fn meshVertex(io: VertexInput) -> Pixel {
+    let row = io.arguments[64 + io.point.instance];
+    let world = groupPosition(&io.data1, row, io.point.local);
+    let color = io.point.color.w == 0.0 ? std::unpack_unorm4x8(io.data1[row*12+10]) : io.point.color;
+    return { io.root.view*f32x4 {world,1.0},io.point.uv,color,world,io.point.normal,f32x4 {0,0,0,0} };
+}
+[[stage(.Fragment)]]
+fn meshPixel(io: PixelInput) -> Color {
+    // Match optics.linearWorld for the original opaque, white-texture draw.
+    let c = io.color.xyz;
+    let value = std::select(c < f32x3 {0.04045,0.04045,0.04045}, c / 12.92,
+        std::pow((c + 0.055) / 1.055, f32x3 {2.4,2.4,2.4}));
+    return { f32x4 {value / std::max(io.color.w,1.0/255.0),1.0} };
+}

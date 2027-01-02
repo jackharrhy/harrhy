@@ -70,17 +70,32 @@ compile :: proc(tx: ^Transaction, plan: ^compiler.Plan, input: ^compiler.Input, 
 		}
 	}
 
+	// Model pages contain immutable mesh data. Every placement still
+	// supplies its own transform, material overrides and contact mask.
+	// Never intern across transactions, since a path can be reimported.
+	models := make(map[string]^Page)
+	defer delete(models)
 	// The document reader emits child needs together in source order.
 	for i := 0; i < len(plan.needs); {
 		need := plan.needs[i]
 		end := i+1
 		for end < len(plan.needs) && plan.needs[end].at == need.at { end += 1 }
+		key := ""
+		if need.kind == .Model && end == i+1 {
+			key = strings.trim_prefix(strings.trim_space(kv3.text(need.doc,0,"model")),"res://")
+			if prior := models[key]; prior != nil {
+				pages[need.at] = compiler.share(prior)
+				i = end
+				continue
+			}
+		}
 		if need.kind != .Poster {
 			p := compiler.create(compiler.Resource, tx.storage)
 			pages[need.at] = p
 			if err := resolve(tx,p, plan.needs[i:end]); err != "" {
 				return {err=strings.clone(err)}, nil
 			}
+			if key != "" && p.value.model != nil { models[key] = p }
 		}
 		i = end
 	}

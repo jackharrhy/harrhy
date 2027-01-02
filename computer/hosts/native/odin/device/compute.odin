@@ -130,13 +130,7 @@ parameters :: proc(d: ^Device, data: ^$T) -> w.Buffer {
 @(private)
 prepare_indirect :: proc(r: ^Resources, d: ^Device, enc: w.CommandEncoder, run: ^g.Run,
                          count, indices, vertices: u32) -> w.Buffer {
-    if r.prepare==nil {
-        module := shader(d,g.INDIRECT)
-        if module==nil { return nil }
-        defer w.ShaderModuleRelease(module)
-        r.prepare = compute(d,module,"prepare")
-        if r.prepare==nil { return nil }
-    }
+    if !require_prepare(r,d) { return nil }
     args,ok := arguments(r,run)
     if !ok || !run.has_arguments { return nil }
     prep := g.indirect(run,count,indices,vertices)
@@ -255,4 +249,62 @@ scratch_buffer :: proc(s: ^Dispatch_Slot,d: ^Device,n: u64,usage: w.BufferUsageF
         s.usage = usage
     }
     return s.scratch
+}
+
+@(private)
+require_prepare :: proc(r:^Resources,d:^Device) -> bool {
+    if r.prepare!=nil { return true }
+    module := shader(d,g.INDIRECT)
+    if module==nil { return false }
+    defer w.ShaderModuleRelease(module)
+    r.prepare = compute(d,module,"prepare")
+    return r.prepare!=nil
+}
+
+// The same GPU cull list usually feeds a whole run of opaque pages. Pack
+// one workgroup at a time, leaving arbitrary draw lists to the full checker.
+@(private)
+validate_counts :: proc(geo:^Geometry,r:^Resources,d:^Device,enc:w.CommandEncoder,
+                        batches:[]Batch,draws:[]g.Mesh_Batch) -> bool {
+    records: [64][64]u32
+    for first:=0;first<len(draws); {
+        n:=0
+        args:w.Buffer
+        for i:=first;i<len(draws) && n<len(records);i+=1 {
+            item:=&draws[i]
+            run:=&item.run
+            if !run.active || !run.indirect || run.has_geometry || run.has_groups || run.primitive!=0 || item.indexed { break }
+            src,ok:=arguments(r,run)
+            if !ok || !run.has_arguments || src.size<4 || src.offset%4!=0 ||
+               (n>0 && args!=src.buffer) || w.BufferGetSize(src.buffer)>d.limits.maxStorageBufferBindingSize { break }
+            mesh,valid:=streams(geo,r,item)
+            if !valid || mesh.index_count==0 { break }
+            args=src.buffer
+            records[n][0]=u32(src.offset/4)
+            records[n][1]=item.instance_count
+            records[n][2]=mesh.index_count
+            n+=1
+        }
+        if n<2 { first+=1;continue }
+        if !require_prepare(r,d) { return false }
+        limits:=[8]u32{0,0,0,max(u32),0,u32(n),0,0}
+        slot:=dispatch_slot(r,d,&limits)
+        if slot==nil { return false }
+        bytes:=u64(n)*256
+        out:=scratch_buffer(slot,d,bytes,{.Storage,.Indirect,.Uniform,.CopyDst})
+        if out==nil { return false }
+        w.QueueWriteBuffer(d.queue,out,0,&records,uint(bytes))
+        if !compute_pass(d,enc,r.prepare,{
+            {buffer=slot.params,size=size_of(limits)},
+            {buffer=args,size=w.BufferGetSize(args)},
+            {buffer=out,size=bytes},
+        },{1,1,1},slot=&slot.bindings) { return false }
+        for &b,j in batches[first:first+n] {
+            w.BufferAddRef(out)
+            b.indirect=out
+            b.command_offset=u32(j)*256
+        }
+        first+=n
+    }
+    return true
 }

@@ -6,6 +6,21 @@ fn meshVertex(io: VertexInput) -> Pixel {
     thread if io.root.args.z > 0.0 {
         return { f32x4 {io.point.local, 1.0}, io.point.uv, io.point.color, io.point.world, io.point.normal, f32x4 {0,0,0,0} };
     }
+    thread if io.root.args.w < 0.0 {
+        let packed = io.arguments[64+io.point.instance];
+        let count = io.root.args.x as u32;
+        let face = (packed / count) * 16;
+        let point = f32x4 {groupPosition(&io.data1,packed % count,io.point.local),1.0};
+        let localClip = f32x4 {
+            std::dot(arg4(&io.data0,face+9),point),
+            std::dot(arg4(&io.data0,face+10),point),
+            std::dot(arg4(&io.data0,face+11),point),
+            std::dot(arg4(&io.data0,face+12),point),
+        };
+        let rect = arg4(&io.data0,face+13);
+        let atlasClip = f32x4 {localClip.xy*rect.xy+localClip.w*rect.zw,localClip.zw};
+        return {atlasClip,io.point.uv,io.point.color,io.point.world,io.point.normal,localClip};
+    }
     let base = io.root.args.x as u32;
     let r0 = arg4(&io.arguments, base);
     let r1 = arg4(&io.arguments, base + 1);
@@ -39,7 +54,9 @@ fn meshVertex(io: VertexInput) -> Pixel {
 
 [[stage(.Fragment)]]
 fn meshPixel(io: PixelInput) -> Color {
-    thread if io.extra.w < 0.0 && spray_density(io.uv) < 0.0 { kill; }
+    thread if io.root.args.w < 0.0 {
+        thread if std::abs(io.extra.x)>io.extra.w || std::abs(io.extra.y)>io.extra.w {kill;}
+    } else if io.extra.w < 0.0 && spray_density(io.uv) < 0.0 { kill; }
     thread if io.root.args.y > 0.0 {
         let image = [sampled; 2]f32 { io.albedo, io.material };
         let extent = io.albedo.dimensions() as f32x2;

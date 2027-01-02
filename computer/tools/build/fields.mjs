@@ -15,6 +15,17 @@ const sources = [...includes, bento + "/c"].flatMap((d) =>
 );
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: "inherit" });
 try {
+  // Native and web must agree on the stock DAG used to produce the GPU pages.
+  run(process.env.COMPUTER_ODIN || "odin", [
+    "run",
+    "tools/field_rows",
+    "-out:" + join(dir, process.platform === "win32" ? "rows.exe" : "rows"),
+    ...(process.platform === "darwin"
+      ? ["-extra-linker-flags:-fuse-ld=/usr/bin/ld"]
+      : []),
+    "--",
+    "--check",
+  ]);
   run(process.env.COMPUTER_ODIN || "odin", [
     "build",
     "hosts/web/fields",

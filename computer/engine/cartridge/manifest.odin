@@ -26,6 +26,8 @@ SHADERS :: [?]string{
 	"capture.mesh.bento",
 	"projector.mesh.bento",
 	"finish_cache.image.bento",
+	"group_cull.storage.bento",
+	"grouped.mesh.bento",
 }
 
 @(private)
@@ -34,7 +36,7 @@ template :: `// fbag format:cart version:1
  id = "%s" title = "%s" category = "games" order = %d
  room_ids = "%s" primary_game = %d
  flags = "audio,keys,material:wall,material:floor,audio:monitors" default_w = 960 default_h = 600
- profile = "paint" uses = ["kv3","guest.arena",%s"host.files","host.audio","host.mesh.sampler","host.gpu.draw",%s"host.gpu.work","host.gpu.depth","host.gpu.sampled_depth","host.gpu.pass","host.gpu.raster","host.gpu.program","host.gpu.formats","host.gpu.copy","host.gpu.arguments","host.gpu.mesh_target","host.gpu.samplers","host.gpu.view","host.gpu.state","host.gpu.layers","host.gpu.levels","host.gpu.indirect",%s%s"host.surface","host.input","host.display"]
+ profile = "paint" uses = ["kv3","guest.arena",%s"host.files","host.audio","host.mesh.sampler","host.gpu.draw",%s"host.gpu.work","host.gpu.grid","host.gpu.depth","host.gpu.sampled_depth","host.gpu.pass","host.gpu.raster","host.gpu.program","host.gpu.formats","host.gpu.copy","host.gpu.arguments","host.gpu.mesh_target","host.gpu.samplers","host.gpu.view","host.gpu.state","host.gpu.layers","host.gpu.levels","host.gpu.indirect",%s%s"host.surface","host.input","host.display"]
  sources = [%s "config/profile.odin","config/edit_data.odin"]
  summary = "%s on Computer"
 `
@@ -58,7 +60,7 @@ manifest :: proc(b: ^Build, p: ^Project, game: project.Manifest) -> string {
 		if p.game[flag].value.integer != 0 { blend = "\"host.mesh.blend\"," }
 	}
 	seen: map[string]bool
-	gameplay := false
+	gameplay, has_lua := false, false
 	destinations: map[string]bool
 	shader_ids: map[string]bool
 	shader_paths: map[string]string
@@ -82,6 +84,7 @@ manifest :: proc(b: ^Build, p: ^Project, game: project.Manifest) -> string {
 			prefix := "game_"
 			switch ext {
 			case "odin": gameplay = true
+			case "lua": has_lua=true; prefix=""
 			case "bento":
 				
 				if stage == "storage" { storage = "\"host.gpu.storage\"," }
@@ -108,6 +111,10 @@ manifest :: proc(b: ^Build, p: ^Project, game: project.Manifest) -> string {
         if !register_program(b,&shader_ids,f) { return fmt.aprintf("duplicate shader %s",f) }
 		fmt.sbprintf(&extra," \"%s\"",f)
 		data := load(b,.Shared,f).data
+        if f=="grouped.mesh.bento" || f=="shadow_cast.mesh.bento" || f=="capture.mesh.bento" || f=="projector.mesh.bento" {
+            group := load(b,.Shared,"group_mesh.bento").data
+            data = transmute([]byte)strings.concatenate({string(group),"\n",string(data)})
+        }
         normals :: #load("../../core/shaders/normals.bento",string)
         if f == "finish_cache.image.bento" {
             data = transmute([]byte)fields.bake_source(string(data))
@@ -156,7 +163,7 @@ manifest :: proc(b: ^Build, p: ^Project, game: project.Manifest) -> string {
 	}
 	fmt.sbprintf(&b.profile,"HAS_PHYSICS :: %t\n",len(solver) > 0)
 	fmt.sbprintf(&b.manifest,template,p.id,game.name,u32(game.order),strings.join(ids," "),u8(game.primary),
-	             strings.concatenate({solver,vector}),blend,fragment,storage,strings.to_string(extra),game.name)
+	             strings.concatenate({solver,vector,"\"guest.lua\"," if has_lua else ""}),blend,fragment,storage,strings.to_string(extra),game.name)
 	hints := list(p.game,"gpu_warmup")
 	if len(hints)>0 {
 		strings.write_string(&b.manifest," gpu_warmup = [")

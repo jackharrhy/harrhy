@@ -3,11 +3,19 @@ package simulation
 
 import cfg "direct:cart/config"
 
+probe_flat, depth_receiver: f32
+grain_table := f32(1)
+shadow_filter := f32(4)
 hud := f32(1)
 
-variables :: proc() -> [18]Variable {
+variables :: proc() -> [23]Variable {
     return {
+        {"r_probe_flat", &probe_flat, 0, 6},
+        {"r_depth_receiver", &depth_receiver, 0, 1},
+        {"r_grain_table", &grain_table, 0, 2},
+        {"r_shadow_filter", &shadow_filter, 0, 4},
         {"r_screenlight", &screen_light, 0, 1},
+        {"r_shadowperiod", &shadow_period, 1, 60},
         {"r_visibility", &visibility_mode, 0, 1},
         {"fov", &lens.fov, 40, 130},
         {"sensitivity", &lens.sensitivity, 0.0001, 0.05},

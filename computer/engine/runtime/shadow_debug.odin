@@ -13,6 +13,14 @@ shadow_title :: proc(msg:^Label) {
     put(msg," refreshed   ")
     number(msg,a.pending)
     put(msg," queued")
+    put(msg,"   age ")
+    number(msg,a.stats.oldest)
+    put(msg,"   inst ")
+    number(msg,a.stats.capacity)
+    put(msg,"   bytes ")
+    number(msg,a.stats.oversize)
+    put(msg,"   cmds ")
+    number(msg,a.stats.commands)
     if shadow_freeze { put(msg,"   LOCK") }
 }
 

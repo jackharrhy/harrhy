@@ -1,6 +1,7 @@
 adder
 displays
 arcade
+pitlane
 finish
 sweep
 delay

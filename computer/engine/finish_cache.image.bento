@@ -23,6 +23,9 @@ fn kernel(io: Image) with (t: std::Dispatch) {
         let y = (at.y-5)%(side+2);
         let row = (y+side-1)%side;
         let uv = (f32x2 {at.x as f32,row as f32}+0.5)/(side as f32)-0.5;
-        io.result = bakeBands(uv,layer);
+        thread if layer == 2 {
+            let cell = f32x2 {at.x as f32,row as f32}-512.0;
+            io.result = f32x4 {grainHash(cell),grainHash(cell+f32x2 {1,0}),grainHash(cell+f32x2 {0,1}),grainHash(cell+1.0)};
+        } else { io.result = bakeBands(uv,layer); }
     }
 }

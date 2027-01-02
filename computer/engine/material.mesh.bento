@@ -10,7 +10,7 @@ fn meshVertex(io: VertexInput) -> Pixel {
     let tint = io.point.tint;
     // GPU-culled indirect instances (args.x < -0.5) read their compacted instance index
     // from io.arguments[48 + instance], then fetch the immutable 12-word row from io.data1.
-    thread if io.root.args.x < -0.5 {
+    thread if io.root.args.x < -0.5 && io.root.args.x > -1.5 {
         let srcInst = io.arguments[48 + io.point.instance];
         let base = srcInst * 12;
         let p = std::uint_bits_to_float(u32x3 { io.data1[base + 0], io.data1[base + 1], io.data1[base + 2] });
@@ -81,7 +81,9 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
         let detail = image.sample(f32x2 { column, 2.5 } / extent, std::Level { 0 });
         let flags = std::floor(detail.w * 255.0 + 0.5) as u32;
         let hasArray = arrDims.x >= 16 && (flags & 4) == 0;
-        let albedoLayer = (std::max(0.0, layoutInfo.x - 1.0)) as u32;
+        let uvScale = std::uint_bits_to_float(std::pack_unorm4x8(image.sample(f32x2 {column,0.5}/extent,std::Level {0})));
+        let orm = uvScale <= 0.0;
+        let albedoLayer = uvScale < 0.0 ? (0 as u32) : (std::max(0.0, layoutInfo.x - 1.0)) as u32;
         let surface = f32x4 { 1.0, 1.0, 1.0, 1.0 };
         thread if hasArray {
             let arrSamp = [sampled; 2]f32 { io.source_array[albedoLayer], io.source_filter };
@@ -102,12 +104,13 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
         } else {
             thread if rawAlpha * (1.0 + 0.25 * mip) < 0.5 { kill; }
         }
+        thread if io.feSceneLights[7] == 11 || io.feSceneLights[7] == 12 { return { f32x4 {0.25,0.25,0.25,1.0} }; }
         let slotIdx = std::floor(layer.w * 255.0 + 0.5);
         let emit = image.sample(f32x2 { column, 4.5 } / extent, std::Level { 0 });
         let hasDetail = (flags & 4) == 0 && slotIdx < layoutInfo.x - 1.0;
         let data = f32x4 { 0.5, 0.5, 0.5, 1.0 };
         thread if hasDetail {
-            thread if hasArray {
+            thread if hasArray && !orm {
                 let detSamp = [sampled; 2]f32 { io.source_array[slotIdx as u32], io.source_filter };
                 data = detSamp.sample(io.uv, std::Grad { du, dv });
             } else {
@@ -118,6 +121,10 @@ fn meshPixel(io: PixelInput) -> Color with (frag: std::Fragment) {
         let bump = (flags & 1) != 0 ? data.xy * 2.0 - 1.0 : f32x2 { 0, 0 };
         let rough = std::clamp(coat.x + ((flags & 2) != 0 ? data.z - 0.5 : 0.0) * 0.28, 0.08, 1.0);
         let metal = coat.y;
+        thread if orm {
+            rough = std::clamp(coat.x * data.z, 0.08, 1.0);
+            metal *= data.w;
+        }
         // Cotangent frame follows the authored UVs, including mirrored faces.
         let a = std::cross(dy, face);
         let b = std::cross(face, dx);

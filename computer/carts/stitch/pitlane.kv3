@@ -1,0 +1,8 @@
+// fbag format:canvas version:1
+{
+    title = "Pit lane"
+    nodes = [
+        { id = 1 app = "pitlane" x = 0 y = 0 w = 960 h = 540 }
+    ]
+    links = []
+}

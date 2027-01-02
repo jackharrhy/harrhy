@@ -37,3 +37,5 @@ void cj_release(lua_State *L) {
     lua_close(L);
     free(ud);
 }
+
+#include "controller.h"

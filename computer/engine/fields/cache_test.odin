@@ -8,9 +8,14 @@ import "../../sdk/odin/pins"
 hybrid_stock :: proc(t: ^testing.T) {
     context.allocator = context.temp_allocator
     body := receiver_stock()
-    testing.expect(t, strings.contains(body, "let v2 = band0.x;"))
-    testing.expect(t, strings.contains(body, "let v31 = band1.z;"))
-    testing.expect(t, strings.contains(body, "let v50 = grainNoise(v49);"))
+    plan := stock_plan()
+    testing.expect(t, plan[0].mix[1] == [4]f32{1, 0.5, 0.25, 0.125})
+    testing.expect(t, plan[0].mix[0] == [4]f32{1, 0, 0, 0})
+    kernel := bake_source(#load("../finish_cache.image.bento", string))
+    testing.expect(t, strings.contains(kernel, "std::dot(values,"))
+    testing.expect(t, strings.contains(body, "band0.y * 1.875000000"))
+    testing.expect(t, strings.contains(body, "band1.z"))
+    testing.expect(t, strings.contains(body, "latticeNoise(tex,extent,table,"))
     testing.expect(t, strings.contains(body, "features."))
     testing.expect(t, strings.contains(body, "stroke."))
 }
@@ -36,7 +41,13 @@ hybrid_applied_and_live :: proc(t: ^testing.T) {
     testing.expect(t, len(code)>0 && err=="", err)
     rows[7][4] = transmute(u32)f32(31.75)
     other, supported := expression(rows[:], "applied0", false, true)
-    testing.expect(t, supported && strings.contains(other, "grainNoise(") && !strings.contains(other, "cachedBands"))
+    testing.expect(t, supported && strings.contains(other, "scaledGrain(tex,extent,uv*31.750000000"))
+    for op in ([?]pins.Op{.Footprint, .Contact, .Edge, .Coverage}) {
+        rows[7] = {u32(op),0,0,0,0}
+        mask_expr, dynamic_ok := expression(rows[:], "applied0", false, true)
+        testing.expect(t, dynamic_ok && strings.contains(mask_expr, "grainNoise("))
+        testing.expect(t, !strings.contains(mask_expr, "scaledGrain(") && !strings.contains(mask_expr, "cachedBands("))
+    }
 }
 
 @(test)

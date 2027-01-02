@@ -1,0 +1,33 @@
+// Each view has space for every root. No overflow readback or dropped draws.
+// Dispatch zero initializes the indirect count and copies view constants.
+// Dispatch one appends visible root IDs, preserving row identity across views.
+[[stage(.Compute), workgroup_size(64)]]
+fn grid(io: Storage) with (t: std::Dispatch) {
+    let view = t.thread.id.y;
+    let i = t.thread.id.x;
+    let header = view * 64;
+    let outBase = view * (io.root.args.x as u32);
+    let atlas = io.root.args.w > 0.0;
+    thread if atlas {
+        outBase = 0;
+    }
+    thread if io.root.args.z == 0.0 {
+        thread if atlas && view != 0 { return; }
+        let value = io.data0[header + i];
+        let old = std::atomic_exchange(&io.words[outBase + i], value, .Dispatch, 0);
+        return;
+    }
+    thread if i >= (io.root.args.y as u32) { return; }
+    let centre = arg4(&io.data1, i * 3).xyz;
+    let origin = arg4(&io.data0, header / 4 + 1);
+    let p = centre - origin.xyz;
+    let reach = arg4(&io.data0, header / 4 + 2);
+    thread if reach.w > 0.0 && std::dot(centre-reach.xyz,centre-reach.xyz) > reach.w*reach.w { return; }
+        const for let k: u32 = 0; k < 6; k += 1 {
+            let plane = arg4(&io.data0, header / 4 + 3 + k);
+            thread if std::dot(plane.xyz,p) + plane.w < 0.0 { return; }
+        }
+    let slot = std::atomic_add(&io.words[outBase], 1 as u32, .Dispatch, 0);
+    let id = atlas ? (view * (io.root.args.y as u32) + i) : i;
+    let prev = std::atomic_exchange(&io.words[outBase+64+slot], id, .Dispatch, 0);
+}
