@@ -1,0 +1,39 @@
+{
+  "buffer_needed_at_4700kbps_s": 9.897,
+  "buffer_needed_at_5Mbps_s": 8.4833,
+  "result": ["t=43626", "state=09", "inning=3", "away=3", "home=0"],
+  "frames": 38903,
+  "nominal_s": 649.0317166666666,
+  "sender_s": 675.458944,
+  "played_s": 670.4303490000001,
+  "pcm_s": 649.14,
+  "cpu_verified": true,
+  "queue_empty": 27048,
+  "gx_bytes": 240669354,
+  "audio_bytes": 5188259,
+  "ssh_down_bytes": null,
+  "gx_mbps": 2.9665,
+  "audio_mbps": 0.064,
+  "combined_mbps": 3.0305,
+  "with_ssh_mbps": null,
+  "sender_fps": 57.595,
+  "average_during_receive_mbps": 2.912,
+  "late_fraction": 0.9585,
+  "peak_300_mbps": 11.025795004995006,
+  "max_ready_s": 36.490157666666676,
+  "late_at_five_s": 37290,
+  "encode_ms": {
+    "p50": 3.694,
+    "p95": 6.217,
+    "p99": 8.336,
+    "max": 393.8
+  },
+  "play_interval_ms": {
+    "p50": 13.128000000026077,
+    "p95": 36.67200000002049,
+    "p99": 93.24900000001071,
+    "max": 918.1930000000284
+  },
+  "peak_pose_bytes": 201343338,
+  "peak_matrix_bytes": 67111936
+}

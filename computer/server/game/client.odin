@@ -45,7 +45,7 @@ room_address :: proc(value: string) -> bool {
     return ok && net.address_to_string(ip) == value
 }
 
-join :: proc(c: ^Client, invite: string, pin: n.Digest, announce:=true) -> string {
+join :: proc(c: ^Client, invite: string, pin: n.Digest, announce:=true, media_only:=false) -> string {
 	raw, err := os.read_entire_file(invite,context.temp_allocator)
 	if err != nil { return "cannot read seat file" }
     url := strings.trim_space(string(raw))
@@ -100,9 +100,10 @@ join :: proc(c: ^Client, invite: string, pin: n.Digest, announce:=true) -> strin
         append(&c.room,..part.digest[:min(32,remaining)])
         if remaining<=32 { break }
     }
-    lease:=q.request(&c.socket,{kind=.Read,player=c.seat,action=n.STATE_TAG})
+    lease:=q.request(&c.socket,{kind=.Read,player=c.seat,action=n.STATE_TAG,argument=n.MEDIA_ONLY if media_only else 0})
     if lease.status!=.OK || lease.kind!=.Read || lease.player!=c.seat ||
        lease.action!=n.STATE_TAG || lease.sequence==0 {return "missing entity generation"}
+    if media_only && lease.subject!=n.MEDIA_ONLY {return "room requires entity replication"}
     c.hosted=lease.argument!=0
     c.socket.generation=lease.sequence
     if announce { fmt.println("joined seat",c.seat,"at tick",response.tick) }

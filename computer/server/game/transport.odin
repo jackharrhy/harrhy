@@ -13,7 +13,7 @@ Connection :: struct {
     stream: u64,
     records: n.Records,
     pending: Request,
-    blocked, subscribed: bool,
+    blocked, subscribed, media_only: bool,
     ack:u64,
     payload:int,
     media:Media_Link,
@@ -60,6 +60,7 @@ process_record :: proc(room:^Room,id:u64,c:^Connection) -> bool {
     if !c.subscribed && c.peer.player!=0 {
         m,status:=n.decode(reply[:])
         c.subscribed=status==.OK && m.kind==.Read && m.action==n.STATE_TAG && m.status==.OK
+        c.media_only=c.subscribed && m.subject==n.MEDIA_ONLY
     }
     sync.mutex_unlock(&s.lock)
     c.blocked = !c.pending.done || c.pending.wait_tick!=0
@@ -133,7 +134,7 @@ publish_entities :: proc(room:^Room) {
     current,scratch:[]byte
     size:=n.entity_size(s.entities)
     for id,c in room.clients {
-        if !c.subscribed || c.payload<=n.PAGE_HEADER ||
+        if !c.subscribed || c.media_only || c.payload<=n.PAGE_HEADER ||
            s.world.members[c.peer.player].generation!=c.peer.generation {continue}
         if current==nil {
             current=make([]byte,size,context.temp_allocator)

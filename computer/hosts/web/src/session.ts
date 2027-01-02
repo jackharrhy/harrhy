@@ -600,10 +600,15 @@ export async function join(
     !hostedRoom && !lease.argument
       ? await socket.transport.createBidirectionalStream()
       : undefined;
+  const audio = pipe && (await socket.transport.createBidirectionalStream());
   return {
     room,
     core,
-    resources: pipe && { readable: pipe.readable, writable: pipe.writable },
+    resources: pipe && {
+      readable: pipe.readable,
+      writable: pipe.writable,
+      audio: audio && { readable: audio.readable, writable: audio.writable },
+    },
     propose(event: Frame["worldEvents"][number]) {
       if (guest || !event.data.length) return;
       const at = core.view_data(event.data.length);

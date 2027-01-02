@@ -133,3 +133,109 @@ export function movieAudio(
     },
   };
 }
+
+// DATA.hz is the provider's 20 ms source clock plus one. Both ordered
+// streams can arrive in bursts. Keep compressed packets until decode is
+// due and anchor both to one output clock, independent of packet arrival.
+type TimedPacket = { at: number; bytes: ArrayBuffer; key: boolean };
+export function spectatorBuffer(leadMs = 10000) {
+  if (!Number.isFinite(leadMs) || leadMs < 200 || leadMs > 10000)
+    throw Error("Invalid spectator lead");
+  const queues: [TimedPacket[], TimedPacket[]] = [[], []];
+  const last = [-1, -1];
+  let retained = 0;
+  let start: number | undefined;
+  return {
+    admit(kind: 0 | 1, stamp: number, bytes: ArrayBuffer, key = false) {
+      const at = stamp - 1;
+      const prev = last[kind]!;
+      if (
+        !Number.isSafeInteger(at) ||
+        at < 0 ||
+        at > 0xfffffffe ||
+        at % 20 ||
+        (prev >= 0 && (kind ? at !== prev + 20 : at < prev))
+      )
+        throw Error("Discontinuous provider clock");
+      const queue = queues[kind];
+      if (
+        !bytes.byteLength ||
+        bytes.byteLength > (kind ? 1275 : 32 * 1024 * 1024) ||
+        retained + bytes.byteLength > 32 * 1024 * 1024 ||
+        queue.length >= 2048 ||
+        (queue.length && at - queue[0]!.at > leadMs + 2000)
+      )
+        throw Error("Spectator queue full or invalid packet");
+      queue.push({ at, bytes, key });
+      retained += bytes.byteLength;
+      last[kind] = at;
+    },
+    drain(
+      nowMs: number,
+      emit: (kind: 0 | 1, packet: TimedPacket, deadlineMs: number) => void,
+    ) {
+      if (start === undefined) {
+        const image = queues[0][0],
+          audio = queues[1][0];
+        if (!image || !audio) return;
+        const first = Math.min(image.at, audio.at);
+        if (Math.abs(image.at - audio.at) > leadMs)
+          throw Error("Unpaired provider tracks");
+        start = nowMs + leadMs - first;
+      }
+      for (const kind of [1, 0] as const) {
+        const queue = queues[kind];
+        // Decode audio ahead so the audio device owns sub-tick scheduling.
+        while (
+          queue.length &&
+          queue[0]!.at + start <= nowMs + (kind ? 100 : 0)
+        ) {
+          const packet = queue.shift()!;
+          retained -= packet.bytes.byteLength;
+          emit(kind, packet, packet.at + start);
+        }
+      }
+    },
+    reset() {
+      for (const q of queues) q.length = 0;
+      last.fill(-1);
+      start = undefined;
+      retained = 0;
+    },
+  };
+}
+
+// One instance per synchronized subscription. The owner closes the sink
+// and decoders on revocation. The sink can be a graph gain or a test mute.
+export function timedStereo(
+  context: AudioContext,
+  sink: AudioNode,
+  fail: (e: unknown) => void,
+) {
+  const active = new Set<AudioBufferSourceNode>();
+  return {
+    play(pcm: Float32Array, deadlineMs: number) {
+      if (deadlineMs / 1000 < context.currentTime) {
+        fail(Error("Missed provider audio deadline"));
+        return;
+      }
+      const source = context.createBufferSource();
+      const clip = context.createBuffer(2, 960, 48000);
+      for (let c = 0; c < 2; c++) {
+        const channel = clip.getChannelData(c);
+        for (let i = 0; i < 960; i++) channel[i] = pcm[2 * i + c]!;
+      }
+      source.buffer = clip;
+      source.connect(sink);
+      active.add(source);
+      source.addEventListener("ended", () => active.delete(source), {
+        once: true,
+      });
+      source.start(deadlineMs / 1000);
+    },
+    close() {
+      for (const source of active) source.stop();
+      active.clear();
+    },
+  };
+}

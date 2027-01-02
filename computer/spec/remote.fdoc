@@ -48,7 +48,7 @@ record and its payload before consuming either.
 @code{
 Word   Value
 0      Operation
-1      Kind, zero for image or one for audio
+1      Kind, zero for image, one for audio, two for optional replay
 2      Peer as assigned by the authority
 3      Grant for one directed subscription
 4..7   Four operation-specific words
@@ -64,6 +64,23 @@ source connection, grant, payload limits and outstanding credit. An Ack
 returns one credit to the corresponding sender. Replacing a subscription
 requires a fresh grant. Movie identification and local replay use the
 last three operations and require separate support.
+
+The following extensions belong to the private room protocol. Cartridges
+cannot select them through cj_negotiate.
+
+A provider supplies 960 stereo frames at 48 kHz per audio record. It can
+offer PCM and Opus with the buffered flag (128). Only a receiver requesting
+buffered Opus on that offer gets timed playback. The sender stamps audio
+and image Data word six with source milliseconds plus one. The subscription
+allows 50 outstanding audio packets. Ordinary live subscriptions allow
+eight packets at 50 Hz or 64 at 400 Hz.
+
+Replay carries a combined recording. It requires a separate grant between
+two named peers. A picture or audio subscription gives no access to replay
+data. An offer names a 32,768-byte page, starting index zero, rate one and
+format 64. A request selects the starting page. The receiver acknowledges
+each page after writing it. At most eight pages may be outstanding.
+Only a local operator can select a replay program.
 
 @require[network/formats]{
 The room relay must fit a source image inside the requested size without upscaling it.

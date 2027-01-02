@@ -287,7 +287,7 @@
       "id": "room/execution",
       "file": "spec/services.fdoc",
       "line": 80,
-      "backlinks": [{ "kind": "ref", "file": "spec/remote.fdoc", "line": 93 }]
+      "backlinks": [{ "kind": "ref", "file": "spec/remote.fdoc", "line": 110 }]
     },
     {
       "id": "dsp",
@@ -404,7 +404,7 @@
     {
       "id": "network/formats",
       "file": "spec/remote.fdoc",
-      "line": 68,
+      "line": 85,
       "backlinks": []
     },
     {
@@ -3137,20 +3137,20 @@
           "children": [
             {
               "kind": "text",
-              "text": "\nWord   Value\n0      Operation\n1      Kind, zero for image or one for audio\n2      Peer as assigned by the authority\n3      Grant for one directed subscription\n4..7   Four operation-specific words\n\n0 Hello       1 Offer      2 Request     3 Start    4 Mount\n5 Data        6 Ack        7 Identify    8 Have     9 Clock\n"
+              "text": "\nWord   Value\n0      Operation\n1      Kind, zero for image, one for audio, two for optional replay\n2      Peer as assigned by the authority\n3      Grant for one directed subscription\n4..7   Four operation-specific words\n\n0 Hello       1 Offer      2 Request     3 Start    4 Mount\n5 Data        6 Ack        7 Identify    8 Have     9 Clock\n"
             }
           ]
         },
         {
           "kind": "text",
-          "text": "\n\nOffers and requests describe width, height, rate and formats for images,\nor sample rate, channels, packets per second and formats for audio.\nData uses word four for the following byte count. The relay checks the\nsource connection, grant, payload limits and outstanding credit. An Ack\nreturns one credit to the corresponding sender. Replacing a subscription\nrequires a fresh grant. Movie identification and local replay use the\nlast three operations and require separate support.\n\n"
+          "text": "\n\nOffers and requests describe width, height, rate and formats for images,\nor sample rate, channels, packets per second and formats for audio.\nData uses word four for the following byte count. The relay checks the\nsource connection, grant, payload limits and outstanding credit. An Ack\nreturns one credit to the corresponding sender. Replacing a subscription\nrequires a fresh grant. Movie identification and local replay use the\nlast three operations and require separate support.\n\nThe following extensions belong to the private room protocol. Cartridges\ncannot select them through cj_negotiate.\n\nA provider supplies 960 stereo frames at 48 kHz per audio record. It can\noffer PCM and Opus with the buffered flag (128). Only a receiver requesting\nbuffered Opus on that offer gets timed playback. The sender stamps audio\nand image Data word six with source milliseconds plus one. The subscription\nallows 50 outstanding audio packets. Ordinary live subscriptions allow\neight packets at 50 Hz or 64 at 400 Hz.\n\nReplay carries a combined recording. It requires a separate grant between\ntwo named peers. A picture or audio subscription gives no access to replay\ndata. An offer names a 32,768-byte page, starting index zero, rate one and\nformat 64. A request selects the starting page. The receiver acknowledges\neach page after writing it. At most eight pages may be outstanding.\nOnly a local operator can select a replay program.\n\n"
         },
         {
           "kind": "tag",
           "name": "require",
           "args": "network/formats",
           "file": "spec/remote.fdoc",
-          "line": 68,
+          "line": 85,
           "children": [
             {
               "kind": "text",
@@ -3164,7 +3164,7 @@
           "name": "code",
           "args": "files",
           "file": "spec/remote.fdoc",
-          "line": 77,
+          "line": 94,
           "children": [
             {
               "kind": "text",
@@ -3181,7 +3181,7 @@
       "name": "section",
       "args": "Moving a performance",
       "file": "spec/remote.fdoc",
-      "line": 86,
+      "line": 103,
       "sectionId": "moving-a-performance",
       "depth": 1,
       "children": [
@@ -3194,7 +3194,7 @@
           "name": "ref",
           "args": "room/execution",
           "file": "spec/remote.fdoc",
-          "line": 93,
+          "line": 110,
           "children": [{ "kind": "text", "text": "recovery under a new grant" }]
         },
         {
@@ -4781,7 +4781,7 @@
     },
     {
       "id": "media",
-      "source": "static const int actors[] = { Owner };\nstatic int choose(CJ_Endpoint src, CJ_Endpoint dst, CJ_Stream_Profile *out) {\n    return cj_negotiate(src, dst, (uint8_t *)out, sizeof *out);\n}\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    CJ_Endpoint a = {CJ_Stream_Direction_Offer, CJ_Stream_Kind_Audio, {48000,2,50,33}};\n    CJ_Endpoint b = {CJ_Stream_Direction_Request, CJ_Stream_Kind_Audio, a.profile};\n    CJ_Stream_Profile result;\n    CHECK(choose(a,b,&result) == 16 && result.formats == 32);\n    a.profile.rate = b.profile.rate = 400;\n    CHECK(choose(a,b,&result) == 16 && result.rate == 400 && result.formats == 32);\n    b.profile.formats = 1;\n    CHECK(choose(a,b,&result) == 16 && result.rate == 400 && result.formats == 1);\n    b.profile.rate = 50;\n    CHECK(choose(a,b,&result) == 16 && result.rate == 50 && result.formats == 1);\n    b.profile.rate = 375;\n    CHECK(choose(a,b,&result) == -6 && result.rate == 50);\n    a.profile.rate = b.profile.rate = 50;\n    b.profile.formats = 1;\n    CHECK(choose(a,b,&result) == 16 && result.formats == 1);\n    a.profile.formats = 32;\n    CHECK(choose(a,b,&result) == -6 && result.formats == 1);\n    /* Identical payloads with different declarations must still fail. */\n    a.profile = b.profile;\n    b.kind = CJ_Stream_Kind_Image;\n    result.width = 77;\n    CHECK(choose(a,b,&result) == -6 && result.width == 77);\n    a.kind = CJ_Stream_Kind_Image;\n    CHECK(choose(b,a,&result) == -6 && result.width == 77);\n    CHECK(cj_negotiate(a,b,(uint8_t *)&result,15) == -1 && result.width == 77);\n    CHECK(choose(a,b,&result) == 16 && result.width == 48000);\n    a.profile = (CJ_Stream_Profile){1920,1080,60,18};\n    b.profile = (CJ_Stream_Profile){640,480,30,2};\n    CHECK(choose(a,b,&result) == -6);\n    a.profile.formats = 2;\n    CHECK(choose(a,b,&result) == 16);\n    CHECK(result.width == 640 && result.height == 360 && result.rate == 30 && result.formats == 2);\n    /* Send a black and white split through the selected codec. */\n    a.profile.width = a.profile.height = 32;\n    CHECK(choose(a,b,&result) == 16 && result.width == 32 && result.height == 32 && result.formats == 2);\n    uint8_t pixels[32*32*4];\n    for (unsigned j = 0; j < sizeof pixels; j += 4) {\n        pixels[j] = pixels[j+1] = pixels[j+2] = j % 128 < 64 ? 0 : 255;\n        pixels[j+3] = 255;\n    }\n    uint32_t surface = FE_ALLOC_MAKE(1,1);\n    CHECK(!fe_cmd_push_surface_create(ring, surface, 32, 32));\n    CHECK(!fe_cmd_push_surface_upload_rect(ring, surface, 0, 0, 32, 32, pixels, sizeof pixels));\n    return 0;\n}"
+      "source": "static const int actors[] = { Owner };\nstatic int choose(CJ_Endpoint src, CJ_Endpoint dst, CJ_Stream_Profile *out) {\n    return cj_negotiate(src, dst, (uint8_t *)out, sizeof *out);\n}\nstatic int step(State *s, unsigned i, fe_cmd_ring_t *ring) {\n    CJ_Endpoint a = {CJ_Stream_Direction_Offer, CJ_Stream_Kind_Audio, {48000,2,50,33}};\n    CJ_Endpoint b = {CJ_Stream_Direction_Request, CJ_Stream_Kind_Audio, a.profile};\n    CJ_Stream_Profile result;\n    CHECK(choose(a,b,&result) == 16 && result.formats == 32);\n    a.profile.rate = b.profile.rate = 400;\n    CHECK(choose(a,b,&result) == 16 && result.rate == 400 && result.formats == 32);\n    b.profile.formats = 1;\n    CHECK(choose(a,b,&result) == 16 && result.rate == 400 && result.formats == 1);\n    b.profile.rate = 50;\n    CHECK(choose(a,b,&result) == 16 && result.rate == 50 && result.formats == 1);\n    b.profile.rate = 375;\n    CHECK(choose(a,b,&result) == -6 && result.rate == 50);\n    a.profile.rate = b.profile.rate = 50;\n    b.profile.formats = 1;\n    CHECK(choose(a,b,&result) == 16 && result.formats == 1);\n    a.profile.formats = 32;\n    CHECK(choose(a,b,&result) == -6 && result.formats == 1);\n    /* Identical payloads with different declarations must still fail. */\n    a.profile = b.profile;\n    b.kind = CJ_Stream_Kind_Image;\n    result.width = 77;\n    CHECK(choose(a,b,&result) == -6 && result.width == 77);\n    a.kind = CJ_Stream_Kind_Image;\n    CHECK(choose(b,a,&result) == -6 && result.width == 77);\n    CHECK(cj_negotiate(a,b,(uint8_t *)&result,15) == -1 && result.width == 77);\n    CHECK(choose(a,b,&result) == 16 && result.width == 48000);\n    a.profile = (CJ_Stream_Profile){1920,1080,60,18};\n    b.profile = (CJ_Stream_Profile){640,480,30,2};\n    CHECK(choose(a,b,&result) == -6);\n    a.profile.formats = 2;\n    CHECK(choose(a,b,&result) == 16);\n    CHECK(result.width == 640 && result.height == 360 && result.rate == 30 && result.formats == 2);\n    /* Send a black and white split through the selected codec. */\n    a.profile.width = a.profile.height = 32;\n    CHECK(choose(a,b,&result) == 16 && result.width == 32 && result.height == 32 && result.formats == 2);\n    /* The private room extensions are outside the cartridge interface. */\n    a.kind = b.kind = 2;\n    a.profile = b.profile = (CJ_Stream_Profile){32768,0,1,64};\n    CHECK(choose(a,b,&result) == -6 && result.width == 32);\n    a.kind = b.kind = CJ_Stream_Kind_Audio;\n    a.profile = (CJ_Stream_Profile){48000,2,50,161};\n    b.profile = (CJ_Stream_Profile){48000,2,50,160};\n    CHECK(choose(a,b,&result) == -6 && result.width == 32);\n    uint8_t pixels[32*32*4];\n    for (unsigned j = 0; j < sizeof pixels; j += 4) {\n        pixels[j] = pixels[j+1] = pixels[j+2] = j % 128 < 64 ? 0 : 255;\n        pixels[j+3] = 255;\n    }\n    uint32_t surface = FE_ALLOC_MAKE(1,1);\n    CHECK(!fe_cmd_push_surface_create(ring, surface, 32, 32));\n    CHECK(!fe_cmd_push_surface_upload_rect(ring, surface, 0, 0, 32, 32, pixels, sizeof pixels));\n    return 0;\n}"
     },
     {
       "id": "surface-hit",

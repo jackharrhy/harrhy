@@ -26,6 +26,9 @@ when HAS_OPUS {
 }
 
 close_delivery :: proc(dst:Delivery) {
+    if dst.sent>0 && !dst.movie {
+        fmt.println("Stitch delivery",dst.header.peer,"kind",dst.header.kind,"sent",dst.sent,"audio expired",dst.expired,"video deferred",dst.skipped)
+    }
     close_track(dst.encoder)
     when HAS_OPUS {if dst.audio_encoder!=nil {opus_encoder_destroy(dst.audio_encoder)}}
     delete(dst.delayed)

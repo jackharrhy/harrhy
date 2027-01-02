@@ -172,6 +172,7 @@ reserve_pane :: proc(d: ^Desktop, i: u32) {
 destroy :: proc(d: ^Desktop) {
 	if !store_rack(d) { fmt.eprintln("Cannot save desktop patch",d.profile) }
     if d.broadcast.ticket!=nil {dev.release_download(d.broadcast.gpu,d.broadcast.ticket)}
+    close_provider(&d.broadcast.provider)
     delete(d.broadcast.pixels)
     close_film(&d.broadcast)
     delete(d.broadcast.source)

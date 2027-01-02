@@ -280,6 +280,118 @@ async function projection(page) {
     await snap("wall");
     await page.waitForFunction(() => window.__fbStitchDebug?.media?.online);
     console.log("selecting feeds");
+    if (mode === "provider") {
+      await page.evaluate(() => window.__fbStitchDebug.select(1, 1));
+      const [source, target] = await page.evaluate(() =>
+        ["Room feed", "East throw"].map((label) =>
+          window.__fbStitchDebug.slots.findIndex((s) => s.terminal === label),
+        ),
+      );
+      assert.ok(source >= 0 && target >= 0);
+      const start = await find(30, source);
+      const end = await find(31, target);
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.waitForTimeout(140);
+      await page.mouse.move(end.x, end.y, { steps: 16 });
+      await page.waitForTimeout(180);
+      await page.mouse.up();
+      await page.waitForFunction(
+        () => {
+          const d = window.__fbStitchDebug;
+          return d.wires.some(
+            (w) =>
+              d.slots[w.srcPort]?.terminal === "Room feed" &&
+              d.slots[w.dstPort]?.appId === "projector",
+          );
+        },
+        null,
+        { timeout: 10000 },
+      );
+      await page.waitForFunction(
+        () =>
+          window.proof.received[0].length >= 100 &&
+          window.proof.received[1].length >= 25,
+        null,
+        { timeout: 30000 },
+      );
+      const report = await summary();
+      assert.deepEqual(report.media.sources, [1, 1]);
+      assert.ok(report.peaks.some((peak) => peak > 0.001));
+      await snap("provider");
+      await page.keyboard.press("Escape", { delay: 110 });
+      await page.waitForTimeout(1200);
+      await snap("projection");
+      if (process.argv.includes("--late")) {
+        // The fourth seat carries replay records only. No implicit downgrade
+        // from an image/audio permission to executable replay is allowed.
+        await page.evaluate(() => window.__fbStitchDebug.select(4, 4));
+        await page.waitForFunction(
+          () => window.__fbStitchDebug.media.want === 0,
+          null,
+          { timeout: 2500 },
+        );
+        await page.waitForTimeout(350);
+        const stopped = await summary();
+        await page.waitForTimeout(550);
+        const paused = await summary();
+        assert.deepEqual(paused.received, stopped.received);
+        await page.evaluate(() => window.__fbStitchDebug.select(1, 1));
+        let baseline = paused.received;
+        if (process.argv.includes("--recover")) {
+          // Require a real interruption on the reselected live feed. Start
+          // the normal six-second throughput check again at the first refill.
+          await page.waitForFunction(
+            () => {
+              const p = window.proof;
+              const count = p.received[1].length;
+              const now = performance.now();
+              if (count !== p.lastCount) {
+                if (now - p.lastChange >= 1000) return true;
+                p.lastCount = count;
+                p.lastChange = now;
+              }
+              return false;
+            },
+            null,
+            { timeout: 18000, polling: 50 },
+          );
+          baseline = (await summary()).received;
+          console.log("Live feed resumed after outage", baseline);
+        }
+        await page.waitForFunction(
+          ([frames, audio]) =>
+            window.proof.received[0].length > frames + 60 &&
+            window.proof.received[1].length > audio + 100,
+          baseline,
+          { timeout: 6000 },
+        );
+        const resumed = await summary();
+        assert.deepEqual(resumed.media.sources, [1, 1]);
+        console.log(
+          "Recovered subscriptions",
+          paused.received,
+          resumed.received,
+        );
+        await snap("rejoined");
+      }
+      if (process.argv.includes("--long")) {
+        await page.waitForTimeout(11500);
+        await snap("projected-replay");
+        const later = await summary();
+        assert.ok(later.received[0] > report.received[0] + 100);
+        assert.ok(later.received[1] > report.received[1] + 400);
+        console.log("Sustained provider", later.received);
+      }
+      writeFileSync(name + ".json", JSON.stringify(report));
+      console.log(
+        "PASS provider",
+        report.received,
+        report.media.codec,
+        report.peaks,
+      );
+      return;
+    }
     if ((mode === "movie" || mode === "cinema") && process.env.STITCH_MOVIE) {
       await page.evaluate(() => {
         const el = document.createElement("input");

@@ -13,7 +13,7 @@ Handle :: struct { slot, generation: u32 }
 Status :: enum { Ok, Invalid, Absent, Denied, Stale, Conflict, Unsupported, Exhausted }
 Description :: struct {
     kind: Kind,
-    device: enum {Pane, Peer, Mixer, Movie},
+    device: enum {Pane, Peer, Mixer, Movie, Provider},
     owner: Scope,
     // Instance-local identifiers used by the execution planner.
     port, pin: u32,

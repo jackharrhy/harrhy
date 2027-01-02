@@ -38,6 +38,14 @@ static int step(State *s, unsigned i, fe_cmd_ring_t *ring) {
     /* Send a black and white split through the selected codec. */
     a.profile.width = a.profile.height = 32;
     CHECK(choose(a,b,&result) == 16 && result.width == 32 && result.height == 32 && result.formats == 2);
+    /* The private room extensions are outside the cartridge interface. */
+    a.kind = b.kind = 2;
+    a.profile = b.profile = (CJ_Stream_Profile){32768,0,1,64};
+    CHECK(choose(a,b,&result) == -6 && result.width == 32);
+    a.kind = b.kind = CJ_Stream_Kind_Audio;
+    a.profile = (CJ_Stream_Profile){48000,2,50,161};
+    b.profile = (CJ_Stream_Profile){48000,2,50,160};
+    CHECK(choose(a,b,&result) == -6 && result.width == 32);
     uint8_t pixels[32*32*4];
     for (unsigned j = 0; j < sizeof pixels; j += 4) {
         pixels[j] = pixels[j+1] = pixels[j+2] = j % 128 < 64 ? 0 : 255;

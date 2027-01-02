@@ -1,5 +1,5 @@
 import { openMovie, matches, opusConfig, movieAudio } from "./movie.ts";
-import { channel, type MediaPipe } from "./transport.ts";
+import { channel, openMediaStreams, type MediaPipe } from "./transport.ts";
 import type { SessionExports } from "./abi.ts";
 import type { gpuDisplay, Shared } from "./gpu.ts";
 import {
@@ -50,8 +50,7 @@ async function decode(bytes: ArrayBuffer, size: number) {
 }
 
 // CJRM2 mirrors shared/relay/profile.odin. No cart receives a network handle.
-const HELLO = 0,
-  OFFER = 1,
+const OFFER = 1,
   REQUEST = 2,
   START = 3,
   MOUNT = 4,
@@ -822,28 +821,39 @@ export function resourceRoom(
         formats = pixels;
       }
     }
-    await stream.send(new TextEncoder().encode("CJRM2").buffer);
+    const { peer, sound } = await openMediaStreams(stream, pipe.audio);
+    try {
+      const names = new TextEncoder().encode("roomroom");
+      const ptr = core.wire_transfer(names.length);
+      new Uint8Array(core.memory.buffer, ptr, names.length).set(names);
+      if (!core.wire_room(4)) throw Error("Invalid resource names");
+      stats.name = "player" + peer;
+      stats.online = true;
+      dirty();
+      timer = requestAnimationFrame(tick);
+      if (!sound) return await receive(stream, false);
+      await Promise.race([receive(stream, false), receive(sound, true)]);
+    } finally {
+      sound?.close();
+    }
+  }
+  async function receive(
+    source: ReturnType<typeof channel>,
+    audioOnly: boolean,
+  ) {
     let first = true;
     let delivery = Promise.resolve();
     for (;;) {
-      const view = new DataView(await stream.read(headerSize));
+      const view = new DataView(await source.read(headerSize));
       const [op, k, peer, id, w, h, hz, codec] = Array.from(
         { length: 8 },
         (_, i) => view.getUint32(i * 4, true),
       );
-      if (k > 1) throw Error("Invalid track");
-      if (op === HELLO && !stats.online) {
-        const names = new TextEncoder().encode("roomroom");
-        const ptr = core.wire_transfer(names.length);
-        new Uint8Array(core.memory.buffer, ptr, names.length).set(names);
-        if (!core.wire_room(4)) throw Error("Invalid resource names");
-        stats.name = "player" + peer;
-        stats.online = true;
-        dirty();
-        timer = requestAnimationFrame(tick);
-        continue;
-      }
-      if (!stats.online) throw Error("Missing room identity");
+      if (
+        k > 1 ||
+        (audioOnly && (k !== 1 || ![MOUNT, DATA, IDENTIFY, CLOCK].includes(op)))
+      )
+        throw Error("Invalid track");
       if (op === OFFER) {
         const bits =
           ((stats.peers[peer] || 0) & ~(1 << k)) | (Number(!!w) << k);
@@ -854,7 +864,7 @@ export function resourceRoom(
         continue;
       }
       if (op === IDENTIFY) {
-        const digest = new Uint8Array(await stream.read(32));
+        const digest = new Uint8Array(await source.read(32));
         if (id === grants[k]) {
           identities[k] = digest;
           answer(k);
@@ -1060,7 +1070,7 @@ export function resourceRoom(
           : w > stats.width * stats.height * 4)
       )
         throw Error("Invalid payload");
-      const bytes = await stream.read(w);
+      const bytes = await source.read(w);
       stats.mediaBytes[k] += w;
       if (hz && codec && !k) {
         stats.epochs[k] = codec;

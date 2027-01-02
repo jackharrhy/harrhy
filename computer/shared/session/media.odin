@@ -15,6 +15,7 @@ Media :: struct {
     disabled:[2]bool,
     wall:int, // one plus the video inlet slot, zero when detached
     outputs,inputs,mixer:[2]res.Handle,
+    provider:[2]res.Handle,
     movie,soundtrack:res.Handle,
     film:relay.Movie,
     seek_ms:u64,
@@ -28,6 +29,7 @@ detach_media :: proc(g:^Graph) {
     m:=&g.media
     if m.source=="" {return}
     mount_movie(g,false)
+    mount_provider(g,false)
     for pair in ([3][2]res.Handle{m.outputs,m.inputs,m.mixer}) {
         for token in pair {res.revoke(&g.ns,token)}
     }
@@ -211,7 +213,7 @@ route_media :: proc(g:^Graph,slots:[]Slot,src,dst:res.File,a,b:res.Description,r
     }
     if target.src.token.generation!=0 {return .Conflict}
     patch:=Patch{src=src,dst=dst}
-    if !rx && local.device==.Movie {target^=patch;return .Ok}
+    if !rx && (local.device==.Movie || local.device==.Provider) {target^=patch;return .Ok}
     if i==0 {
         if local.device!=.Pane || local.port>=u32(len(slots)) || slots[local.port].secret ||
            slots[local.port].epoch!=local.epoch || !valid(slots[local.port]) {return .Denied}
@@ -271,4 +273,31 @@ mount_wall :: proc(g:^Graph,slots:[]Slot,port:int) {
         b,y:=res.open(&g.ns,0,dst,{.Connect})
         if x==.Ok && y==.Ok {connect(g,slots,a,b)}
     }
+}
+
+// Only the host can mount the inherited feed. Replacing it never transfers
+// permission to publish the next producer under the old name.
+mount_provider :: proc(g:^Graph, present:bool) -> bool {
+    m:=&g.media
+    for h,i in m.provider {
+        if h.generation==0 {continue}
+        if provider_track(g,i) {m.tx[i]={}}
+        res.revoke(&g.ns,h)
+    }
+    m.provider={}
+    if !present {return true}
+    if m.source=="" {return false}
+    for label,i in port_names {
+        path:=fmt.aprintf("dev/provider/%s",label)
+        defer delete(path)
+        token,status:=res.publish(&g.ns,0,path,{.Observe,.Connect},{device=.Provider,kind=media_kinds[i]})
+        if status!=.Ok {mount_provider(g,false);return false}
+        m.provider[i]=token
+    }
+    return true
+}
+
+provider_track :: proc(g:^Graph,i:int) -> bool {
+    token:=g.media.provider[i]
+    return token.generation!=0 && res.same_endpoint(&g.ns,token,g.media.tx[i].src.token)
 }

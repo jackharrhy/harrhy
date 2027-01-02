@@ -19,4 +19,13 @@ endpoint_request :: proc(t:^testing.T) {
     request[20+size_of(relay.Endpoint)+4] = relay.IMAGE
     testing.expect_value(t,dispatch(&port,request[:],result[:]),-38)
     testing.expect_value(t,transmute(relay.Profile)result,relay.OPUS_STEREO)
+    for endpoints in ([2][2]relay.Endpoint{
+        {{relay.OFFER,relay.REPLAY,relay.RECORDS},{relay.REQUEST,relay.REPLAY,relay.RECORDS}},
+        {{relay.OFFER,relay.AUDIO,relay.PROVIDER_AUDIO},{relay.REQUEST,relay.AUDIO,relay.TIMED_OPUS}},
+    }) {
+        pair = endpoints
+        copy(request[20:],(cast(^[size_of(pair)]byte)&pair)[:])
+        testing.expect_value(t,dispatch(&port,request[:],result[:]),-38)
+        testing.expect_value(t,transmute(relay.Profile)result,relay.OPUS_STEREO)
+    }
 }

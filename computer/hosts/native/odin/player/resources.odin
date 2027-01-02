@@ -37,6 +37,7 @@ open_track :: proc(p:relay.Profile,writing:bool)->rawptr {
 }
 
 Broadcast :: struct {
+    provider:Provider,
     decoder,opus:rawptr,
     local:[2]bool,
     followers:[2]relay.Follower,
@@ -71,6 +72,8 @@ Delivery :: struct {
     cursor:relay.Cursor,
     movie,waiting,local:bool,
     pending:int,
+    audio_grant:u32,
+    sent,expired,skipped:int,
     delayed:[dynamic][relay.BLOCK]byte,
     due:time.Tick,
 }
@@ -95,8 +98,10 @@ consume_resources :: proc(d:^Desktop,s:^q.Client) {
         h:=relay.read(data)
         k,peer,g:=int(h.kind),u32(h.peer),u32(h.grant)
         if k>1 {s.failed=true;return}
-        if k==relay.AUDIO && (h.op==relay.START || h.op==relay.MOUNT) &&
-           h.profile!={} && !relay.audio_grant(h.profile) {s.failed=true;return}
+        if k==relay.AUDIO && (h.op==relay.START || h.op==relay.MOUNT) && h.profile!={} {
+            timed:=h.op==relay.START && b.offers[k]==relay.PROVIDER_AUDIO
+            if !relay.audio_grant(h.profile,allow_timed=timed) {s.failed=true;return}
+        }
         n:=0
         switch h.op {
         case relay.HELLO:
@@ -116,6 +121,14 @@ consume_resources :: proc(d:^Desktop,s:^q.Client) {
                 encoder:=open_track(h.profile,true) if !movie else rawptr(nil)
                 if !movie && h.profile.formats==relay.VP8 && encoder==nil {b.formats=relay.PIXELS}
                 b.outputs[g]={header=h,encoder=encoder,movie=movie,waiting=movie}
+                // Pair the two streams once per mount. Revocation removes the
+                // grant from outputs, so a stale pairing cannot stall video.
+                if !movie {
+                    for id,&other in b.outputs {
+                        if other.movie || other.header.peer!=h.peer || other.header.kind==h.kind {continue}
+                        if k==1 {other.audio_grant=g} else {image:=&b.outputs[g];image.audio_grant=id}
+                    }
+                }
                 if movie {
                     id:=relay.Header{op=relay.IDENTIFY,kind=h.kind,grant=h.grant}
                     packet:[relay.SIZE+32]byte
@@ -212,6 +225,10 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
         b.source=os.get_env("COMPUTER_STITCH_SHARE",context.allocator)
     }
     consume_resources(d,s)
+    if b.ready && app.provider==.Waiting {
+        open_provider(d)
+        app.provider=.Streaming if b.provider.active else .Failed
+    }
     if b.ready && b.file==nil && !b.patched {
         path:=os.get_env("COMPUTER_STITCH_LOCAL",context.temp_allocator)
         if path!="" {
@@ -245,6 +262,7 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
             }
         }
     }
+    if app.provider==.Streaming {app.provider=pump_provider(d,s)}
     m:=&d.graph.media
     offers:[2]relay.Profile
     requests:[2]relay.Profile
@@ -258,6 +276,14 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     if m.tx[1].src.token.generation!=0 {offers[1]=relay.live_audio(HAS_OPUS)}
     film:=session.movie_track(&d.graph,0)
     sound:=session.movie_track(&d.graph,1)
+    external_image:=session.provider_track(&d.graph,0)
+    external_audio:=session.provider_track(&d.graph,1)
+    if external_image && b.provider.image!={} {
+        offers[0]=b.provider.image
+        offers[0].formats=b.formats
+    }
+    // Provider records are always 960 frames, including the PCM fallback.
+    if external_audio && offers[1]!={} {offers[1]=relay.PROVIDER_AUDIO if HAS_OPUS else relay.PCM}
     if film {offers[0]=m.film.image}
     if sound {offers[1]=relay.OPUS_STEREO}
     if m.rx[1].src.token.generation!=0 {requests[1]=relay.live_audio(HAS_OPUS)}
@@ -277,11 +303,11 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     mixer:=&d.rack.sound.mixer
     live:=false
     for _,dst in b.outputs {if dst.header.kind==1 {live=true}}
-    intrinsics.atomic_store(&mixer.broadcast.enabled,!sound && offers[1]!={} && live)
+    intrinsics.atomic_store(&mixer.broadcast.enabled,!external_audio && !sound && offers[1]!={} && live)
     intrinsics.atomic_store(&mixer.reception.enabled,requests[1]!={} && b.incoming[1].profile!={})
     samples:[relay.LIVE_FRAMES*2]i16le
     for audio.room_read(&mixer.broadcast,samples[:]) {
-        if sound || offers[1]=={} {continue}
+        if external_audio || sound || offers[1]=={} {continue}
         for v in samples {b.peak=max(b.peak,abs(f32(v))/32768)}
         for _,&dst in b.outputs {
             if dst.header.kind!=1 || dst.movie {continue}
@@ -299,7 +325,7 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     ticket:=b.ticket
     b.ticket=nil
     defer if ticket!=nil {dev.release_download(b.gpu,ticket)}
-    if film || offers[0]=={} {return}
+    if external_image || film || offers[0]=={} {return}
     outer:=&app.host.desktop
     if len(outer.children)==0 {return}
     tree:=outer.children[len(outer.keys)]
@@ -314,7 +340,17 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     pixels:=packet[relay.SIZE:]
     if !dev.download_bytes(ticket,pixels) {return}
     for i:=0;i<len(pixels);i+=4 {pixels[i],pixels[i+2]=pixels[i+2],pixels[i]}
-    h:=relay.Header{op=relay.DATA,grant=u32le(b.grant)}
+    post_image(s,b,dst,packet)
+}
+
+post_image :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,buffer:[]byte) {
+    packet:=buffer
+    pixels:=packet[relay.SIZE:]
+    dim:=dst.header.profile
+    h:=relay.Header{op=relay.DATA,grant=dst.header.grant}
+    if b.provider.active && b.offers[1]==relay.PROVIDER_AUDIO {
+        h.profile.hz=u32le(1+b.provider.records[1]*20)
+    }
     if dim.formats==relay.VP8 {
         when HAS_VPX {
             compressed:=make([]byte,len(pixels),context.temp_allocator)
@@ -339,6 +375,7 @@ pump_resources :: proc(d:^Desktop,app:^Player) {
     copy(packet,relay.bytes(&h))
     if resource_send(s,packet) {
         b.sent[0]+=1
+        dst.sent+=1
         dst.pending+=1
         if b.sent[0]%40==1 {fmt.println("Stitch duplex sent",b.sent,"received",b.received,"peak",b.peak,b.rx_peak,"drops",b.dropped)}
     }
@@ -379,6 +416,7 @@ post_pcm :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,pcm:[]byte) {
         if len(dst.delayed)>=credit {
             ordered_remove(&dst.delayed,0)
             b.dropped[1]+=1
+            dst.expired+=1
         }
         i:=len(dst.delayed)
         resize(&dst.delayed,i+1)
@@ -387,11 +425,16 @@ post_pcm :: proc(s:^q.Client,b:^Broadcast,dst:^Delivery,pcm:[]byte) {
     }
     packet:[relay.SIZE+relay.BLOCK]byte
     h:=relay.Header{op=relay.DATA,kind=1,grant=dst.header.grant,profile={w=u32le(len(pcm))}}
-    if dst.header.profile.formats==relay.OPUS {
+    if dst.header.profile==relay.TIMED_OPUS {
+        // ACK drains the oldest queued block before removing it.
+        index:=b.provider.records[1]-max(1,len(dst.delayed))
+        h.profile.hz=u32le(index*20+1)
+    }
+    if dst.header.profile.formats&relay.OPUS!=0 {
         n:=encode_live(dst,pcm,packet[relay.SIZE:])
         if n<=0 {b.dropped[1]+=1;return}
         h.profile.w=u32le(n)
     } else {copy(packet[relay.SIZE:],pcm)}
     copy(packet[:],relay.bytes(&h))
-    if resource_send(s,packet[:relay.SIZE+int(h.profile.w)]) {b.sent[1]+=1;dst.pending+=1}
+    if resource_send(s,packet[:relay.SIZE+int(h.profile.w)]) {b.sent[1]+=1;dst.sent+=1;dst.pending+=1}
 }

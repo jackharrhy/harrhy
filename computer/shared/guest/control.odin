@@ -102,6 +102,13 @@ call :: proc(p: ^Port, req, out: []byte) -> (int, r.Status) {
         if slot != 0 || gen != 0 || arg != 0 || len(body) != size_of(pair) ||
            len(out) < size_of(relay.Profile) {return 0, .Invalid}
         copy((cast(^[size_of(pair)]byte)&pair)[:], body)
+        // Room replay and buffered provider profiles are host-only.
+        for endpoint in pair {
+            if endpoint.kind > relay.AUDIO ||
+               (endpoint.kind == relay.AUDIO && !relay.audio_offer(endpoint.profile)) {
+                return 0, .Unsupported
+            }
+        }
         profile := relay.negotiate(pair[0], pair[1])
         if profile == {} {return 0, .Unsupported}
         return copy(out, (cast(^[size_of(profile)]byte)&profile)[:]), .Ok

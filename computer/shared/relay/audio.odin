@@ -21,7 +21,8 @@ audio_frames :: proc(p: Profile) -> int {
 }
 
 // An offer may advertise several codecs. A grant must name exactly one.
-audio_grant :: proc(p: Profile) -> bool {
+audio_grant :: proc(p: Profile, allow_timed := false) -> bool {
+    if p == TIMED_OPUS {return allow_timed}
     return audio_frames(p) != 0 && (p.formats == 1 || p.formats == OPUS)
 }
 

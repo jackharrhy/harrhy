@@ -1,0 +1,8 @@
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+function(add_observer)
+  set_property(SOURCE "${CMAKE_SOURCE_DIR}/Source/Core/DolphinNoGUI/MainNoGUI.cpp" TARGET_DIRECTORY dolphin-nogui APPEND PROPERTY COMPILE_DEFINITIONS main=frontend_main)
+  target_sources(dolphin-nogui PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/station.cpp" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/send.cpp")
+  target_link_libraries(dolphin-nogui PRIVATE opus lzma zstd z)
+endfunction()
+cmake_language(DEFER CALL add_observer)
+endif()

@@ -194,6 +194,14 @@ restricted :: proc(s: ^Authority, peer: ^n.Peer, m: n.Message) -> bool {
            (m.kind == .Read && (m.action == DOC_NOTE || m.action == DOC_FIELD || m.action == DOC_PUBLICATION))
 }
 
+generation_lease :: proc(s:^Authority,peer:^n.Peer,m:n.Message) -> n.Packet {
+    if m.status!=.OK || peer.player==0 || m.player!=peer.player ||
+       s.world.members[peer.player].generation!=peer.generation {return n.encode({status=.Denied})}
+    mode:=u32(0)
+    if m.argument==n.MEDIA_ONLY && !peer.hosted && s.hosted.id=="" {mode=n.MEDIA_ONLY}
+    return n.encode({kind=.Read,action=n.STATE_TAG,player=peer.player,sequence=peer.generation,argument=u32(s.hosted.id!=""),subject=mode})
+}
+
 // Caller holds the authority lock. Keep the request and packet alive until
 // advance completes an input or disconnect removes it from the clock queue.
 // A live read can be retried after wait_tick without blocking other peers.
@@ -219,9 +227,7 @@ submit :: proc(s:^Authority, req:^Request, attachment:^[]byte) -> n.Packet {
         return n.encode({status=.Pending})
     }
     if m.kind==.Read && m.action==n.STATE_TAG {
-        if m.status!=.OK || peer.player==0 || m.player!=peer.player ||
-           s.world.members[peer.player].generation!=peer.generation {return n.encode({status=.Denied})}
-        return n.encode({kind=.Read,action=n.STATE_TAG,player=peer.player,sequence=peer.generation,argument=u32(s.hosted.id!="")})
+        return generation_lease(s,peer,m)
     }
     if m.kind==.Read && m.action==LIVE_READ {
         batch:=m.argument==n.JOURNAL

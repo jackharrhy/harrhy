@@ -5,12 +5,13 @@ import q "../../core/network/quic"
 import m "../../shared/relay"
 
 Media_Link :: struct {
-    stream:u64,
+    stream,audio_stream:u64,
+    audio_prefix:int,
     ready:bool,
     bytes:[dynamic]byte,
-    offers:[2]m.Endpoint,
-    requests:[2]m.Header,
-    tracks:[2]Subscription,
+    offers:[m.TRACKS]m.Endpoint,
+    requests:[m.TRACKS]m.Header,
+    tracks:[m.TRACKS]Subscription,
 }
 
 Subscription :: struct {
@@ -29,9 +30,33 @@ media_member :: proc(r:^Room,c:^Connection) -> bool {
            r.authority.world.members[c.peer.player].generation==c.peer.generation
 }
 
+// Only the receiver's audio lifecycle moves. Its mount, packets and
+// revocation stay in order even when the image stream loses a packet.
+audio_lane :: proc(link:^Media_Link,h:m.Header)->bool {
+    return link.audio_prefix==len("CJRA2") && h.kind==m.AUDIO &&
+           (h.op==m.MOUNT || h.op==m.DATA || h.op==m.IDENTIFY || h.op==m.CLOCK)
+}
+
 media_send :: proc(r:^Room,id:u64,data:[]byte) -> bool {
     c:=r.clients[id]
-    return media_member(r,c) && c.media.ready && q.send(r.endpoint,{kind=.Stream,peer=id,stream=c.media.stream,data=data})
+    if !media_member(r,c) || !c.media.ready || len(data)<m.SIZE {return false}
+    stream:=c.media.audio_stream if audio_lane(&c.media,m.read(data)) else c.media.stream
+    return q.send(r.endpoint,{kind=.Stream,peer=id,stream=stream,data=data})
+}
+
+// A second WebTransport stream may be attached only before subscribing.
+// It cannot create grants, carry requests or move an active subscription.
+attach_audio :: proc(link:^Media_Link,e:q.Event)->bool {
+    prefix := "CJRA2"
+    if !link.ready || e.kind!=.Stream || e.stream==0 ||
+       link.requests[m.AUDIO]!={} || link.tracks[m.AUDIO].grant!=0 ||
+       link.audio_prefix==len(prefix) || len(e.data)>len(prefix)-link.audio_prefix {return false}
+    if link.audio_stream!=0 && e.stream!=link.audio_stream {return false}
+    end:=link.audio_prefix+len(e.data)
+    if string(e.data)!=prefix[link.audio_prefix:end] {return false}
+    link.audio_stream=e.stream
+    link.audio_prefix=end
+    return true
 }
 
 signal_media :: proc(r:^Room,id:u64,header:m.Header) {
@@ -86,6 +111,8 @@ reconcile :: proc(r:^Room,id:u64,k:int,replacement:^m.Header=nil) {
 advertise :: proc(r:^Room,c:^Connection,k:int) {
     for id,dst in r.clients {
         if !dst.media.ready {continue}
+        // No unsolicited replay messages to existing two-track clients.
+        if k==m.REPLAY && dst.media.requests[k].peer!=u32le(c.peer.player) {continue}
         if dst==c && c.media.offers[k]!={} && !m.movie_source(k,c.media.offers[k].profile) {
             signal_media(r,id,{op=m.OFFER,kind=u32le(k),peer=u32le(c.peer.player)})
             reconcile(r,id,k)
@@ -102,7 +129,7 @@ advertise :: proc(r:^Room,c:^Connection,k:int) {
 release_media :: proc(r:^Room,id:u64,c:^Connection) {
     if c.media.stream==0 {return}
     c.media.ready=false
-    for k in 0..<2 {
+    for k in 0..<m.TRACKS {
         if r.clients[id]==c {reconcile(r,id,k)}
         if c.media.offers[k]!={} {c.media.offers[k]={};advertise(r,c,k)}
     }
@@ -114,7 +141,13 @@ receive_media :: proc(r:^Room,c:^Connection,e:q.Event)->bool {
     if !media_member(r,c) {return false}
     link:=&c.media
     if link.stream==0 {link.stream=e.stream}
-    if link.stream!=e.stream {return false}
+    if link.stream!=e.stream {
+        if !attach_audio(link,e) {return false}
+        if link.audio_prefix<len("CJRA2") {return true}
+        hello:=m.Header{op=m.HELLO,kind=m.AUDIO,peer=u32le(c.peer.player)}
+        // Datagram priority 2, journal 4, audio 6, bulk resources 8/9.
+        return q.send(r.endpoint,{kind=.Stream,peer=e.peer,stream=e.stream,priority=6,data=m.bytes(&hello)})
+    }
     if e.kind==.Fin {release_media(r,e.peer,c);return true}
     append(&link.bytes,..e.data)
     data:=link.bytes[:]
@@ -126,23 +159,31 @@ receive_media :: proc(r:^Room,c:^Connection,e:q.Event)->bool {
         if len(data)<5 {return true}
         if string(data[:5])!="CJRM2" {return false}
         data=data[5:]
+        // A reconnect may finish before the old path times out. Send the
+        // former grant's revocation before the new viewer can request one.
+        for id,prior in r.clients {
+            if prior!=c && prior.peer.player==c.peer.player &&
+               prior.peer.generation<c.peer.generation && prior.media.ready {
+                release_media(r,id,prior)
+            }
+        }
         link.ready=true
-        signal_media(r,e.peer,{op=m.HELLO,peer=u32le(c.peer.player)})
+        signal_media(r,e.peer,{op=m.HELLO,peer=u32le(c.peer.player),profile={formats=1}})
         for _,src in r.clients {
             if src==c || !src.media.ready || !media_member(r,src) {continue}
             for p in src.media.offers {
-                if p!={} {signal_media(r,e.peer,{m.OFFER,p.kind,u32le(src.peer.player),0,p.profile})}
+                if p!={} && p.kind!=m.REPLAY {signal_media(r,e.peer,{m.OFFER,p.kind,u32le(src.peer.player),0,p.profile})}
             }
         }
     }
     for len(data)>=m.SIZE {
         h:=m.read(data)
         k:=int(h.kind)
-        if k>=2 {return false}
+        if k>=m.TRACKS {return false}
         n:=0
         switch h.op {
         case m.OFFER:
-            if h.peer!=0 || h.grant!=0 {return false}
+            if h.peer!=0 || h.grant!=0 || (k==m.REPLAY && h.profile.h!=0) {return false}
             if m.valid(u32(k),h.profile) && link.offers[k].profile!=h.profile {
                 link.offers[k]=m.endpoint(h) if h.profile!={} else m.Endpoint{}
                 advertise(r,c,k)
