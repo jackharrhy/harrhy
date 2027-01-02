@@ -15,8 +15,6 @@ import type { IrBucketPrefixSpec } from "./codegen/types.ts";
 import { parseStrictMimeEssence, sniffActiveMarkupBytes } from "./http.ts";
 import { OrbAuthError, OrbValidationError } from "./types.ts";
 
-const UPLOAD_TICKET_BRAND: unique symbol = Symbol("orbit.UploadTicket");
-
 export const DEFAULT_TICKET_TTL_SECONDS = 300;
 export const MAX_TICKET_TTL_SECONDS = 900;
 
@@ -34,7 +32,7 @@ export interface UploadTicketPayload {
 
 /** Opaque HMAC-SHA256 signed upload ticket bound to `RuleId`. */
 export type UploadTicket<RuleId extends string = string> = string & {
-  readonly [UPLOAD_TICKET_BRAND]: RuleId;
+  readonly __orbitUploadTicketRule: RuleId;
 };
 
 export interface UploadTicketBackendMintInput {

@@ -68,13 +68,11 @@ export {
   type UploadTicketBackend,
 };
 
-const BUCKET_KEY_BRAND: unique symbol = Symbol("orbit.BucketKey");
-const STORAGE_DB_VALUE_BRAND: unique symbol = Symbol("orbit.StorageDbValue");
 const BLOB_RECEIPT_BRAND: unique symbol = Symbol("orbit.BlobReceipt");
 
 /** Unforgeable branded R2 object key guaranteed to belong to `RuleId`. */
 export type BucketKey<RuleId extends string = string> = string & {
-  readonly [BUCKET_KEY_BRAND]: RuleId;
+  readonly __orbitBucketKeyRule: RuleId;
 };
 
 /**
@@ -83,7 +81,7 @@ export type BucketKey<RuleId extends string = string> = string & {
  * or validated synchronously via `parseStorageDbValue(specs, ruleId, raw)`.
  */
 export type StorageDbValue<RuleId extends string = string> = string & {
-  readonly [STORAGE_DB_VALUE_BRAND]: RuleId;
+  readonly __orbitStorageDbValueRule: RuleId;
 };
 
 /** Explicit escape hatch for migrations and tests only. Prefer `receipt.dbValue` or `parseStorageDbValue`. */
