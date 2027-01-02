@@ -7490,6 +7490,33 @@ export const ORB_CATALOG: readonly OrbCatalogEntry[] = [
     ],
     jobs: [],
   },
+  {
+    nodeId: "do:StorageOrbObject",
+    label: "StorageOrb (Daily Bucket Ownership & Drift Auditor)",
+    className: "StorageOrbObject",
+    binding: "STORAGE_ORBS",
+    worker: "hub",
+    instancing: {
+      name: "storage",
+      kind: "singleton",
+    },
+    sqliteScope: "zero-table singleton DO (alarm state only)",
+    telemetryId: "storage",
+    pluginId: null,
+    callable: false,
+    cliCommand: null,
+    cliAliases: [],
+    doc: "Runs the daily storage integrity audit across Hub VPS R2 buckets and logs StorageDriftError wide events to Infra when DB/R2 drift occurs.",
+    schedule: "jobs",
+    tables: [],
+    jobs: [
+      {
+        name: "audit",
+        everyMs: 86400000,
+        calls: null,
+      },
+    ],
+  },
 ];
 
 export type OrbNodeId =
@@ -7522,4 +7549,5 @@ export type OrbNodeId =
   | "do:ArtbinOrbObject"
   | "do:AwsOrbObject"
   | "do:SluggersDirectoryOrbObject"
-  | "do:SluggersOrbObject";
+  | "do:SluggersOrbObject"
+  | "do:StorageOrbObject";

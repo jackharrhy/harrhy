@@ -60,6 +60,7 @@ export const TOPOLOGY_NODE_IDS = [
   "do:AwsOrbObject",
   "do:SluggersDirectoryOrbObject",
   "do:SluggersOrbObject",
+  "do:StorageOrbObject",
 ] as const;
 
 export type TopologyNodeId = (typeof TOPOLOGY_NODE_IDS)[number];

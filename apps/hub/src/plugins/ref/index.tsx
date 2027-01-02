@@ -466,7 +466,7 @@ async function handleFormMutation(
         { status: 500 },
       );
     }
-    const overviewFile = new File([file], "overview.webp", {
+    const overviewFile = new File([file], "overview-v2.webp", {
       type: "image/webp",
     });
     const uploaded = await ctx.uploadSiteAsset(overviewFile, `ref/${boardId}`);

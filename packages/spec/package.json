@@ -7,6 +7,7 @@
   "exports": {
     "./brand": "./src/brand.ts",
     "./catalog": "./src/orb-catalog.gen.ts",
+    "./bucket-layout": "./src/bucket-layout.gen.ts",
     "./rebac": "./src/rebac-models.gen.ts",
     "./read-policies": "./src/read-policies.gen.ts",
     "./drt": "./src/drt-vectors.gen.ts"

@@ -11,6 +11,7 @@ import {
 } from "@harrhy/orbit/buckets";
 import type { HubContext } from "../context.ts";
 import { runHubOrbOperationLog } from "../logging.ts";
+import { resolveHubBucket } from "../storage/buckets.ts";
 import { resolveOperatorFromBearer } from "./operator.ts";
 import {
   errorMessage,
@@ -20,7 +21,6 @@ import {
   isErrorNamed,
   isMissingRpcMethodError,
   resolveAllowedInstance,
-  resolveHubBucket,
   stubFor,
 } from "./orbs-rpc.ts";
 

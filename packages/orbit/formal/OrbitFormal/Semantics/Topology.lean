@@ -67,4 +67,121 @@ def crossDbRefsValid
       | none => false
     | none => false
 
+/-! ## Bucket Prefix Ownership Proofs -/
+
+def orbOwnsCol
+    (nodes : List TopologyNode)
+    (ownership : List (String × List TableSpec))
+    (orbNodeId tableName colName : String) : Bool :=
+  hasNode nodes orbNodeId &&
+  match ownership.find? (·.1 == orbNodeId) with
+  | some (_, ownedTables) =>
+    match ownedTables.find? (·.name == tableName) with
+    | some tbl => tbl.columns.any (·.name == colName)
+    | none => false
+  | none => false
+
+def hasBucket (buckets : List BucketSpec) (name : String) : Bool :=
+  buckets.any (·.bucketName == name)
+
+def isStringPrefix (p s : String) : Bool :=
+  p.toList.isPrefixOf s.toList
+
+def validPrefixBoundary (p : String) : Bool :=
+  match p.toList.reverse with
+  | [] => true
+  | '/' :: _ => true
+  | _ => false
+
+def bucketPrefixIdsUnique (specs : List BucketPrefixSpec) : Bool :=
+  let ids := specs.map (·.id)
+  ids.eraseDups.length == ids.length
+
+/-- Transitive parent-chain check with fuel (prevents cycles). -/
+def chainsToParent (specs : List BucketPrefixSpec) : Nat → String → String → Bool
+  | 0, _, _ => false
+  | fuel + 1, curId, targetId =>
+    match specs.find? (·.id == curId) with
+    | none => false
+    | some cur =>
+      match cur.parentRuleId with
+      | none => false
+      | some pid =>
+        if pid == targetId then true
+        else chainsToParent specs fuel pid targetId
+
+/-- Every `BucketPrefixSpec` references declared buckets, valid owned Orb/table/columns,
+    valid prefix boundaries, and acyclic strictly-refining parent links. -/
+def bucketPrefixesValid
+    (nodes : List TopologyNode)
+    (ownership : List (String × List TableSpec))
+    (buckets : List BucketSpec)
+    (specs : List BucketPrefixSpec) : Bool :=
+  specs.all fun s =>
+    hasBucket buckets s.bucketName &&
+    validPrefixBoundary s.keyPrefix &&
+    (match s.parentRuleId with
+     | none => true
+     | some pid =>
+       pid != s.id &&
+       !chainsToParent specs (specs.length + 1) pid s.id &&
+       match specs.find? (·.id == pid) with
+       | some parent =>
+         parent.bucketName == s.bucketName &&
+         isStringPrefix parent.keyPrefix s.keyPrefix &&
+         parent.keyPrefix.length < s.keyPrefix.length
+       | none => false) &&
+    (match s.ownership with
+     | .tracked sources _ segRef =>
+       !sources.isEmpty &&
+       sources.all (fun src => orbOwnsCol nodes ownership src.orbNodeId src.tableName src.colName) &&
+       match segRef with
+       | none => true
+       | some sr => orbOwnsCol nodes ownership sr.orbNodeId sr.tableName sr.colName
+     | .timeSeriesArchive sources coldOpt =>
+       !sources.isEmpty &&
+       sources.all (fun src => orbOwnsCol nodes ownership src.orbNodeId src.tableName src.colName) &&
+       match coldOpt with
+       | none => true
+       | some cb => hasBucket buckets cb
+     | .staticAssets => true) &&
+    s.contentRules.all fun cr =>
+      !cr.columns.isEmpty &&
+      cr.columns.all fun col => orbOwnsCol nodes ownership cr.orbNodeId cr.tableName col
+
+/-- Within each bucket, no two distinct rules may have overlapping prefixes unless
+    one strictly refines the other via an explicit `parentRuleId` chain. -/
+def bucketPrefixesDisjoint (specs : List BucketPrefixSpec) : Bool :=
+  specs.all fun a =>
+    specs.all fun b =>
+      if a.id == b.id || a.bucketName != b.bucketName then true
+      else if isStringPrefix a.keyPrefix b.keyPrefix then
+        a.keyPrefix.length < b.keyPrefix.length && chainsToParent specs (specs.length + 1) b.id a.id
+      else true
+
+/-- Every declared bucket has at least one `BucketPrefixSpec`. -/
+def allBucketsCovered (buckets : List BucketSpec) (specs : List BucketPrefixSpec) : Bool :=
+  buckets.all fun b => specs.any (·.bucketName == b.bucketName)
+
+def specSources (s : BucketPrefixSpec) : List BlobColumnSource :=
+  match s.ownership with
+  | .tracked sources _ _ => sources
+  | .timeSeriesArchive sources _ => sources
+  | .staticAssets => []
+
+/-- Every `CrossDbRef` targeting a `.storage` node is backed by a `BucketPrefixSpec`
+    (either as a tracked/archive column source or a content-URL rule). -/
+def allStorageCrossDbRefsCovered
+    (nodes : List TopologyNode)
+    (refs : List CrossDbRef)
+    (specs : List BucketPrefixSpec) : Bool :=
+  let storageNodeIds := (nodes.filter (·.tier == .storage)).map (·.id)
+  let storageRefs := refs.filter fun r => storageNodeIds.contains r.toNodeId
+  storageRefs.all fun r =>
+    specs.any fun s =>
+      (specSources s).any (fun src =>
+        src.orbNodeId == r.fromOrb && src.tableName == r.fromTable && src.colName == r.fromCol) ||
+      s.contentRules.any (fun cr =>
+        cr.orbNodeId == r.fromOrb && cr.tableName == r.fromTable && cr.columns.contains r.fromCol)
+
 end OrbitFormal.Semantics.Topology

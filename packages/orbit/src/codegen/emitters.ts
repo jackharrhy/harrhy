@@ -1010,6 +1010,41 @@ export function emitWorkerBucketsTs(
   ].join("\n");
 }
 
+export function emitBucketLayoutTs(
+  ir: OrbitFormalIr,
+  options?: { readonly header?: string },
+): string {
+  const header = options?.header ?? DEFAULT_CODEGEN_HEADER;
+  const infraBuckets = ir.topology.infraBuckets ?? [];
+  const allBuckets = [...ir.topology.buckets, ...infraBuckets];
+  const bucketPrefixes = ir.topology.bucketPrefixes ?? [];
+
+  return [
+    header,
+    `import type { IrBucketPrefixSpec, IrBucketSpec } from "@harrhy/orbit/codegen";`,
+    "",
+    `export type BucketPrefixSpec = IrBucketPrefixSpec;`,
+    `export type DeclaredBucketSpec = IrBucketSpec;`,
+    "",
+    `export const ALL_DECLARED_BUCKETS: readonly DeclaredBucketSpec[] = ${JSON.stringify(allBuckets, null, 2)};`,
+    "",
+    `export const BUCKET_PREFIX_SPECS: readonly BucketPrefixSpec[] = ${JSON.stringify(bucketPrefixes, null, 2)};`,
+    "",
+    `export const DAILY_AUDIT_BUCKETS: readonly string[] = ${JSON.stringify(
+      [
+        ...new Set(
+          bucketPrefixes
+            .filter((s) => s.auditSchedule === "daily")
+            .map((s) => s.bucketName),
+        ),
+      ],
+      null,
+      2,
+    )};`,
+    "",
+  ].join("\n");
+}
+
 export interface EmitDomainDiagramsOptions {
   readonly header?: string;
   readonly schemaId: string;

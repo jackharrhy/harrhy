@@ -504,12 +504,13 @@ describe("createRemoteR2Bucket", () => {
     });
     await Promise.all(pending.splice(0));
 
-    assert.deepEqual(ops, [
-      "CreateMultipartUpload",
+    // Parts upload concurrently. Only the completion manifest must be ordered.
+    assert.equal(ops[0], "CreateMultipartUpload");
+    assert.equal(ops.at(-1), "CompleteMultipartUpload");
+    assert.deepEqual(ops.slice(1, -1).toSorted(), [
       "UploadPart:1",
       "UploadPart:2",
       "UploadPart:3",
-      "CompleteMultipartUpload",
     ]);
     assert.equal(
       createHeaders?.get("content-type"),
@@ -528,14 +529,11 @@ describe("createRemoteR2Bucket", () => {
 
     const expectedSha = createHash("sha256").update(completeBody).digest("hex");
     assert.equal(completeSha256, expectedSha);
-    assert.ok(
-      completeBody.includes(
-        "<Part><PartNumber>1</PartNumber><ETag>&quot;part-etag-1&quot;</ETag></Part>",
-      ),
-    );
-    assert.ok(
-      completeBody.includes(
-        "<Part><PartNumber>3</PartNumber><ETag>&quot;part-etag-3&quot;</ETag></Part>",
+    assert.deepEqual(
+      completeBody.match(/<Part>.*?<\/Part>/gs),
+      [1, 2, 3].map(
+        (n) =>
+          `<Part><PartNumber>${n}</PartNumber><ETag>&quot;part-etag-${n}&quot;</ETag></Part>`,
       ),
     );
 

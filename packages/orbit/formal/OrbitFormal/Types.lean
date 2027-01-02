@@ -295,6 +295,92 @@ structure CrossDbRef where
   note : String
   deriving DecidableEq, Repr, BEq
 
+/-! ## Bucket Prefix Ownership & Storage Integrity Specs -/
+
+/-- How a DB column value maps to a physical R2 object key. -/
+inductive KeyTransform where
+  | identity
+  /-- Strip `fromPrefix` and prepend `toPrefix` (e.g. Harbour `/media/` → `harbour/`). -/
+  | rewritePrefix (fromPrefix toPrefix : String)
+  deriving DecidableEq, Repr, BEq
+
+/-- Which Durable Object instance(s) own a table queried during storage audits. -/
+inductive OrbTarget where
+  | single (name : String)
+  | allInstances
+  deriving DecidableEq, Repr, BEq
+
+structure BlobColumnSource where
+  orbNodeId : String
+  target : OrbTarget
+  tableName : String
+  colName : String
+  transform : KeyTransform := .identity
+  deriving DecidableEq, Repr, BEq
+
+inductive SidecarRule where
+  | appendSuffix (suffix : String)
+  | replaceExt (fromExt toExt : String)
+  deriving DecidableEq, Repr, BEq
+
+/-- Validates the first path segment under `prefix` against a parent table PK
+    (e.g. `jack/ref/<boardId>/...` requires `<boardId>` in `RefBoardOrbObject.ref_boards.id`). -/
+structure PrefixSegmentRef where
+  orbNodeId : String
+  target : OrbTarget
+  tableName : String
+  colName : String
+  deriving DecidableEq, Repr, BEq
+
+inductive BlobOwnership where
+  | tracked
+      (sources : List BlobColumnSource)
+      (sidecars : List SidecarRule := [])
+      (segmentRef : Option PrefixSegmentRef := none)
+  | timeSeriesArchive
+      (sources : List BlobColumnSource)
+      (coldBucket : Option String := none)
+  | staticAssets
+  deriving DecidableEq, Repr, BEq
+
+inductive AuditSchedule where
+  | daily
+  | onDemand
+  deriving DecidableEq, Repr, BEq
+
+def AuditSchedule.label : AuditSchedule → String
+  | .daily => "daily"
+  | .onDemand => "onDemand"
+
+inductive ContentExtractor where
+  | teacmsMarkdown (siteId : String)
+  | teacmsChromeJson (siteId : String)
+  | refBoardUrls (siteId : String)
+  deriving DecidableEq, Repr, BEq
+
+structure ContentUrlRule where
+  orbNodeId : String
+  target : OrbTarget
+  tableName : String
+  columns : List String
+  extractor : ContentExtractor
+  canonicalPrefix : String
+  forbiddenLegacyPrefixes : List String := []
+  deriving DecidableEq, Repr, BEq
+
+structure BucketPrefixSpec where
+  id : String
+  bucketName : String
+  /-- Concrete R2 prefix: `""` (bucket root) or ending in `"/"`. -/
+  keyPrefix : String
+  /-- Explicit parent rule id when specializing a sub-prefix (strictly longer prefix, acyclic). -/
+  parentRuleId : Option String := none
+  ownership : BlobOwnership
+  contentRules : List ContentUrlRule := []
+  graceHours : Nat := 24
+  auditSchedule : AuditSchedule := .daily
+  deriving DecidableEq, Repr, BEq
+
 /-! ## Orb Specs -/
 
 /-- How callers address instances of an Orb class. -/

@@ -7,8 +7,8 @@ import {
   type OrbInvokePrincipal,
   type OrbManifest,
 } from "@harrhy/orbit";
+import type { BucketAuditReport } from "@harrhy/orbit/bucket-audit";
 import {
-  BucketAccessError,
   copyBucketObject,
   deleteBucketObjects,
   headBucketObject,
@@ -18,12 +18,12 @@ import {
   type BucketCopyResult,
   type BucketDeleteResult,
   type BucketDescriptor,
-  type BucketLike,
   type BucketListResult,
   type BucketMoveResult,
   type BucketObjectInfo,
   type BucketScanResult,
 } from "@harrhy/orbit/buckets";
+import { auditHubBuckets } from "../storage/audit.ts";
 import {
   evalOrbsScript,
   renderOrbsDts,
@@ -36,9 +36,8 @@ import {
   type InspectQuery,
   type SqlInspectResult,
 } from "@harrhy/orbit/inspect";
-import { HUB_BUCKETS } from "../buckets.gen.ts";
+import { listHubBuckets, resolveHubBucket } from "../storage/buckets.ts";
 import type { HubContext } from "../context.ts";
-import { createPlowColdBucket, type HubEnv } from "../env.ts";
 import { runHubOrbOperationLog } from "../logging.ts";
 import { getSluggersDirectoryOrbStub } from "../orb-bindings.gen.ts";
 import { ORB_CATALOG, type OrbCatalogEntry } from "@harrhy/spec/catalog";
@@ -298,94 +297,6 @@ export async function buildHubOrbEvalTargets(
   return built.filter((t): t is OrbEvalTarget => t !== null);
 }
 
-const BUCKET_ALIASES: Record<string, readonly string[]> = {
-  "andrew-media": ["harrhy-media-andrew"],
-  "luke-media": ["harrhy-media-luke"],
-};
-
-function listHubBuckets(env: HubEnv): BucketDescriptor[] {
-  const envMap = env as unknown as Record<string, unknown>;
-  const out: BucketDescriptor[] = HUB_BUCKETS.map((spec) => ({
-    bucketName: spec.bucketName,
-    binding: spec.binding,
-    tier: spec.tier,
-    nodeId: spec.nodeId,
-    worker: "hub",
-    bound: Boolean(envMap[spec.binding]),
-    aliases: BUCKET_ALIASES[spec.bucketName],
-  }));
-  const coldPlow = createPlowColdBucket(env);
-  if (coldPlow) {
-    out.push({
-      bucketName: "harrhy-plow-cold",
-      binding: "PLOW_COLD_BUCKET",
-      tier: "remote",
-      nodeId: "r2:plow_archives",
-      worker: "hub",
-      bound: true,
-    });
-  }
-  return out;
-}
-
-export function resolveHubBucket(
-  env: HubEnv,
-  bucketRef: string,
-): { descriptor: BucketDescriptor; bucket: BucketLike } {
-  const needle = bucketRef.trim().toLowerCase();
-  if (!needle) {
-    throw new BucketAccessError(400, "Bucket name is required");
-  }
-  if (needle === "harrhy-plow-cold" || needle === "plow_cold_bucket") {
-    const cold = createPlowColdBucket(env);
-    if (!cold) {
-      throw new BucketAccessError(404, `Bucket not configured: ${bucketRef}`);
-    }
-    return {
-      descriptor: {
-        bucketName: "harrhy-plow-cold",
-        binding: "PLOW_COLD_BUCKET",
-        tier: "remote",
-        nodeId: "r2:plow_archives",
-        worker: "hub",
-        bound: true,
-      },
-      bucket: cold as unknown as BucketLike,
-    };
-  }
-
-  const envMap = env as unknown as Record<string, unknown>;
-  for (const spec of HUB_BUCKETS) {
-    const aliases = BUCKET_ALIASES[spec.bucketName] ?? [];
-    if (
-      spec.bucketName.toLowerCase() === needle ||
-      spec.binding.toLowerCase() === needle ||
-      aliases.some((a) => a.toLowerCase() === needle)
-    ) {
-      const bound = envMap[spec.binding] as BucketLike | undefined;
-      if (!bound) {
-        throw new BucketAccessError(
-          503,
-          `Bucket '${spec.bucketName}' (${spec.binding}) is not bound on this host`,
-        );
-      }
-      return {
-        descriptor: {
-          bucketName: spec.bucketName,
-          binding: spec.binding,
-          tier: spec.tier,
-          nodeId: spec.nodeId,
-          worker: "hub",
-          bound: true,
-          aliases: BUCKET_ALIASES[spec.bucketName],
-        },
-        bucket: bound,
-      };
-    }
-  }
-  throw new BucketAccessError(404, `Unknown hub bucket: ${bucketRef}`);
-}
-
 /**
  * Cap'n Web RPC target for operator-authenticated Hub Orb inspection, direct
  * operation calls, bucket management, `.d.ts` type discovery, and sandboxed
@@ -586,6 +497,27 @@ export class HubOrbsRpcTarget extends RpcTarget {
     );
   }
 
+  async bucketAudit(options?: {
+    bucket?: string;
+    graceHoursOverride?: number;
+  }): Promise<BucketAuditReport> {
+    return await runHubOrbOperationLog(
+      this.#hub.env,
+      this.#waitUntil,
+      {
+        orb: "do:StorageOrbObject",
+        op: "bucket.audit",
+        "actor.did": this.#principal.did,
+        "bucket.name": options?.bucket ?? "daily",
+      },
+      async () =>
+        await auditHubBuckets(this.#hub.env, {
+          bucket: options?.bucket,
+          graceHoursOverride: options?.graceHoursOverride,
+        }),
+    );
+  }
+
   async call(
     orbRef: string,
     op: string,
@@ -661,6 +593,8 @@ export class HubOrbsRpcTarget extends RpcTarget {
         },
       ) => this.bucketScan(bucket, opts),
       head: (bucket: string, key: string) => this.bucketHead(bucket, key),
+      audit: (opts?: { bucket?: string; graceHoursOverride?: number }) =>
+        this.bucketAudit(opts),
       copy: (
         bucket: string,
         opts: { from: string; to: string; overwrite?: boolean },

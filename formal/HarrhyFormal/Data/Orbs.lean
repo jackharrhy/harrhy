@@ -292,6 +292,15 @@ def allOrbs : List OrbSpec :=
       doc := "Multi-tenant per-league Mario Super Sluggers archive, custom Mii/character stat catalog, frozen match lineups & box scores, chemistry, trades, and draft history."
       tables := Sluggers.tableSpecs ++ Orbit.tableSpecs
       relations := Sluggers.relations ++ Orbit.relations }
+  , { nodeId := "do:StorageOrbObject", telemetryId := "storage", label := "StorageOrb (Daily Bucket Ownership & Drift Auditor)"
+      className := "StorageOrbObject", binding := "STORAGE_ORBS", worker := "hub", tsModule := "./orbs/storage/index.ts"
+      instancing := .singleton "storage", stubFn := some "getStorageOrbStub"
+      sqliteScope := "zero-table singleton DO (alarm state only)"
+      callable := false
+      watchdog := true
+      doc := "Runs the daily storage integrity audit across Hub VPS R2 buckets and logs StorageDriftError wide events to Infra when DB/R2 drift occurs."
+      schedule := .jobs
+        [ { name := "audit", everyMs := day } ] }
   ]
 
 def hubOrbs : List OrbSpec := allOrbs.filter (·.worker == "hub")

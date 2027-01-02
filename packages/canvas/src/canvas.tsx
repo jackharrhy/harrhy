@@ -234,6 +234,9 @@ export const boardRootStyles = css({
     boxShadow: "0 4px 16px rgba(0, 0, 0, 0.1)",
     borderRadius: "2px",
   },
+  "& .hb-file-img:not([src]), & .hb-link-img:not([src])": {
+    visibility: "hidden",
+  },
   "& .hb-file-fallback": {
     width: "100%",
     height: "100%",

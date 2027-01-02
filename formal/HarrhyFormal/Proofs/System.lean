@@ -31,9 +31,31 @@ theorem system_cross_db_refs_valid :
 theorem all_machines_have_valid_owner_orb :
     allMachines.all (fun m => hasNode harrhyNodes m.ownerOrb) = true := by decide
 
-/-- Every hub R2 bucket maps to a declared `.storage` topology node. -/
+/-- Every hub + infra R2 bucket maps to a declared `.storage` topology node. -/
 theorem system_hub_buckets_valid :
-    hubBuckets.all (fun b =>
+    allBuckets.all (fun b =>
       harrhyNodes.any (fun n => n.id == b.nodeId && n.tier == .storage)) = true := by decide
+
+/-- Every `BucketPrefixSpec` has a unique ID. -/
+theorem system_bucket_prefixes_unique :
+    bucketPrefixIdsUnique bucketPrefixSpecs = true := by decide
+
+/-- Every `BucketPrefixSpec` targets declared buckets, valid prefix boundaries, acyclic strict
+    parent refinements, and owned Orb tables/columns. -/
+theorem system_bucket_prefixes_valid :
+    bucketPrefixesValid harrhyNodes orbTableOwnership allBuckets bucketPrefixSpecs = true := by decide
+
+/-- No two distinct `BucketPrefixSpec` entries in the same bucket overlap unless one explicitly
+    refines the other via `parentRuleId`. -/
+theorem system_bucket_prefixes_disjoint :
+    bucketPrefixesDisjoint bucketPrefixSpecs = true := by decide
+
+/-- Every declared Hub and Infra bucket is covered by at least one `BucketPrefixSpec`. -/
+theorem system_all_buckets_covered :
+    allBucketsCovered allBuckets bucketPrefixSpecs = true := by decide
+
+/-- Every storage-targeting `CrossDbRef` is backed by a declared `BucketPrefixSpec`. -/
+theorem system_storage_refs_covered :
+    allStorageCrossDbRefsCovered harrhyNodes harrhyCrossDbRefs bucketPrefixSpecs = true := by decide
 
 end HarrhyFormal.Proofs.System

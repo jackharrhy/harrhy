@@ -349,6 +349,26 @@
         "sqliteScope": "per-league DO SQLite",
         "label": "SluggersOrb (Per-League Baseball Scorebook & Archive)",
         "id": "do:SluggersOrbObject"
+      },
+      {
+        "tier": "orb",
+        "sqliteScope": "zero-table singleton DO (alarm state only)",
+        "label": "StorageOrb (Daily Bucket Ownership & Drift Auditor)",
+        "id": "do:StorageOrbObject"
+      }
+    ],
+    "infraBuckets": [
+      {
+        "tier": "vps",
+        "nodeId": "r2:telemetry_archives",
+        "bucketName": "harrhy-telemetry",
+        "binding": "TELEMETRY_BUCKET"
+      },
+      {
+        "tier": "remote",
+        "nodeId": "r2:plow_archives",
+        "bucketName": "harrhy-plow-cold",
+        "binding": "PLOW_COLD_BUCKET"
       }
     ],
     "edges": [
@@ -785,6 +805,48 @@
         "from": "hub"
       },
       {
+        "to": "do:StorageOrbObject",
+        "protocol": "do_rpc",
+        "label": "Daily storage integrity auditor",
+        "from": "hub"
+      },
+      {
+        "to": "r2:site_media",
+        "protocol": "r2",
+        "label": "Read-only media bucket audit",
+        "from": "do:StorageOrbObject"
+      },
+      {
+        "to": "r2:fourm_media",
+        "protocol": "r2",
+        "label": "Read-only 4orm bucket audit",
+        "from": "do:StorageOrbObject"
+      },
+      {
+        "to": "do:SiteOrbObject",
+        "protocol": "do_rpc",
+        "label": "Read-only site asset & page audit",
+        "from": "do:StorageOrbObject"
+      },
+      {
+        "to": "do:RefBoardOrbObject",
+        "protocol": "do_rpc",
+        "label": "Read-only ref board URL & scope audit",
+        "from": "do:StorageOrbObject"
+      },
+      {
+        "to": "do:HarbourOrbObject",
+        "protocol": "do_rpc",
+        "label": "Read-only Harbour media key audit",
+        "from": "do:StorageOrbObject"
+      },
+      {
+        "to": "do:FourmOrbObject",
+        "protocol": "do_rpc",
+        "label": "Read-only 4orm media key audit",
+        "from": "do:StorageOrbObject"
+      },
+      {
         "to": "do:InfraOrbObject",
         "protocol": "do_rpc",
         "label": "Hot SQLite ingest, rollups, policies",
@@ -876,6 +938,12 @@
       },
       {
         "to": "do:AwsOrbObject",
+        "protocol": "do_rpc",
+        "label": "Watchdog arms its alarm",
+        "from": "do:PlowOrbObject"
+      },
+      {
+        "to": "do:StorageOrbObject",
         "protocol": "do_rpc",
         "label": "Watchdog arms its alarm",
         "from": "do:PlowOrbObject"
@@ -972,7 +1040,23 @@
       },
       {
         "toNodeId": "r2:site_media",
-        "toDetail": "R2 object key",
+        "toDetail": "Canonical /asset/site/jack/ref/... URL",
+        "note": "Ref board uploaded file node",
+        "fromTable": "ref_nodes",
+        "fromOrb": "do:RefBoardOrbObject",
+        "fromCol": "file"
+      },
+      {
+        "toNodeId": "r2:site_media",
+        "toDetail": "Canonical /asset/site/jack/ref/... URL",
+        "note": "Cached OpenGraph preview image",
+        "fromTable": "ref_link_previews",
+        "fromOrb": "do:RefBoardOrbObject",
+        "fromCol": "image_url"
+      },
+      {
+        "toNodeId": "r2:site_media",
+        "toDetail": "Harbour media URL (/media/... -> harbour/...)",
         "note": "Entity logo or avatar image",
         "fromTable": "entities",
         "fromOrb": "do:HarbourOrbObject",
@@ -988,9 +1072,25 @@
       },
       {
         "toNodeId": "r2:site_media",
-        "toDetail": "R2 object key",
+        "toDetail": "Harbour media URL (/media/... -> harbour/...)",
         "note": "Event cover image",
         "fromTable": "events",
+        "fromOrb": "do:HarbourOrbObject",
+        "fromCol": "cover_r2_key"
+      },
+      {
+        "toNodeId": "r2:site_media",
+        "toDetail": "Harbour media URL (/media/... -> harbour/...)",
+        "note": "Event icon image",
+        "fromTable": "events",
+        "fromOrb": "do:HarbourOrbObject",
+        "fromCol": "icon_r2_key"
+      },
+      {
+        "toNodeId": "r2:site_media",
+        "toDetail": "Harbour media URL (/media/... -> harbour/...)",
+        "note": "News item cover image",
+        "fromTable": "news_items",
         "fromOrb": "do:HarbourOrbObject",
         "fromCol": "cover_r2_key"
       },
@@ -1105,6 +1205,14 @@
         "fromTable": "artbin_files",
         "fromOrb": "do:ArtbinOrbObject",
         "fromCol": "path"
+      },
+      {
+        "toNodeId": "r2:artbin_media",
+        "toDetail": "R2 / Remote VersityGW object key",
+        "note": "Artbin folder preview image",
+        "fromTable": "artbin_folders",
+        "fromOrb": "do:ArtbinOrbObject",
+        "fromCol": "preview_path"
       }
     ],
     "buckets": [
@@ -1149,6 +1257,640 @@
         "nodeId": "r2:sluggers_media",
         "bucketName": "harrhy-sluggers",
         "binding": "SLUGGERS_BUCKET"
+      }
+    ],
+    "bucketPrefixes": [
+      {
+        "prefix": "jack/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "site:jack", "kind": "instance" },
+              "tableName": "site_assets",
+              "orbNodeId": "do:SiteOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "site-media-jack",
+        "graceHours": 24,
+        "contentRules": [
+          {
+            "target": { "name": "site:jack", "kind": "instance" },
+            "tableName": "site_pages",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "jack", "kind": "teacmsMarkdown" },
+            "columns": ["content", "og_image"],
+            "canonicalPrefix": "/asset/site/jack/"
+          },
+          {
+            "target": { "name": "site:jack", "kind": "instance" },
+            "tableName": "site_settings",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "jack", "kind": "teacmsChromeJson" },
+            "columns": ["value"],
+            "canonicalPrefix": "/asset/site/jack/"
+          }
+        ],
+        "bucketName": "harrhy-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "steve/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "site:steve", "kind": "instance" },
+              "tableName": "site_assets",
+              "orbNodeId": "do:SiteOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "site-media-steve",
+        "graceHours": 24,
+        "contentRules": [
+          {
+            "target": { "name": "site:steve", "kind": "instance" },
+            "tableName": "site_pages",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "steve", "kind": "teacmsMarkdown" },
+            "columns": ["content", "og_image"],
+            "canonicalPrefix": "/asset/site/steve/"
+          },
+          {
+            "target": { "name": "site:steve", "kind": "instance" },
+            "tableName": "site_settings",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "steve", "kind": "teacmsChromeJson" },
+            "columns": ["value"],
+            "canonicalPrefix": "/asset/site/steve/"
+          }
+        ],
+        "bucketName": "harrhy-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "rotund/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "site:rotund", "kind": "instance" },
+              "tableName": "site_assets",
+              "orbNodeId": "do:SiteOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "site-media-rotund",
+        "graceHours": 24,
+        "contentRules": [
+          {
+            "target": { "name": "site:rotund", "kind": "instance" },
+            "tableName": "site_pages",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "rotund", "kind": "teacmsMarkdown" },
+            "columns": ["content", "og_image"],
+            "canonicalPrefix": "/asset/site/rotund/"
+          },
+          {
+            "target": { "name": "site:rotund", "kind": "instance" },
+            "tableName": "site_settings",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "rotund", "kind": "teacmsChromeJson" },
+            "columns": ["value"],
+            "canonicalPrefix": "/asset/site/rotund/"
+          }
+        ],
+        "bucketName": "harrhy-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "camera/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "site:camera", "kind": "instance" },
+              "tableName": "site_assets",
+              "orbNodeId": "do:SiteOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "site-media-camera",
+        "graceHours": 24,
+        "contentRules": [
+          {
+            "target": { "name": "site:camera", "kind": "instance" },
+            "tableName": "site_pages",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "camera", "kind": "teacmsMarkdown" },
+            "columns": ["content", "og_image"],
+            "canonicalPrefix": "/asset/site/camera/"
+          },
+          {
+            "target": { "name": "site:camera", "kind": "instance" },
+            "tableName": "site_settings",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "camera", "kind": "teacmsChromeJson" },
+            "columns": ["value"],
+            "canonicalPrefix": "/asset/site/camera/"
+          }
+        ],
+        "bucketName": "harrhy-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "jack/ref/",
+        "parentRuleId": "site-media-jack",
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "site:jack", "kind": "instance" },
+              "tableName": "site_assets",
+              "orbNodeId": "do:SiteOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": {
+            "target": { "name": "site:jack:plugin:ref", "kind": "instance" },
+            "tableName": "ref_boards",
+            "orbNodeId": "do:RefBoardOrbObject",
+            "colName": "id"
+          },
+          "kind": "tracked"
+        },
+        "id": "ref-board-media",
+        "graceHours": 24,
+        "contentRules": [
+          {
+            "target": { "name": "site:jack:plugin:ref", "kind": "instance" },
+            "tableName": "ref_nodes",
+            "orbNodeId": "do:RefBoardOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/ref/", "/previews/"],
+            "extractor": { "siteId": "jack", "kind": "refBoardUrls" },
+            "columns": ["file", "background", "text", "url"],
+            "canonicalPrefix": "/asset/site/jack/ref/"
+          },
+          {
+            "target": { "name": "site:jack:plugin:ref", "kind": "instance" },
+            "tableName": "ref_link_previews",
+            "orbNodeId": "do:RefBoardOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/ref/", "/previews/"],
+            "extractor": { "siteId": "jack", "kind": "refBoardUrls" },
+            "columns": ["image_url"],
+            "canonicalPrefix": "/asset/site/jack/ref/"
+          }
+        ],
+        "bucketName": "harrhy-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "harbour/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": {
+                "toPrefix": "harbour/",
+                "kind": "rewritePrefix",
+                "fromPrefix": "/media/"
+              },
+              "target": { "name": "singleton", "kind": "instance" },
+              "tableName": "entities",
+              "orbNodeId": "do:HarbourOrbObject",
+              "colName": "entity_logo_r2_key"
+            },
+            {
+              "transform": {
+                "toPrefix": "harbour/",
+                "kind": "rewritePrefix",
+                "fromPrefix": "/media/"
+              },
+              "target": { "name": "singleton", "kind": "instance" },
+              "tableName": "events",
+              "orbNodeId": "do:HarbourOrbObject",
+              "colName": "cover_r2_key"
+            },
+            {
+              "transform": {
+                "toPrefix": "harbour/",
+                "kind": "rewritePrefix",
+                "fromPrefix": "/media/"
+              },
+              "target": { "name": "singleton", "kind": "instance" },
+              "tableName": "events",
+              "orbNodeId": "do:HarbourOrbObject",
+              "colName": "icon_r2_key"
+            },
+            {
+              "transform": {
+                "toPrefix": "harbour/",
+                "kind": "rewritePrefix",
+                "fromPrefix": "/media/"
+              },
+              "target": { "name": "singleton", "kind": "instance" },
+              "tableName": "news_items",
+              "orbNodeId": "do:HarbourOrbObject",
+              "colName": "cover_r2_key"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "harbour-media",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "harbour/pdfs/",
+        "parentRuleId": "harbour-media",
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "singleton", "kind": "instance" },
+              "tableName": "jobs",
+              "orbNodeId": "do:HarbourOrbObject",
+              "colName": "pdf_r2_key"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "harbour-pdfs",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "_runtime/8mb/",
+        "parentRuleId": null,
+        "ownership": { "kind": "staticAssets" },
+        "id": "plugin-8mb-runtime",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "site:andrew", "kind": "instance" },
+              "tableName": "site_assets",
+              "orbNodeId": "do:SiteOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "andrew-media",
+        "graceHours": 24,
+        "contentRules": [
+          {
+            "target": { "name": "site:andrew", "kind": "instance" },
+            "tableName": "site_pages",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "andrew", "kind": "teacmsMarkdown" },
+            "columns": ["content", "og_image"],
+            "canonicalPrefix": "/asset/site/andrew/"
+          },
+          {
+            "target": { "name": "site:andrew", "kind": "instance" },
+            "tableName": "site_settings",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "andrew", "kind": "teacmsChromeJson" },
+            "columns": ["value"],
+            "canonicalPrefix": "/asset/site/andrew/"
+          }
+        ],
+        "bucketName": "andrew-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "site:luke", "kind": "instance" },
+              "tableName": "site_assets",
+              "orbNodeId": "do:SiteOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "luke-media",
+        "graceHours": 24,
+        "contentRules": [
+          {
+            "target": { "name": "site:luke", "kind": "instance" },
+            "tableName": "site_pages",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "luke", "kind": "teacmsMarkdown" },
+            "columns": ["content", "og_image"],
+            "canonicalPrefix": "/asset/site/luke/"
+          },
+          {
+            "target": { "name": "site:luke", "kind": "instance" },
+            "tableName": "site_settings",
+            "orbNodeId": "do:SiteOrbObject",
+            "forbiddenLegacyPrefixes": ["/asset/", "/previews/"],
+            "extractor": { "siteId": "luke", "kind": "teacmsChromeJson" },
+            "columns": ["value"],
+            "canonicalPrefix": "/asset/site/luke/"
+          }
+        ],
+        "bucketName": "luke-media",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "singleton", "kind": "instance" },
+              "tableName": "fourm_media",
+              "orbNodeId": "do:FourmOrbObject",
+              "colName": "storage_path"
+            }
+          ],
+          "sidecars": [],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "fourm-media",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-fourm",
+        "auditSchedule": "daily"
+      },
+      {
+        "prefix": "",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "singleton", "kind": "instance" },
+              "tableName": "artbin_files",
+              "orbNodeId": "do:ArtbinOrbObject",
+              "colName": "path"
+            },
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "singleton", "kind": "instance" },
+              "tableName": "artbin_folders",
+              "orbNodeId": "do:ArtbinOrbObject",
+              "colName": "preview_path"
+            }
+          ],
+          "sidecars": [
+            { "suffix": ".preview.png", "kind": "appendSuffix" },
+            { "suffix": ".thumbnail.webp", "kind": "appendSuffix" },
+            {
+              "toExt": ".artbin-bsp.json",
+              "kind": "replaceExt",
+              "fromExt": ".bsp"
+            },
+            {
+              "toExt": ".tea-maps-walkability.json",
+              "kind": "replaceExt",
+              "fromExt": ".bsp"
+            }
+          ],
+          "segmentRef": null,
+          "kind": "tracked"
+        },
+        "id": "artbin-files",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-artbin",
+        "auditSchedule": "onDemand"
+      },
+      {
+        "prefix": "",
+        "parentRuleId": null,
+        "ownership": { "kind": "staticAssets" },
+        "id": "sluggers-assets",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-sluggers",
+        "auditSchedule": "onDemand"
+      },
+      {
+        "prefix": "plow/positions/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "kind": "allInstances" },
+              "tableName": "plow_archives",
+              "orbNodeId": "do:PlowSourceOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "kind": "timeSeriesArchive",
+          "coldBucket": null
+        },
+        "id": "plow-positions",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-plow",
+        "auditSchedule": "onDemand"
+      },
+      {
+        "prefix": "plow/cameras/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "cameras", "kind": "instance" },
+              "tableName": "camera_frames",
+              "orbNodeId": "do:CameraOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "kind": "timeSeriesArchive",
+          "coldBucket": "harrhy-plow-cold"
+        },
+        "id": "plow-cameras",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-plow",
+        "auditSchedule": "onDemand"
+      },
+      {
+        "prefix": "plow/weather/radar/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "weather", "kind": "instance" },
+              "tableName": "weather_frames",
+              "orbNodeId": "do:WeatherOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "kind": "timeSeriesArchive",
+          "coldBucket": null
+        },
+        "id": "plow-radar",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-plow",
+        "auditSchedule": "onDemand"
+      },
+      {
+        "prefix": "plow/transit/metrobus/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "metrobus", "kind": "instance" },
+              "tableName": "bus_archives",
+              "orbNodeId": "do:TransitOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "kind": "timeSeriesArchive",
+          "coldBucket": null
+        },
+        "id": "plow-transit",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-plow",
+        "auditSchedule": "onDemand"
+      },
+      {
+        "prefix": "marine/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "marine", "kind": "instance" },
+              "tableName": "marine_archives",
+              "orbNodeId": "do:MarineOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "kind": "timeSeriesArchive",
+          "coldBucket": null
+        },
+        "id": "plow-marine",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-plow",
+        "auditSchedule": "onDemand"
+      },
+      {
+        "prefix": "plow/cameras/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "cameras", "kind": "instance" },
+              "tableName": "camera_frames",
+              "orbNodeId": "do:CameraOrbObject",
+              "colName": "r2_key"
+            }
+          ],
+          "kind": "timeSeriesArchive",
+          "coldBucket": null
+        },
+        "id": "plow-cold-cameras",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-plow-cold",
+        "auditSchedule": "onDemand"
+      },
+      {
+        "prefix": "logs/",
+        "parentRuleId": null,
+        "ownership": {
+          "sources": [
+            {
+              "transform": { "kind": "identity" },
+              "target": { "name": "default", "kind": "instance" },
+              "tableName": "telemetry_archives",
+              "orbNodeId": "do:InfraOrbObject",
+              "colName": "key"
+            }
+          ],
+          "kind": "timeSeriesArchive",
+          "coldBucket": null
+        },
+        "id": "telemetry-logs",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-telemetry",
+        "auditSchedule": "onDemand"
+      },
+      {
+        "prefix": "geo/",
+        "parentRuleId": null,
+        "ownership": { "kind": "staticAssets" },
+        "id": "telemetry-geo",
+        "graceHours": 24,
+        "contentRules": [],
+        "bucketName": "harrhy-telemetry",
+        "auditSchedule": "onDemand"
       }
     ]
   },
@@ -34048,6 +34790,36 @@
       "className": "SluggersOrbObject",
       "callable": true,
       "binding": "SLUGGERS_ORBS"
+    },
+    {
+      "worker": "hub",
+      "watchdog": true,
+      "tsModule": "./orbs/storage/index.ts",
+      "tickMs": 86400000,
+      "telemetryId": "storage",
+      "tables": [],
+      "stubFn": "getStorageOrbStub",
+      "sqliteScope": "zero-table singleton DO (alarm state only)",
+      "schedule": "jobs",
+      "relations": [],
+      "pluginId": null,
+      "nodeId": "do:StorageOrbObject",
+      "label": "StorageOrb (Daily Bucket Ownership & Drift Auditor)",
+      "jobs": [
+        {
+          "name": "audit",
+          "minIntervalMs": 0,
+          "everyMs": 86400000,
+          "calls": null
+        }
+      ],
+      "instancing": { "name": "storage", "kind": "singleton" },
+      "doc": "Runs the daily storage integrity audit across Hub VPS R2 buckets and logs StorageDriftError wide events to Infra when DB/R2 drift occurs.",
+      "cliCommand": null,
+      "cliAliases": [],
+      "className": "StorageOrbObject",
+      "callable": false,
+      "binding": "STORAGE_ORBS"
     }
   ],
   "operations": [

@@ -1392,6 +1392,19 @@ function SluggersPageShell(
   };
 }
 
+function seasonMatchNumber(
+  archive: SluggersLeagueArchive,
+  matchId: number,
+): number {
+  const ordered = archive.matches.toSorted(
+    (a, b) =>
+      (a.match_day_id ?? Number.MAX_SAFE_INTEGER) -
+        (b.match_day_id ?? Number.MAX_SAFE_INTEGER) || a.id - b.id,
+  );
+  const idx = ordered.findIndex((m) => m.id === matchId);
+  return idx >= 0 ? idx + 1 : matchId;
+}
+
 function MatchCard(
   handle: Handle<{
     match: SluggersLeagueArchive["matches"][number];
@@ -1452,7 +1465,9 @@ function MatchCard(
           <span style="font-size:0.68rem;color:var(--hui-muted)">
             {m.label ??
               loc?.name ??
-              (m.state === "upcoming" ? "Upcoming" : `Match #${m.id}`)}
+              (m.state === "upcoming"
+                ? "Upcoming"
+                : `Match #${seasonMatchNumber(archive, m.id)}`)}
           </span>
         </div>
 
@@ -3174,14 +3189,18 @@ export function SluggersPlayerDetailPage(
                                     />
                                   ) : null}
                                   <strong data-opp-name>
-                                    {oppTeam?.name ?? `Match #${r.match_id}`}
+                                    {oppTeam?.name ??
+                                      `Match #${seasonMatchNumber(archive, r.match_id)}`}
                                   </strong>
                                   {match?.label ? (
                                     <Badge>{match.label}</Badge>
                                   ) : null}
                                 </div>
                                 <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;font-size:0.74rem;color:var(--hui-muted)">
-                                  <span>Match #{r.match_id}</span>
+                                  <span>
+                                    Match #
+                                    {seasonMatchNumber(archive, r.match_id)}
+                                  </span>
                                   {battingRow?.fielding_position ? (
                                     <span>
                                       {battingRow.fielding_position} #
@@ -3429,10 +3448,11 @@ export function SluggersMatchDetailPage(
     const boxStats = archive.matchPlayerStats.filter(
       (s) => s.match_id === match.id,
     );
+    const matchNum = seasonMatchNumber(archive, match.id);
 
     return (
       <SluggersPageShell
-        title={`Match #${match.id}`}
+        title={`Match #${matchNum}`}
         activeNavId="matches"
         basePath={basePath}
         archive={archive}
@@ -3454,7 +3474,7 @@ export function SluggersMatchDetailPage(
                 {teamB?.name ?? `Team ${match.team_b_id}`}
               </Heading>
               <Text tone="muted">
-                Match #{match.id} ({match.state}), {loc?.name ?? "TBD Stadium"}
+                Match #{matchNum} ({match.state}), {loc?.name ?? "TBD Stadium"}
                 {match.scheduled_date
                   ? `, ${formatDate(match.scheduled_date)}`
                   : ""}
@@ -3496,7 +3516,7 @@ export function SluggersMatchDetailPage(
           </div>
         ) : (
           <Notice tone="neutral">
-            No frozen match lineup recorded for Match #{match.id}.
+            No frozen match lineup recorded for Match #{matchNum}.
           </Notice>
         )}
 
@@ -4058,8 +4078,8 @@ export function SluggersEventsPage(
                             href={`${basePath}/matches/${mc.match_id}`}
                             mix={linkStyles}
                           >
-                            Match #{mc.match_id}: {mc.from_state ?? "none"} →{" "}
-                            {mc.to_state}
+                            Match #{seasonMatchNumber(archive, mc.match_id)}:{" "}
+                            {mc.from_state ?? "none"} → {mc.to_state}
                           </a>
                         ) : (
                           <span>

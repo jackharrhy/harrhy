@@ -8,7 +8,7 @@
  */
 
 const CACHE_NAME = "ref-board-images-v2";
-const THUMB_SOURCE_RE = /^\/(?:asset|media|previews)\//;
+const THUMB_SOURCE_RE = /^\/(?:asset\/site|media|previews)\//;
 
 export interface BoardImageLoaderOptions {
   thumbWorkerUrl?: string;

@@ -28,6 +28,14 @@ def hubBuckets : List BucketSpec :=
   , { binding := "SLUGGERS_BUCKET", bucketName := "harrhy-sluggers", nodeId := "r2:sluggers_media", tier := .remote }
   ]
 
+/-- Non-wrangler-hub buckets (Infra worker + synthetic remote cold-tier bucket). -/
+def infraBuckets : List BucketSpec :=
+  [ { binding := "TELEMETRY_BUCKET", bucketName := "harrhy-telemetry", nodeId := "r2:telemetry_archives", tier := .vps }
+  , { binding := "PLOW_COLD_BUCKET", bucketName := "harrhy-plow-cold", nodeId := "r2:plow_archives", tier := .remote }
+  ]
+
+def allBuckets : List BucketSpec := hubBuckets ++ infraBuckets
+
 def remoteDefaultS3Endpoint : String := "http://100.123.66.70:3900"
 
 /-- Non-Orb nodes; Orb nodes come from `Orbs.allOrbs`. -/
@@ -146,6 +154,13 @@ def baseEdges : List ServiceEdge :=
   , { fromId := "hub", toId := "r2:sluggers_media", protocol := "r2", label := "Sluggers fonts, Mii portraits & team logos" }
   , { fromId := "r2:sluggers_media", toId := "host:newport", protocol := "s3", label := "VersityGW on terrabud over Tailscale (cached on VPS)" }
   , { fromId := "hub", toId := "r2:fourm_media", protocol := "r2", label := "4orm member media uploads" }
+  , { fromId := "hub", toId := "do:StorageOrbObject", protocol := "do_rpc", label := "Daily storage integrity auditor" }
+  , { fromId := "do:StorageOrbObject", toId := "r2:site_media", protocol := "r2", label := "Read-only media bucket audit" }
+  , { fromId := "do:StorageOrbObject", toId := "r2:fourm_media", protocol := "r2", label := "Read-only 4orm bucket audit" }
+  , { fromId := "do:StorageOrbObject", toId := "do:SiteOrbObject", protocol := "do_rpc", label := "Read-only site asset & page audit" }
+  , { fromId := "do:StorageOrbObject", toId := "do:RefBoardOrbObject", protocol := "do_rpc", label := "Read-only ref board URL & scope audit" }
+  , { fromId := "do:StorageOrbObject", toId := "do:HarbourOrbObject", protocol := "do_rpc", label := "Read-only Harbour media key audit" }
+  , { fromId := "do:StorageOrbObject", toId := "do:FourmOrbObject", protocol := "do_rpc", label := "Read-only 4orm media key audit" }
   , { fromId := "infra", toId := "do:InfraOrbObject", protocol := "do_rpc", label := "Hot SQLite ingest, rollups, policies" }
   , { fromId := "infra", toId := "hub", protocol := "inspect", label := "Read-only Orb inspection (untraced, operator only)" }
   , { fromId := "do:InfraOrbObject", toId := "r2:telemetry_archives", protocol := "r2", label := "Hourly gzipped NDJSON archival" }
@@ -186,12 +201,20 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "atproto:pds", toDetail := "ATProto DID", note := "Request actor correlation in traces" }
   , { fromOrb := "do:SiteOrbObject", fromTable := "site_assets", fromCol := "r2_key"
       toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Uploaded TeaCMS site asset" }
+  , { fromOrb := "do:RefBoardOrbObject", fromTable := "ref_nodes", fromCol := "file"
+      toNodeId := "r2:site_media", toDetail := "Canonical /asset/site/jack/ref/... URL", note := "Ref board uploaded file node" }
+  , { fromOrb := "do:RefBoardOrbObject", fromTable := "ref_link_previews", fromCol := "image_url"
+      toNodeId := "r2:site_media", toDetail := "Canonical /asset/site/jack/ref/... URL", note := "Cached OpenGraph preview image" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "entities", fromCol := "entity_logo_r2_key"
-      toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Entity logo or avatar image" }
+      toNodeId := "r2:site_media", toDetail := "Harbour media URL (/media/... -> harbour/...)", note := "Entity logo or avatar image" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "jobs", fromCol := "pdf_r2_key"
       toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Manually uploaded job description PDF" }
   , { fromOrb := "do:HarbourOrbObject", fromTable := "events", fromCol := "cover_r2_key"
-      toNodeId := "r2:site_media", toDetail := "R2 object key", note := "Event cover image" }
+      toNodeId := "r2:site_media", toDetail := "Harbour media URL (/media/... -> harbour/...)", note := "Event cover image" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "events", fromCol := "icon_r2_key"
+      toNodeId := "r2:site_media", toDetail := "Harbour media URL (/media/... -> harbour/...)", note := "Event icon image" }
+  , { fromOrb := "do:HarbourOrbObject", fromTable := "news_items", fromCol := "cover_r2_key"
+      toNodeId := "r2:site_media", toDetail := "Harbour media URL (/media/... -> harbour/...)", note := "News item cover image" }
   , { fromOrb := "do:InfraOrbObject", fromTable := "telemetry_archives", fromCol := "key"
       toNodeId := "r2:telemetry_archives", toDetail := "R2 NDJSON.gz object key", note := "Archived wide-event batch" }
   , { fromOrb := "do:PlowSourceOrbObject", fromTable := "plow_archives", fromCol := "r2_key"
@@ -220,6 +243,203 @@ def harrhyCrossDbRefs : List CrossDbRef :=
       toNodeId := "r2:fourm_media", toDetail := "R2 object key", note := "Uploaded 4orm member media asset" }
   , { fromOrb := "do:ArtbinOrbObject", fromTable := "artbin_files", fromCol := "path"
       toNodeId := "r2:artbin_media", toDetail := "R2 / Remote VersityGW object key", note := "Uploaded Artbin game asset blob" }
+  , { fromOrb := "do:ArtbinOrbObject", fromTable := "artbin_folders", fromCol := "preview_path"
+      toNodeId := "r2:artbin_media", toDetail := "R2 / Remote VersityGW object key", note := "Artbin folder preview image" }
+  ]
+
+/-- TeaCMS sites that share the `harrhy-media` bucket under `<siteId>/`. -/
+def sharedMediaSiteIds : List String := ["jack", "steve", "rotund", "camera"]
+
+private def teacmsContentRules (siteId : String) : List ContentUrlRule :=
+  [ { orbNodeId := "do:SiteOrbObject"
+      target := .single s!"site:{siteId}"
+      tableName := "site_pages"
+      columns := ["content", "og_image"]
+      extractor := .teacmsMarkdown siteId
+      canonicalPrefix := s!"/asset/site/{siteId}/"
+      forbiddenLegacyPrefixes := ["/asset/", "/previews/"] }
+  , { orbNodeId := "do:SiteOrbObject"
+      target := .single s!"site:{siteId}"
+      tableName := "site_settings"
+      columns := ["value"]
+      extractor := .teacmsChromeJson siteId
+      canonicalPrefix := s!"/asset/site/{siteId}/"
+      forbiddenLegacyPrefixes := ["/asset/", "/previews/"] }
+  ]
+
+private def mkSharedSitePrefixSpec (siteId : String) : BucketPrefixSpec :=
+  { id := s!"site-media-{siteId}"
+    bucketName := "harrhy-media"
+    keyPrefix := s!"{siteId}/"
+    ownership := .tracked
+      [ { orbNodeId := "do:SiteOrbObject"
+          target := .single s!"site:{siteId}"
+          tableName := "site_assets"
+          colName := "r2_key" } ]
+    contentRules := teacmsContentRules siteId
+    graceHours := 24
+    auditSchedule := .daily }
+
+/-- Canonical folder/prefix ownership specs across every Hub and Infra R2 bucket.
+    Proved disjoint, boundary-valid, and 100% aligned with `harrhyCrossDbRefs` in `Proofs/System.lean`. -/
+def bucketPrefixSpecs : List BucketPrefixSpec :=
+  sharedMediaSiteIds.map mkSharedSitePrefixSpec ++
+  [ { id := "ref-board-media"
+      bucketName := "harrhy-media"
+      keyPrefix := "jack/ref/"
+      parentRuleId := some "site-media-jack"
+      ownership := .tracked
+        [ { orbNodeId := "do:SiteOrbObject"
+            target := .single "site:jack"
+            tableName := "site_assets"
+            colName := "r2_key" } ]
+        []
+        (some { orbNodeId := "do:RefBoardOrbObject"
+                target := .single "site:jack:plugin:ref"
+                tableName := "ref_boards"
+                colName := "id" })
+      contentRules :=
+        [ { orbNodeId := "do:RefBoardOrbObject"
+            target := .single "site:jack:plugin:ref"
+            tableName := "ref_nodes"
+            columns := ["file", "background", "text", "url"]
+            extractor := .refBoardUrls "jack"
+            canonicalPrefix := "/asset/site/jack/ref/"
+            forbiddenLegacyPrefixes := ["/asset/ref/", "/previews/"] }
+        , { orbNodeId := "do:RefBoardOrbObject"
+            target := .single "site:jack:plugin:ref"
+            tableName := "ref_link_previews"
+            columns := ["image_url"]
+            extractor := .refBoardUrls "jack"
+            canonicalPrefix := "/asset/site/jack/ref/"
+            forbiddenLegacyPrefixes := ["/asset/ref/", "/previews/"] }
+        ]
+      graceHours := 24
+      auditSchedule := .daily }
+  , { id := "harbour-media"
+      bucketName := "harrhy-media"
+      keyPrefix := "harbour/"
+      ownership := .tracked
+        [ { orbNodeId := "do:HarbourOrbObject", target := .single "singleton", tableName := "entities", colName := "entity_logo_r2_key", transform := .rewritePrefix "/media/" "harbour/" }
+        , { orbNodeId := "do:HarbourOrbObject", target := .single "singleton", tableName := "events", colName := "cover_r2_key", transform := .rewritePrefix "/media/" "harbour/" }
+        , { orbNodeId := "do:HarbourOrbObject", target := .single "singleton", tableName := "events", colName := "icon_r2_key", transform := .rewritePrefix "/media/" "harbour/" }
+        , { orbNodeId := "do:HarbourOrbObject", target := .single "singleton", tableName := "news_items", colName := "cover_r2_key", transform := .rewritePrefix "/media/" "harbour/" }
+        ]
+      graceHours := 24
+      auditSchedule := .daily }
+  , { id := "harbour-pdfs"
+      bucketName := "harrhy-media"
+      keyPrefix := "harbour/pdfs/"
+      parentRuleId := some "harbour-media"
+      ownership := .tracked
+        [ { orbNodeId := "do:HarbourOrbObject", target := .single "singleton", tableName := "jobs", colName := "pdf_r2_key" } ]
+      graceHours := 24
+      auditSchedule := .daily }
+  , { id := "plugin-8mb-runtime"
+      bucketName := "harrhy-media"
+      keyPrefix := "_runtime/8mb/"
+      ownership := .staticAssets
+      graceHours := 24
+      auditSchedule := .daily }
+  , { id := "andrew-media"
+      bucketName := "andrew-media"
+      keyPrefix := ""
+      ownership := .tracked
+        [ { orbNodeId := "do:SiteOrbObject", target := .single "site:andrew", tableName := "site_assets", colName := "r2_key" } ]
+      contentRules := teacmsContentRules "andrew"
+      graceHours := 24
+      auditSchedule := .daily }
+  , { id := "luke-media"
+      bucketName := "luke-media"
+      keyPrefix := ""
+      ownership := .tracked
+        [ { orbNodeId := "do:SiteOrbObject", target := .single "site:luke", tableName := "site_assets", colName := "r2_key" } ]
+      contentRules := teacmsContentRules "luke"
+      graceHours := 24
+      auditSchedule := .daily }
+  , { id := "fourm-media"
+      bucketName := "harrhy-fourm"
+      keyPrefix := ""
+      ownership := .tracked
+        [ { orbNodeId := "do:FourmOrbObject", target := .single "singleton", tableName := "fourm_media", colName := "storage_path" } ]
+      graceHours := 24
+      auditSchedule := .daily }
+  , { id := "artbin-files"
+      bucketName := "harrhy-artbin"
+      keyPrefix := ""
+      ownership := .tracked
+        [ { orbNodeId := "do:ArtbinOrbObject", target := .single "singleton", tableName := "artbin_files", colName := "path" }
+        , { orbNodeId := "do:ArtbinOrbObject", target := .single "singleton", tableName := "artbin_folders", colName := "preview_path" }
+        ]
+        [ .appendSuffix ".preview.png"
+        , .appendSuffix ".thumbnail.webp"
+        , .replaceExt ".bsp" ".artbin-bsp.json"
+        , .replaceExt ".bsp" ".tea-maps-walkability.json"
+        ]
+      graceHours := 24
+      auditSchedule := .onDemand }
+  , { id := "sluggers-assets"
+      bucketName := "harrhy-sluggers"
+      keyPrefix := ""
+      ownership := .staticAssets
+      graceHours := 24
+      auditSchedule := .onDemand }
+  , { id := "plow-positions"
+      bucketName := "harrhy-plow"
+      keyPrefix := "plow/positions/"
+      ownership := .timeSeriesArchive
+        [ { orbNodeId := "do:PlowSourceOrbObject", target := .allInstances, tableName := "plow_archives", colName := "r2_key" } ]
+      graceHours := 24
+      auditSchedule := .onDemand }
+  , { id := "plow-cameras"
+      bucketName := "harrhy-plow"
+      keyPrefix := "plow/cameras/"
+      ownership := .timeSeriesArchive
+        [ { orbNodeId := "do:CameraOrbObject", target := .single "cameras", tableName := "camera_frames", colName := "r2_key" } ]
+        (some "harrhy-plow-cold")
+      graceHours := 24
+      auditSchedule := .onDemand }
+  , { id := "plow-radar"
+      bucketName := "harrhy-plow"
+      keyPrefix := "plow/weather/radar/"
+      ownership := .timeSeriesArchive
+        [ { orbNodeId := "do:WeatherOrbObject", target := .single "weather", tableName := "weather_frames", colName := "r2_key" } ]
+      graceHours := 24
+      auditSchedule := .onDemand }
+  , { id := "plow-transit"
+      bucketName := "harrhy-plow"
+      keyPrefix := "plow/transit/metrobus/"
+      ownership := .timeSeriesArchive
+        [ { orbNodeId := "do:TransitOrbObject", target := .single "metrobus", tableName := "bus_archives", colName := "r2_key" } ]
+      graceHours := 24
+      auditSchedule := .onDemand }
+  , { id := "plow-marine"
+      bucketName := "harrhy-plow"
+      keyPrefix := "marine/"
+      ownership := .timeSeriesArchive
+        [ { orbNodeId := "do:MarineOrbObject", target := .single "marine", tableName := "marine_archives", colName := "r2_key" } ]
+      graceHours := 24
+      auditSchedule := .onDemand }
+  , { id := "plow-cold-cameras"
+      bucketName := "harrhy-plow-cold"
+      keyPrefix := "plow/cameras/"
+      ownership := .timeSeriesArchive
+        [ { orbNodeId := "do:CameraOrbObject", target := .single "cameras", tableName := "camera_frames", colName := "r2_key" } ]
+      graceHours := 24
+      auditSchedule := .onDemand }
+  , { id := "telemetry-logs"
+      bucketName := "harrhy-telemetry"
+      keyPrefix := "logs/"
+      ownership := .timeSeriesArchive
+        [ { orbNodeId := "do:InfraOrbObject", target := .single "default", tableName := "telemetry_archives", colName := "key" } ]
+      graceHours := 24
+      auditSchedule := .onDemand }
+  , { id := "telemetry-geo"
+      bucketName := "harrhy-telemetry"
+      keyPrefix := "geo/"
+      ownership := .staticAssets
+      graceHours := 24
+      auditSchedule := .onDemand }
   ]
 
 end HarrhyFormal.Data.Topology
